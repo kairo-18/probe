@@ -36,7 +36,9 @@ export const testerIndexOf = (session: SessionSummary, testerId: string): number
 
 /** Findings under the current filter, most severe first. */
 export const visibleFindings = (): Finding[] =>
-  filterFindings(bySeverity(currentDetail()?.findings ?? []), ui.get().findingFilter);
+  filterFindings(bySeverity(currentDetail()?.findings ?? []), ui.get().findingFilter).filter(
+    (finding) => !ui.get().verificationFilter || finding.verification === ui.get().verificationFilter,
+  );
 export const selectedFinding = (): Finding | undefined => {
   const findings = visibleFindings();
   return findings.find((finding) => finding.id === ui.get().selectedFindingId) ?? findings[0];

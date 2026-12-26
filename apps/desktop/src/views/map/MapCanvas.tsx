@@ -137,7 +137,7 @@ const NodeButton = memo(function NodeButton({
   const borderStyle = node.status === 'unexplored' ? 'dashed' : 'solid';
   return (
     <button
-      onClick={() => ui.set({ selectedNodeId: node.id })}
+      onClick={() => ui.set({ selectedNodeId: node.id, showRightPanelWhenNarrow: true })}
       aria-pressed={isSelected}
       title={node.name + '  ' + node.path}
       style={{
@@ -147,9 +147,13 @@ const NodeButton = memo(function NodeButton({
         width: NODE_WIDTH,
         height: NODE_HEIGHT,
         padding: '0 9px',
-        background: isSelected ? 'var(--raise)' : 'var(--bg)',
+        background: isSelected
+          ? 'var(--raise)'
+          : node.status === 'failed'
+            ? 'color-mix(in srgb,var(--bug) 9%,var(--bg))'
+            : 'var(--bg)',
         border: `1px ${borderStyle} ${nodeBorderColor(node, isSelected)}`,
-        borderRadius: node.kind === 'state' ? 14 : 4,
+        borderRadius: node.kind === 'state' ? 23 : 3,
         opacity,
         display: 'flex',
         alignItems: 'center',

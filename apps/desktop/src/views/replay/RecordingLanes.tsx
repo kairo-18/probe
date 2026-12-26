@@ -1,8 +1,8 @@
-import { type PointerEvent, memo, useMemo } from 'react';
+import { type PointerEvent, memo, useMemo, useState } from 'react';
 import type { Finding, ProbeEvent, Tester } from '@probe/contract';
 import { Ticks } from '../../components/Ticks.tsx';
 import { trackPointer } from '../../lib/drag.ts';
-import { formatClock } from '../../lib/format.ts';
+import { formatClock, stepText } from '../../lib/format.ts';
 import { stepIndexAt } from '../../lib/select.ts';
 import { buildTicks, type TickSource, timeMarks, toTickSources } from '../../lib/ticks.ts';
 import { player, seek } from '../../state/player.ts';
@@ -33,6 +33,8 @@ interface RecordingLanesProps {
 
 /** One lane per tester under a common time axis, with the playhead across them. */
 export function RecordingLanes({ testers, selectedIndex, stepsByTester, findings, end }: RecordingLanesProps) {
+  const [focused, setFocused] = useState(false);
+  const onlySelected = focused && testers.length > 1;
   const laneWidth = useStore(ui, estimateLaneWidth);
   // Keyed by the IDs, because `testers` is a new array on every session update.
   const testerIds = testers.map((tester) => tester.id).join();
@@ -42,6 +44,16 @@ export function RecordingLanes({ testers, selectedIndex, stepsByTester, findings
   );
   return (
     <div
+      onPointerMove={(event) => {
+        const target = event.target;
+        if (!(target instanceof HTMLInputElement)) return;
+        const area = target.getBoundingClientRect();
+        const time = ((event.clientX - area.left) / area.width) * end;
+        const index = onlySelected ? selectedIndex : Math.floor((event.clientY - area.top) / 38);
+        const steps = stepsByTester[testers[index]?.id ?? ''] ?? NONE;
+        const step = steps[stepIndexAt(steps, time)];
+        target.title = step && time >= step.t ? formatClock(step.t) + ' · ' + stepText(step) : formatClock(time);
+      }}
       style={{
         flex: 'none',
         maxHeight: '40%',
@@ -53,22 +65,36 @@ export function RecordingLanes({ testers, selectedIndex, stepsByTester, findings
       }}
     >
       <div style={{ width: 92, flex: 'none', display: 'flex', flexDirection: 'column' }}>
-        {testers.map((tester, index) => (
+        {testers.map((tester, index) =>
+          onlySelected && index !== selectedIndex ? null : (
+            <button
+              key={tester.id}
+              className={'g' + (index === selectedIndex ? ' on' : '')}
+              aria-pressed={index === selectedIndex}
+              onClick={() => ui.set({ testerIndex: index })}
+              style={{ height: 38, flex: 'none', justifyContent: 'flex-start', fontWeight: 500, marginRight: 8 }}
+            >
+              {tester.name}
+            </button>
+          ),
+        )}
+        {testers.length > 1 && (
           <button
-            key={tester.id}
-            className={'g' + (index === selectedIndex ? ' on' : '')}
-            aria-pressed={index === selectedIndex}
-            onClick={() => ui.set({ testerIndex: index })}
-            style={{ height: 38, flex: 'none', justifyContent: 'flex-start', fontWeight: 500, marginRight: 8 }}
+            className="g"
+            style={{ height: 20, fontSize: 12 }}
+            aria-pressed={onlySelected}
+            onClick={() => setFocused(!focused)}
           >
-            {tester.name}
+            {onlySelected ? 'All tracks' : 'Solo track'}
           </button>
-        ))}
+        )}
       </div>
       <div style={{ flex: 1, minWidth: 0, position: 'relative', height: 'fit-content' }}>
-        {testers.map((tester, index) => (
-          <Lane key={tester.id} sources={lanes[index]!} end={end} isSelected={index === selectedIndex} />
-        ))}
+        {testers.map((tester, index) =>
+          onlySelected && index !== selectedIndex ? null : (
+            <Lane key={tester.id} sources={lanes[index]!} end={end} isSelected={index === selectedIndex} />
+          ),
+        )}
         <div aria-hidden="true" style={{ position: 'relative', height: 20 }}>
           {timeMarks(end, laneWidth).map((time) => (
             <span
@@ -81,7 +107,7 @@ export function RecordingLanes({ testers, selectedIndex, stepsByTester, findings
           ))}
         </div>
         <Playhead end={end} />
-        <Scrubber end={end} lanes={lanes} />
+        <Scrubber end={end} lanes={lanes} solo={onlySelected ? selectedIndex : null} />
       </div>
     </div>
   );
@@ -147,7 +173,7 @@ function Playhead({ end }: { end: number }) {
 }
 
 /** An invisible slider over all lanes: a click picks the lane and the time, dragging moves the time. */
-function Scrubber({ end, lanes }: { end: number; lanes: TickSource[][] }) {
+function Scrubber({ end, lanes, solo }: { solo: number | null; end: number; lanes: TickSource[][] }) {
   const seconds = useStore(player, ({ positionMs }) => Math.round(Math.min(positionMs, end) / 1000));
 
   const startScrubbing = (event: PointerEvent<HTMLInputElement>) => {
@@ -158,7 +184,7 @@ function Scrubber({ end, lanes }: { end: number; lanes: TickSource[][] }) {
     const timeAt = (clientX: number) => Math.max(0, Math.min(end, ((clientX - area.left) / area.width) * end));
 
     const laneUnderPointer = Math.floor(((event.clientY - area.top) / area.height) * lanes.length);
-    const laneIndex = Math.max(0, Math.min(lanes.length - 1, laneUnderPointer));
+    const laneIndex = solo ?? Math.max(0, Math.min(lanes.length - 1, laneUnderPointer));
     const time = timeAt(event.clientX);
     const nearbyStep = lanes[laneIndex]?.find((step) => Math.abs(step.t - time) < end * SNAP_DISTANCE);
     ui.set({ testerIndex: laneIndex });

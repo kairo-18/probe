@@ -4,7 +4,7 @@ import type { MapViewport } from '../lib/mapview.ts';
 import { pushToast, type Toast } from '../lib/toasts.ts';
 import { createStore } from './store.ts';
 
-const NARROW_WINDOW_WIDTH = 900;
+const NARROW_WINDOW_WIDTH = 1024;
 const SAVE_DELAY_MS = 200;
 /** localStorage key. The names inside are short for historical reasons: changing them would reset people's layout. */
 const STORAGE_KEY = 'probe.ui';
@@ -29,7 +29,7 @@ const DEFAULT_PANELS = {
   dockHeight: 178,
   showSidebar: true,
   showRightPanel: true,
-  showDock: true,
+  showDock: false,
 };
 
 /** What is remembered between visits, as stored. */
@@ -93,6 +93,7 @@ export interface UiState {
   inspectorTab: 'screenshots' | 'toolCall' | 'console' | 'network';
 
   // Findings
+  verificationFilter: string;
   findingFilter: FindingFilter;
 
   // Map
@@ -113,7 +114,7 @@ export const ui = createStore<UiState>({
   view: 'live',
   showSidebar: savedLayout.side ?? true,
   showRightPanel: savedLayout.right ?? true,
-  showDock: savedLayout.dock ?? true,
+  showDock: savedLayout.dock ?? false,
   isNarrow: false,
   showSidebarWhenNarrow: false,
   showRightPanelWhenNarrow: false,
@@ -131,6 +132,7 @@ export const ui = createStore<UiState>({
   timelineFilter: 'all',
   steerText: '',
   inspectorTab: 'screenshots',
+  verificationFilter: '',
   findingFilter: 'open',
   selectedNodeId: null,
   selectedJourney: '',

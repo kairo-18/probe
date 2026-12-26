@@ -43,7 +43,7 @@ export function PlaybackControls({ end }: { end: number }) {
         />
       </div>
       <span style={{ flex: 1 }} />
-      <button className="b" onClick={seekToNextBug} title="B">
+      <button className="b jump" onClick={seekToNextBug} title="B">
         Next bug
       </button>
     </div>

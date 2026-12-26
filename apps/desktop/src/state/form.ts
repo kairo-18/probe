@@ -3,7 +3,7 @@ import { client, messageOf } from '../api/client.ts';
 import { type FormValues, budgetApplies, formError, launchedText } from '../lib/plan.ts';
 import { defaultModel, findModel } from '../lib/models.ts';
 import { data } from './data-store.ts';
-import { selectSession } from './navigation.ts';
+import { selectSession, showView } from './navigation.ts';
 import { createStore } from './store.ts';
 import { showToast, ui } from './ui.ts';
 
@@ -47,9 +47,9 @@ export const editForm = (patch: Partial<FormState>): void => form.set({ error: '
 
 export const selectableProjects = (projects: readonly Project[]): Project[] =>
   projects.filter((project) => project.kind === 'project');
-/** Without projects there is nothing to pick, so the first run starts on "New project". */
+/** Without projects there is nothing to pick, so the first run starts with a URL. */
 export const effectiveTargetMode = (formState: FormState, projects: readonly Project[]): FormState['mode'] =>
-  formState.mode === 'project' && !selectableProjects(projects).length ? 'create' : formState.mode;
+  formState.mode === 'project' && !selectableProjects(projects).length ? 'url' : formState.mode;
 export const selectedProject = (formState: FormState, projects: readonly Project[]): Project | undefined => {
   const selectable = selectableProjects(projects);
   return selectable.find((project) => project.id === formState.projectId) ?? selectable[0];
@@ -90,6 +90,36 @@ export function toLaunchInput(formState: FormState): LaunchInput {
     maxMinutes: formState.maxMinutes,
     maxTokens: budgetApplies(model?.billing ?? null) ? null : formState.maxMillionTokens * 1e6,
   };
+}
+
+export function prepareRetry(session: SessionSummary): void {
+  const { projects, harnesses } = data.get();
+  const model = findModel(harnesses, session.modelRef);
+  if (
+    !model ||
+    model.policy === 'blocked' ||
+    !harnesses.some((harness) => harness.id === model.harness && harness.status === 'ready')
+  ) {
+    showToast('Reconnect the original model in Settings before rerunning.');
+    showView('settings', { settingsTab: 'agentClis' });
+    return;
+  }
+  editForm({
+    mode: selectableProjects(projects).some((project) => project.id === session.projectId) ? 'project' : 'url',
+    projectId: session.projectId,
+    url: session.targetUrl,
+    instructions: session.instructions,
+    modelRef: model.ref,
+    harness: model.harness,
+    modelFilter: '',
+    strategies: session.strategies,
+    viewports: session.viewports,
+    testerCount: session.testers.length,
+    budgetUsd: session.budgetUsd,
+    maxMinutes: session.maxMinutes,
+    maxMillionTokens: (session.maxTokens ?? 10e6) / 1e6,
+  });
+  showView('new');
 }
 
 export async function launchSession(): Promise<void> {

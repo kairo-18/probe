@@ -29,7 +29,7 @@ export const TesterTab = memo(function TesterTab(props: TesterTabProps) {
         borderRight: '1px solid var(--line)',
         borderRadius: 0,
         background: isSelected ? 'var(--raise)' : 'transparent',
-        boxShadow: 'inset 0 2px 0 ' + (isSelected ? 'var(--tx)' : 'transparent'),
+        boxShadow: 'inset 0 2px 0 ' + (isSelected ? 'var(--live)' : 'transparent'),
       }}
     >
       <span style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
@@ -59,7 +59,9 @@ export const TesterTab = memo(function TesterTab(props: TesterTabProps) {
           marginTop: 3,
         }}
       >
-        {testerLine(tester)}
+        {tester.status === 'running' && steps.length
+          ? steps.length + ' steps · ' + (tester.now.startsWith('observe') ? steps.at(-1)?.path : testerLine(tester))
+          : testerLine(tester)}
       </span>
       <span aria-hidden="true" style={{ display: 'block', position: 'relative', height: 16, marginTop: 5 }}>
         <Ticks ticks={buildTicks(tickSources, stripMs)} />

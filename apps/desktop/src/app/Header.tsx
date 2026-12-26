@@ -53,7 +53,7 @@ export function Header({
   const areTestersRunning = !!session && isRunning(session);
   return (
     <header
-      className="drag"
+      className={isInSession ? 'drag session-header' : 'drag'}
       style={{
         height: 44,
         flex: 'none',
@@ -94,7 +94,11 @@ export function Header({
                 {...tabs.tab(id)}
                 className={'g' + (view === id ? ' on' : '')}
                 title={'Press ' + (index + 1)}
-                style={{ padding: '0 10px', fontWeight: 500 }}
+                style={{
+                  padding: '0 10px',
+                  fontWeight: 500,
+                  color: id === 'findings' && !isActive(session) ? 'var(--live)' : undefined,
+                }}
               >
                 {VIEW_NAMES[id]}
                 {id === 'findings' && bugCount > 0 && (

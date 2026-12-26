@@ -56,12 +56,22 @@ export function NewSessionView() {
           <h2 style={{ margin: 0, fontSize: 26, lineHeight: 1.2, fontWeight: 600, letterSpacing: '-0.02em' }}>
             Find what breaks.
           </h2>
+          {!model && (
+            <strong style={{ color: 'var(--warn)' }}>
+              Choose an available model in OpenCode or PI to start testing.
+            </strong>
+          )}
+          <ModelPicker formState={formState} />
           <TargetFields formState={formState} />
           <InstructionsField formState={formState} />
-          <StrategyFields formState={formState} />
-          <ViewportFields formState={formState} />
-          <ModelPicker formState={formState} />
-          <LimitFields formState={formState} input={input} billing={model?.billing ?? null} />
+          <details className="advanced">
+            <summary>Advanced settings</summary>
+            <div style={{ display: 'grid', gap: 24, marginTop: 20 }}>
+              <StrategyFields formState={formState} />
+              <ViewportFields formState={formState} />
+              <LimitFields formState={formState} input={input} billing={model?.billing ?? null} />
+            </div>
+          </details>
         </div>
       </div>
       <LaunchPanel

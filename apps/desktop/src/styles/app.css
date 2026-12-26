@@ -18,3 +18,27 @@ body{background:#18191B}
 /* The model list can make the form taller than the window: the plan and Launch stay in view beside it. */
 .pb .ask{container-type:size}
 @container (min-width:850px){.pb .plan{position:sticky;top:0;height:100cqh;overflow:auto}}
+.pb{--success:#80d6ac;--tx3:#a5a9b1}
+.pb[data-theme=light]{--success:#146343;--tx3:#53575f}
+.pb .m{font-size:12px}
+.pb .h3{font-size:14px;margin-bottom:10px}
+.pb summary{cursor:pointer;font-weight:600}
+.pb .advanced{padding:16px 0;border-top:1px solid var(--line2)}
+.pb .verified{color:var(--success);font-weight:600}
+.pb .jump{color:var(--live);border-color:var(--live)}
+.pb .more{position:relative;order:2}
+.pb .more button{position:absolute;right:0;top:30px;background:var(--raise);z-index:2}
+.pb .outcome{background:var(--raise);border-left:3px solid;margin:12px;padding:16px;display:grid;gap:12px}
+.pb .outcome strong{font-size:16px}
+.pb .bug-mark:before{content:'';position:absolute;top:2px;left:-3px;width:8px;height:8px;transform:rotate(45deg);background:inherit}
+.pb .comparison{flex:1;min-height:0;display:flex;gap:14px;padding:14px;background:var(--well)}
+.pb .comparison>div{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:8px}
+@media(max-width:767px){
+.pb .comparison{flex-direction:column}
+.pb .session-header{height:auto!important;flex-wrap:wrap;padding-block:6px!important;gap:4px!important}
+.pb .session-header>div:first-of-type{display:none!important}
+.pb .session-header>div:last-child{flex-wrap:wrap;min-width:0!important;flex-basis:100%!important;justify-content:flex-start!important}
+.pb .session-header [role=tab]{padding-inline:6px!important}
+.pb .ask>div{padding:20px!important}
+}
+@media(prefers-reduced-motion:no-preference){.pb button{transition:background-color .12s,color .12s,border-color .12s}}

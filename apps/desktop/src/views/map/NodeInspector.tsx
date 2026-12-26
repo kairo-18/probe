@@ -39,7 +39,7 @@ export function NodeInspector({ session, map, node, stepsByTester, findings }: N
     >
       <div style={{ padding: '0 16px 14px', overflowWrap: 'anywhere' }}>
         <div style={{ fontSize: 12, color: STATUS_COLOR[node.status], fontWeight: 500 }}>
-          {STATUS_LABELS[node.status]}
+          {node.kind === 'page' ? 'Page' : 'Scenario'} · {STATUS_LABELS[node.status]}
         </div>
         <h2 style={{ margin: '2px 0', fontSize: 17, fontWeight: 600, letterSpacing: '-0.01em' }}>{node.name}</h2>
         <div className="m" style={{ color: 'var(--tx3)' }}>
@@ -50,7 +50,11 @@ export function NodeInspector({ session, map, node, stepsByTester, findings }: N
             ? 'No tester has reached this ' + node.kind + ' in this session.'
             : node.description}
         </p>
-        <button className="b" onClick={() => prepareSessionAt(node, session, stepsByTester)} style={{ marginTop: 12 }}>
+        <button
+          className={node.status === 'unexplored' ? 'b p' : 'b'}
+          onClick={() => prepareSessionAt(node, session, stepsByTester)}
+          style={{ marginTop: 12 }}
+        >
           Send a tester here
         </button>
       </div>

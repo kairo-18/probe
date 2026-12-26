@@ -33,7 +33,13 @@ const L = '&late',
 
 const shots: Shot[] = [
   { name: '01-live-dark' },
-  { name: '02-live-network-dark', go: (p) => tab(p, 'Network') },
+  {
+    name: '02-live-network-dark',
+    go: async (p) => {
+      await btn(p, 'Toggle console and network panel');
+      await tab(p, 'Network');
+    },
+  },
   { name: '03-live-all-testers-dark', go: (p) => p.keyboard.press('g') },
   {
     name: '04-live-pinned-step-dark',
@@ -75,6 +81,7 @@ const shots: Shot[] = [
     q: L,
     go: async (p) => {
       await p.keyboard.press('n');
+      await p.getByText('Advanced settings').click();
       for (const n of [/^Exploratory/, /^Edge cases/, /^Responsive/])
         await p.getByRole('checkbox', { name: n }).click();
       await btn(p, /^Launch/);
@@ -98,12 +105,21 @@ const shots: Shot[] = [
       await p.getByLabel('Folder').fill('~/code/skerry-kiosk');
       await p.getByLabel('App URL').fill('http://localhost:4000');
       await p.getByLabel('Testing instructions').fill('Check the kiosk. Everything.');
+      await p.getByText('Advanced settings').click();
       await p.getByLabel('Testers').fill('6');
       await p.getByLabel('Budget').fill('25');
       await btn(p, /^Launch/);
       await p.getByText('launched against').waitFor();
       await mock(p, 'pause()');
       await tab(p, 'Findings');
+    },
+  },
+  {
+    name: 'x19-compare',
+    q: L,
+    go: async (page) => {
+      await replayAt(page, 91);
+      await btn(page, 'Compare before / after');
     },
   },
   { name: '13-replay-dark', q: L, go: (p) => replayAt(p, 91) },

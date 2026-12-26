@@ -73,6 +73,32 @@ const checks: Record<string, () => Promise<void>> = {
     assert.match((await view(p))!, /Replay/);
     assert.match((await p.locator('aside [aria-current=step]').textContent()) ?? '', /0:10/);
   },
+  async 'verification and narrow detail navigation'() {
+    const page = await open('&late', 820);
+    await page.keyboard.press('3');
+    await page.getByLabel('Verification', { exact: true }).selectOption('Verified');
+    assert.equal(await page.getByRole('button', { name: /Not verified/ }).count(), 0);
+    await page
+      .getByRole('button', { name: /Critical.*Verified/ })
+      .first()
+      .click();
+    await page.getByRole('button', { name: 'Back to findings' }).click();
+    await page.getByLabel('Verification', { exact: true }).waitFor();
+  },
+  async 'replay comparison and solo track'() {
+    const page = await open('&late');
+    await page.evaluate("window.probeMock.open('probe://s1?t=91')");
+    await page.getByRole('button', { name: 'Compare before / after' }).click();
+    assert.equal(await page.locator('.comparison [role=img]').count(), 2);
+    await page.getByRole('button', { name: 'Solo track' }).click();
+    await page.getByRole('button', { name: 'All tracks' }).click();
+  },
+  async 'incomplete session opens a reviewable rerun'() {
+    const page = await open('&state=zero');
+    await page.getByRole('button', { name: 'Set up rerun' }).click();
+    await page.getByRole('button', { name: /Launch 1 tester/ }).waitFor();
+    assert.ok(await page.getByLabel('Testing instructions').inputValue());
+  },
   async 'panel sizes persist, narrow windows keep the choice'() {
     const p = await open();
     const s = p.getByRole('separator', { name: 'Resize sidebar' });
@@ -84,7 +110,7 @@ const checks: Record<string, () => Promise<void>> = {
     await p.reload();
     await p.locator('nav').waitFor();
     assert.equal(Math.round((await p.locator('nav').boundingBox())!.width), 264);
-    assert.equal(await p.getByText("Wren's browser").count(), 0);
+    assert.equal(await p.getByText("Wren's browser").count(), 1);
     await p.keyboard.press('\\');
     await p.setViewportSize({ width: 800, height: 900 });
     await p.locator('nav').waitFor({ state: 'detached' });

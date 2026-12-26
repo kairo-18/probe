@@ -5,6 +5,7 @@ import type { Tick } from '../lib/ticks.ts';
 export const Ticks = memo(function Ticks({ ticks, width = 1.5 }: { ticks: Tick[]; width?: number }) {
   return ticks.map((tick, index) => (
     <i
+      className={tick.height === 100 && width === 2 ? 'bug-mark' : undefined}
       key={index}
       style={{
         position: 'absolute',

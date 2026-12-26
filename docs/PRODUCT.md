@@ -22,5 +22,11 @@ Probe is a local-first desktop app (macOS first) where developers launch autonom
 | Settings "AI providers" with API keys | Same section, listing providers read from the harnesses with billing type. No key entry | Credentials stay in the harness |
 | Settings "Agent CLIs" | OpenCode and PI status, path, Locate | Same layout |
 | Dollar budget always shown | Dollars only for pay-per-use models. Others show tokens, cached input included, and the Budget slider becomes a token limit (1 to 50 million, default 10) | Contradiction C-10; long runs used a plan without any cap |
-| Findings shows bugs only | Below the bugs, "What limited this run" lists where testers got stuck or did not look | "0 bugs" looked the same for a clean app and a stuck run |
+| Findings shows bugs only | Above the bugs, "What limited this run" lists where testers got stuck or did not look | "0 bugs" looked the same for a clean app and a stuck run |
 | Verification verdict | Interrupted and Verification error appear alongside the existing verdicts, with retry available | An incomplete replay cannot establish whether a bug still occurs |
+| New session | Start with model availability and a URL when no project exists. Expand advanced settings for strategies, viewports and limits. The terminal command has its own disclosure. | Keep setup short and show the target, duration and usage before launch |
+| Live | Start with the dock closed unless saved. Reveal new console errors for the selected tester. Name tester controls and show step counts. | Keep the recording visible and distinguish local actions from session controls |
+| Findings | Filter verdicts separately from triage, highlight verified findings, and put individual export under More. Show run outcome with coverage, recording and rerun actions. | Separate confidence from severity and support recovery without launching automatically |
+| Replay | Show the current action, compare adjacent screenshots, solo a tester track and preview steps on hover. Diamonds mark bugs. | Connect actions with visible consequences |
+| Map | Count reached pages among known pages, distinguish scenarios and highlight unexplored targets. | Avoid suggesting that discovery is exhaustive |
+| Layout | Use drawers below 1024px, separate the findings list and detail when space is limited, and wrap compact session controls. Increase secondary contrast and log size in both themes. | Keep controls reachable in split windows |

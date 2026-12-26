@@ -68,12 +68,12 @@ function TesterControls({ tester }: { tester: Tester }) {
       {tester.status !== 'queued' && (
         <button className="g" onClick={() => toggleTester(tester)}>
           <Icon name={isRunning ? 'pause' : 'play'} />
-          {isRunning ? 'Pause' : 'Resume'}
+          {isRunning ? 'Pause' : 'Resume'} {tester.name}
         </button>
       )}
       <button className="g" onClick={() => stopTester(tester)}>
         <Icon name="stop" />
-        Stop
+        Stop {tester.name}
       </button>
     </>
   );
