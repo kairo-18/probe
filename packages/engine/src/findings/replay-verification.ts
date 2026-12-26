@@ -1,0 +1,87 @@
+import type { Browser } from 'playwright-core';
+import type { BugCheck, Finding, ReplayAction } from '@probe/contract';
+import { areAllChecksTrue } from '../browser/bug-checks.ts';
+import { type BrowserTab, openTab } from '../browser/browser-tab.ts';
+import { assertUrlInScope } from '../safety/network-scope.ts';
+
+/** Checks that may be true from the first load. The others must be seen to change during the replay. */
+const MAY_HOLD_FROM_START: BugCheck['type'][] = [
+  'elementCovered',
+  'horizontalOverflow',
+  'consoleError',
+  'requestStatus',
+];
+
+export interface ReplayRequest {
+  finding: Finding;
+  targetUrl: string;
+  localOnly: boolean;
+  instructions: string;
+  /** With the values as typed: the copy stored in the finding is masked. */
+  actions: ReplayAction[];
+  /** Called whenever the finding's verification progress changes. */
+  onProgress: () => void;
+  signal: AbortSignal;
+}
+
+/** Replays a finding from a clean browser as often as planned, without a model, and records the verdict on it. */
+export async function verifyByReplay(browser: Browser, request: ReplayRequest) {
+  const { finding, targetUrl, localOnly, onProgress, signal } = request;
+  await assertUrlInScope(targetUrl, localOnly);
+  markVerifying(finding);
+  onProgress();
+
+  const { replays } = finding;
+  for (let replay = 0; replay < replays.planned && !signal.aborted; replay++) {
+    const failure = await replayOnce(browser, request);
+    if (failure) finding.verificationNote = failure;
+    else replays.reproduced++;
+    replays.completed++;
+    finding.runsText = `${replays.reproduced} of ${replays.planned} replays`;
+    onProgress();
+  }
+
+  finding.verification = replays.reproduced === replays.planned ? 'Verified' : 'Not verified';
+  if (signal.aborted) finding.verificationNote = 'Verification stopped.';
+  onProgress();
+  return finding;
+}
+
+function markVerifying(finding: Finding) {
+  finding.replays.completed = 0;
+  finding.replays.reproduced = 0;
+  finding.verification = 'Verifying';
+  finding.verificationNote = null;
+  finding.runsText = 'Verifying';
+}
+
+/** Returns why the bug did not reproduce, or null when it did. */
+async function replayOnce(browser: Browser, request: ReplayRequest): Promise<string | null> {
+  const { finding, targetUrl, localOnly, instructions, signal } = request;
+  const tab = await openTab(browser, { targetUrl, viewport: finding.viewport, localOnly, instructions });
+  const closeTab = () => void tab.close();
+  signal.addEventListener('abort', closeTab, { once: true });
+  try {
+    return await replayActions(tab, request);
+  } catch (error) {
+    const firstLine = String(error).split('\n')[0]!;
+    return tab.mask.maskText(firstLine).slice(0, 250);
+  } finally {
+    signal.removeEventListener('abort', closeTab);
+    await tab.close();
+  }
+}
+
+/** The checks must be false at some point after the entry page loads, or they do not depend on the actions. */
+async function replayActions(tab: BrowserTab, { finding, actions, signal }: ReplayRequest) {
+  const { checks } = finding.repro;
+  let wereChecksFalse = checks.every((check) => MAY_HOLD_FROM_START.includes(check.type));
+  for (const [index, action] of actions.entries()) {
+    signal.throwIfAborted();
+    const hasEntryPageLoaded = index > 0;
+    if (hasEntryPageLoaded && !wereChecksFalse) wereChecksFalse = !(await areAllChecksTrue(tab.page, checks, tab.logs));
+    await tab.act(action);
+  }
+  if (!wereChecksFalse) return 'Checks already held on entry and never became false.';
+  return (await areAllChecksTrue(tab.page, checks, tab.logs)) ? null : 'The final checks did not hold.';
+}

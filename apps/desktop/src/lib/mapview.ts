@@ -1,68 +1,135 @@
 import type { ExplorationMap, MapNode, ProbeEvent, ViewportName } from '@probe/contract';
 
-export const NODE_W = 150, NODE_H = 46;
-export interface View { x: number; y: number; k: number }
+export const NODE_WIDTH = 150;
+export const NODE_HEIGHT = 46;
 
-export function bounds(nodes: readonly Pick<MapNode, 'x' | 'y'>[]): { x0: number; y0: number; x1: number; y1: number } {
-  if (!nodes.length) return { x0: 0, y0: 0, x1: NODE_W, y1: NODE_H };
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const n of nodes) { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x + NODE_W); y1 = Math.max(y1, n.y + NODE_H); }
-  return { x0, y0, x1, y1 };
+type Position = Pick<MapNode, 'x' | 'y'>;
+export interface Bounds {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
 }
+
+/** Where the map is drawn on the canvas, and its scale `k`. */
+export interface MapViewport {
+  x: number;
+  y: number;
+  k: number;
+}
+
+export function mapBounds(nodes: readonly Position[]): Bounds {
+  if (!nodes.length) return { x0: 0, y0: 0, x1: NODE_WIDTH, y1: NODE_HEIGHT };
+  const lefts = nodes.map((node) => node.x);
+  const tops = nodes.map((node) => node.y);
+  return {
+    x0: Math.min(...lefts),
+    y0: Math.min(...tops),
+    x1: Math.max(...lefts) + NODE_WIDTH,
+    y1: Math.max(...tops) + NODE_HEIGHT,
+  };
+}
+
+const MIN_FIT_SCALE = 0.2;
+const MAX_FIT_SCALE = 1.15;
 /** Whole map in view, centred, never larger than 115%. */
-export function fitView(nodes: readonly Pick<MapNode, 'x' | 'y'>[], w: number, h: number): View {
-  const b = bounds(nodes);
-  const k = Math.max(0.2, Math.min(1.15, Math.floor(Math.min((w - 24) / (b.x1 - b.x0), (h - 30) / (b.y1 - b.y0 + 14)) * 100) / 100));
-  return { k, x: Math.round((w - (b.x0 + b.x1) * k) / 2), y: Math.round((h - (b.y0 + b.y1) * k) / 2) };
+export function fitView(nodes: readonly Position[], width: number, height: number): MapViewport {
+  const { x0, y0, x1, y1 } = mapBounds(nodes);
+  const fittingScale = Math.min((width - 24) / (x1 - x0), (height - 30) / (y1 - y0 + 14));
+  const wholePercent = Math.floor(fittingScale * 100) / 100;
+  const k = Math.max(MIN_FIT_SCALE, Math.min(MAX_FIT_SCALE, wholePercent));
+  return { k, x: Math.round((width - (x0 + x1) * k) / 2), y: Math.round((height - (y0 + y1) * k) / 2) };
 }
-/** Zoom so that the point (px, py) of the canvas stays where it is. */
-export function zoomAt(v: View, k: number, px: number, py: number): View {
-  const next = Math.max(Math.min(0.4, v.k), Math.min(2, k));
-  return { k: next, x: px - ((px - v.x) * next) / v.k, y: py - ((py - v.y) * next) / v.k };
-}
-export const stepZoom = (k: number, d: number): number => Math.round((k + d) * 10) / 10;
 
-type At = Pick<MapNode, 'x' | 'y'>;
-const between = (v: number, a: number, b: number) => v > Math.min(a, b) && v < Math.max(a, b);
-/** Right-angled connector between two node boxes. It goes round nodes in the same row or column, so it does not seem to link them. */
-export function route(a: At, b: At, others: readonly At[] = []): string {
-  const ay = a.y + NODE_H / 2, by = b.y + NODE_H / 2;
-  if (a.y === b.y && others.some((n) => n.y === a.y && between(n.x, a.x, b.x))) return `M${a.x + NODE_W / 2} ${a.y}V${a.y - 15}H${b.x + NODE_W / 2}V${b.y}`;
-  if (a.x === b.x && others.some((n) => n.x === a.x && between(n.y, a.y, b.y))) return `M${a.x} ${ay}H${a.x - 15}V${by}H${b.x}`;
-  if (Math.abs(a.x - b.x) < NODE_W) {
-    const ax = a.x + NODE_W / 2, bx = b.x + NODE_W / 2, down = b.y > a.y;
-    const y0 = down ? a.y + NODE_H : a.y, y1 = down ? b.y : b.y + NODE_H;
-    return ax === bx ? `M${ax} ${y0}V${y1}` : `M${ax} ${y0}V${(y0 + y1) / 2}H${bx}V${y1}`;
+/** Zoom so that the point (pointX, pointY) of the canvas stays where it is. */
+export function zoomAt(view: MapViewport, scale: number, pointX: number, pointY: number): MapViewport {
+  const smallest = Math.min(0.4, view.k);
+  const k = Math.max(smallest, Math.min(2, scale));
+  return { k, x: pointX - ((pointX - view.x) * k) / view.k, y: pointY - ((pointY - view.y) * k) / view.k };
+}
+
+/** Rounded, so that zooming by steps gives whole tens of percent. */
+export const stepZoom = (scale: number, change: number): number => Math.round((scale + change) * 10) / 10;
+
+/** How far a connector swings out to go round other nodes, and how long its last straight part is. */
+const CONNECTOR_BEND = 15;
+const isBetween = (value: number, a: number, b: number) => value > Math.min(a, b) && value < Math.max(a, b);
+
+/**
+ * Right-angled connector between two node boxes, as an SVG path. It goes round nodes in the same row or column, so
+ * it does not seem to link them.
+ */
+export function connectorPath(from: Position, to: Position, nodes: readonly Position[] = []): string {
+  const fromMiddle = { x: from.x + NODE_WIDTH / 2, y: from.y + NODE_HEIGHT / 2 };
+  const toMiddle = { x: to.x + NODE_WIDTH / 2, y: to.y + NODE_HEIGHT / 2 };
+
+  const isRowBlocked = from.y === to.y && nodes.some((node) => node.y === from.y && isBetween(node.x, from.x, to.x));
+  if (isRowBlocked) return `M${fromMiddle.x} ${from.y}V${from.y - CONNECTOR_BEND}H${toMiddle.x}V${to.y}`;
+  const isColumnBlocked = from.x === to.x && nodes.some((node) => node.x === from.x && isBetween(node.y, from.y, to.y));
+  if (isColumnBlocked) return `M${from.x} ${fromMiddle.y}H${from.x - CONNECTOR_BEND}V${toMiddle.y}H${to.x}`;
+
+  const isStacked = Math.abs(from.x - to.x) < NODE_WIDTH;
+  if (isStacked) {
+    const isDownwards = to.y > from.y;
+    const startY = isDownwards ? from.y + NODE_HEIGHT : from.y;
+    const endY = isDownwards ? to.y : to.y + NODE_HEIGHT;
+    if (fromMiddle.x === toMiddle.x) return `M${fromMiddle.x} ${startY}V${endY}`;
+    return `M${fromMiddle.x} ${startY}V${(startY + endY) / 2}H${toMiddle.x}V${endY}`;
   }
-  const right = b.x > a.x, x0 = right ? a.x + NODE_W : a.x, x1 = right ? b.x : b.x + NODE_W;
-  return ay === by ? `M${x0} ${ay}H${x1}` : `M${x0} ${ay}H${x0 + (right ? 15 : -15)}V${by}H${x1}`;
+  const isRightwards = to.x > from.x;
+  const startX = isRightwards ? from.x + NODE_WIDTH : from.x;
+  const endX = isRightwards ? to.x : to.x + NODE_WIDTH;
+  if (fromMiddle.y === toMiddle.y) return `M${startX} ${fromMiddle.y}H${endX}`;
+  const bendX = startX + (isRightwards ? CONNECTOR_BEND : -CONNECTOR_BEND);
+  return `M${startX} ${fromMiddle.y}H${bendX}V${toMiddle.y}H${endX}`;
 }
 
-export const STATUS_ICON: Record<MapNode['status'], string> = { tested: 'M3 8.5l3.2 3.2L13 4.5', unexplored: 'M8 2.5a5.5 5.5 0 1 0 .01 0', failed: 'M4 4l8 8M12 4l-8 8' };
-export const STATUS_COLOR: Record<MapNode['status'], string> = { tested: 'var(--tx2)', unexplored: 'var(--tx3)', failed: 'var(--bug)' };
+export const STATUS_ICON: Record<MapNode['status'], string> = {
+  tested: 'M3 8.5l3.2 3.2L13 4.5',
+  unexplored: 'M8 2.5a5.5 5.5 0 1 0 .01 0',
+  failed: 'M4 4l8 8M12 4l-8 8',
+};
+export const STATUS_COLOR: Record<MapNode['status'], string> = {
+  tested: 'var(--tx2)',
+  unexplored: 'var(--tx3)',
+  failed: 'var(--bug)',
+};
 
 /** True for the two ends of one leg of the journey, in either direction. */
-export function onJourney(ids: readonly string[], a: string, b: string): boolean {
-  for (let i = 1; i < ids.length; i++) if ((ids[i - 1] === a && ids[i] === b) || (ids[i - 1] === b && ids[i] === a)) return true;
-  return false;
+export function isJourneyLeg(journeyNodeIds: readonly string[], a: string, b: string): boolean {
+  return journeyNodeIds.some((nodeId, index) => {
+    const nextId = journeyNodeIds[index + 1];
+    return (nodeId === a && nextId === b) || (nodeId === b && nextId === a);
+  });
 }
 
-/** Every step taken at a node, latest first. */
-export function activityAt(map: ExplorationMap, nodeId: string, events: Record<string, ProbeEvent[]>, limit: number): ProbeEvent[] {
-  const node = map.nodes.find((n) => n.id === nodeId);
-  const found = new Set(node?.kind === 'state' ? node.findingIds : []);
-  const out: ProbeEvent[] = [];
-  for (const list of Object.values(events)) for (const e of list) if (e.mapNodeId === nodeId || (e.findingId && found.has(e.findingId))) out.push(e);
-  return out.sort((a, b) => b.t - a.t).slice(0, limit);
+/** Every step taken at a node, latest first. A state also has the steps at which its bugs were found. */
+export function stepsAtNode(
+  map: ExplorationMap,
+  nodeId: string,
+  stepsByTester: Record<string, ProbeEvent[]>,
+  limit: number,
+): ProbeEvent[] {
+  const node = map.nodes.find((candidate) => candidate.id === nodeId);
+  const stateFindingIds = node?.kind === 'state' ? node.findingIds : [];
+  return Object.values(stepsByTester)
+    .flat()
+    .filter((step) => step.mapNodeId === nodeId || (step.findingId && stateFindingIds.includes(step.findingId)))
+    .sort((a, b) => b.t - a.t)
+    .slice(0, limit);
 }
 
 /** Instructions for "Send a tester here". */
-export function sendHereText(n: Pick<MapNode, 'kind' | 'name' | 'path'>): string {
-  const place = n.kind === 'page' ? 'Go to ' + n.path : (n.path.startsWith('/') ? 'Go to ' + n.path + ' and reach' : 'Reach') + ' the state “' + n.name + '”';
-  return place + (n.kind === 'page' ? ' and test it thoroughly.' : ', then test it thoroughly.') + ' Report anything that blocks a visitor.';
+export function sendHereText({ kind, name, path }: Pick<MapNode, 'kind' | 'name' | 'path'>): string {
+  const reportRequest = 'Report anything that blocks a visitor.';
+  if (kind === 'page') return `Go to ${path} and test it thoroughly. ${reportRequest}`;
+  const reach = path.startsWith('/') ? `Go to ${path} and reach` : 'Reach';
+  return `${reach} the state “${name}”, then test it thoroughly. ${reportRequest}`;
 }
+
 /** The viewport testers used at this place, when they agree on one that is not already the obvious choice. */
-export function viewportFor(used: readonly ViewportName[], session: readonly ViewportName[]): ViewportName[] {
-  const set = [...new Set(used)];
-  return set.length === 1 ? set : session.length ? [session[0]!] : ['desktop'];
+export function viewportFor(used: readonly ViewportName[], ofSession: readonly ViewportName[]): ViewportName[] {
+  const distinct = new Set(used);
+  if (distinct.size === 1) return [...distinct];
+  return [ofSession[0] ?? 'desktop'];
 }

@@ -1,0 +1,47 @@
+import type { Finding, ServerMessage } from '@probe/contract';
+import { bridge } from '../bridge.ts';
+import { SEVERITY_COLOR } from '../lib/format.ts';
+import { applyMessage } from './data.ts';
+import { data } from './data-store.ts';
+import { openFinding, openFirstSession } from './navigation.ts';
+import { keepForLoadingSession, rememberFinding } from './session-details.ts';
+import { showToast, ui } from './ui.ts';
+
+const BATCH_DELAY_MS = 40;
+
+let pendingMessages: ServerMessage[] = [];
+let batchTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Messages are applied in batches: a burst of steps costs one render. */
+export function receiveMessage(message: ServerMessage): void {
+  keepForLoadingSession(message);
+  pendingMessages.push(message);
+  batchTimer ??= setTimeout(applyPendingMessages, BATCH_DELAY_MS);
+}
+
+function applyPendingMessages(): void {
+  batchTimer = undefined;
+  const batch = pendingMessages;
+  pendingMessages = [];
+  data.set((state) => batch.reduce(applyMessage, state));
+  for (const message of batch)
+    if (message.type === 'finding') {
+      rememberFinding(message.finding.id, message.sessionId);
+      if (message.isNew) announceBug(message.finding);
+    }
+  leaveRemovedSession();
+}
+
+function leaveRemovedSession(): void {
+  const { sessionId } = ui.get();
+  const isStillThere = data.get().sessions.some((session) => session.id === sessionId);
+  if (sessionId && !isStillThere) openFirstSession();
+}
+
+function announceBug(finding: Finding): void {
+  const { id, sessionId, severity, title } = finding;
+  const review = { label: 'Review', run: () => void openFinding(id, sessionId) };
+  showToast(`${severity} bug found: ${title}`, review, SEVERITY_COLOR[severity], true);
+  if (severity === 'Critical' && data.get().settings.notifyCritical && !document.hasFocus())
+    bridge?.notify({ title: 'Critical bug found', body: title, findingId: id });
+}

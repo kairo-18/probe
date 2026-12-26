@@ -1,0 +1,177 @@
+import type { ExplorationMap, ProbeEvent, ReviewNote, SessionSummary, Tester } from '@probe/contract';
+import { routeKey } from '../exploration/page-identity.ts';
+
+const MAX_NOTES_PER_KIND = 4;
+
+const LIMIT_NAMES: Record<string, string> = {
+  'time-limit': 'the time limit',
+  'token-limit': 'the token limit',
+  budget: 'the budget',
+  'usage-limit': "the plan's usage limit",
+};
+
+/** The recording of a session, prepared for the rules below. */
+interface Recording {
+  testers: Tester[];
+  /** Every step except notes. */
+  steps: ProbeEvent[];
+  actions: ProbeEvent[];
+  reports: ProbeEvent[];
+  map: ExplorationMap;
+}
+
+/** What got in the testers' way, from the recorded steps alone: no model, so it is there however a run ends. */
+export function reviewSession(session: SessionSummary, events: ProbeEvent[], map: ExplorationMap): ReviewNote[] {
+  const steps = events.filter((event) => event.tool.name !== 'note');
+  const recording: Recording = {
+    testers: session.testers,
+    steps,
+    actions: steps.filter((step) => step.kind === 'act'),
+    reports: steps.filter((step) => step.tool.name === 'report_bug'),
+    map,
+  };
+
+  const cutShort = noteTestersCutShort(recording);
+  const notes = [
+    ...noteRefusedReports(recording),
+    ...cutShort,
+    ...noteUnusableControls(recording),
+    ...noteHeavyTabbing(recording),
+    ...noteNarrowExploration(recording),
+    ...noteUnopenedPages(recording),
+  ];
+  return addMissingReportsNote(notes, recording, cutShort.length > 0);
+}
+
+/** Reports that were refused and never came through in another form. */
+function noteRefusedReports({ testers, reports }: Recording): ReviewNote[] {
+  const accepted = reports.filter((report) => report.ok);
+  const isAboutKnownBug = (report: ProbeEvent) => /^(Already known|Similar to)/.test(report.detail);
+  const refused: ProbeEvent[] = [];
+  for (const report of reports) {
+    if (report.ok || isAboutKnownBug(report)) continue;
+    const title = reportedTitle(report);
+    const cameThrough = [...accepted, ...refused].some((other) => areTitlesAlike(reportedTitle(other), title));
+    if (title && !cameThrough) refused.push(report);
+  }
+  return refused.slice(0, MAX_NOTES_PER_KIND).map((report) => ({
+    kind: 'refused',
+    at: positionOf(report),
+    text: `${testerName(testers, report.testerId)} tried to report ${quote(reportedTitle(report), 140)}, but Probe could not confirm it on the page and did not accept it. Check it yourself.`,
+  }));
+}
+
+function noteTestersCutShort({ testers }: Recording): ReviewNote[] {
+  const cutShort = testers.filter(
+    (tester) => tester.status === 'stopped' && tester.statusReason && LIMIT_NAMES[tester.statusReason],
+  );
+  if (!cutShort.length) return [];
+  const isEveryone = cutShort.length === testers.length && cutShort.length > 1;
+  const names = joinNames(cutShort.map((tester) => tester.name));
+  const subject = isEveryone ? 'All testers were' : names + (cutShort.length > 1 ? ' were' : ' was');
+  const limit = LIMIT_NAMES[cutShort[0]!.statusReason!];
+  return [{ kind: 'cut-short', at: null, text: `${subject} stopped by ${limit} before finishing.` }];
+}
+
+/** Controls that testers tried more than once without success, the most tried first. */
+function noteUnusableControls({ testers, actions }: Recording): ReviewNote[] {
+  const failed = actions.filter((action) => !action.ok && !/Stale ref|Repeated action/.test(action.detail));
+  const attemptsPerControl = Map.groupBy(failed, (action) => routeKey(action.path) + ' ' + action.target);
+  return [...attemptsPerControl.values()]
+    .filter((attempts) => attempts.length > 1)
+    .sort((a, b) => b.length - a.length)
+    .slice(0, MAX_NOTES_PER_KIND)
+    .map((attempts) => {
+      const first = attempts[0]!;
+      const names = joinNames([...new Set(attempts.map((attempt) => testerName(testers, attempt.testerId)))]);
+      const lastResult = attempts.at(-1)!.detail.split('\n')[0]!.slice(0, 90);
+      return {
+        kind: 'blocked',
+        at: positionOf(first),
+        text: `${names} could not use ${quote(first.target, 60)} on ${routeKey(first.path)} (${attempts.length} tries). Last result: ${lastResult}.`,
+      };
+    });
+}
+
+function noteHeavyTabbing({ actions }: Recording): ReviewNote[] {
+  const tabPresses = actions.filter(
+    (action) => action.tool.name === 'press_key' && /^(Shift\+)?Tab$/.test(action.detail),
+  );
+  if (tabPresses.length < 20 || tabPresses.length < 0.15 * actions.length) return [];
+  return [
+    {
+      kind: 'keyboard',
+      at: positionOf(tabPresses[0]!),
+      text: `${percentage(tabPresses.length, actions.length)}% of actions (${tabPresses.length}) only pressed Tab. Testers had trouble reaching something by clicking, so parts of the page may be barely tested.`,
+    },
+  ];
+}
+
+function noteNarrowExploration({ steps, map }: Recording): ReviewNote[] {
+  const stepsPerRoute = Map.groupBy(steps, (step) => routeKey(step.path));
+  const busiest = [...stepsPerRoute].sort(([, a], [, b]) => b.length - a.length)[0];
+  if (!busiest || steps.length < 30 || knownPages(map).length <= 1) return [];
+  const [route, stepsThere] = busiest;
+  if (!route || stepsThere.length < 0.7 * steps.length) return [];
+  const share = percentage(stepsThere.length, steps.length);
+  return [{ kind: 'narrow', at: null, text: `${share}% of steps were on one page, ${route}.` }];
+}
+
+function noteUnopenedPages({ map }: Recording): ReviewNote[] {
+  const unopened = knownPages(map)
+    .filter((page) => page.status === 'unexplored' && !page.path.startsWith('/cdn-cgi/'))
+    .map((page) => page.path);
+  if (!unopened.length) return [];
+  const subject = unopened.length === 1 ? '1 known page was' : unopened.length + ' known pages were';
+  const examples = unopened.slice(0, 5).join(', ') + (unopened.length > 5 ? ' and more' : '');
+  return [{ kind: 'unopened', at: null, text: `${subject} never opened: ${examples}.` }];
+}
+
+/** On its own this is what a sound app looks like; next to other gaps it matters. */
+function addMissingReportsNote(notes: ReviewNote[], { steps, reports }: Recording, startsWithCutShort: boolean) {
+  if (!notes.length || steps.length < 10 || reports.length) return notes;
+  const note: ReviewNote = {
+    kind: 'no-reports',
+    at: null,
+    text: 'No tester tried to report a bug. With the gaps listed here, that does not mean the app has none.',
+  };
+  return notes.toSpliced(startsWithCutShort ? 1 : 0, 0, note);
+}
+
+function knownPages(map: ExplorationMap) {
+  return map.nodes.filter((node) => node.kind === 'page');
+}
+
+function reportedTitle(report: ProbeEvent) {
+  const title = (report.tool.input as { title?: unknown } | null)?.title;
+  return typeof title === 'string' ? title : '';
+}
+
+function areTitlesAlike(a: string, b: string) {
+  const wordsOf = (title: string) => new Set<string>(title.toLowerCase().match(/[\p{L}\d]{3,}/gu));
+  const wordsA = wordsOf(a);
+  const wordsB = wordsOf(b);
+  return wordsA.intersection(wordsB).size >= 0.5 * Math.min(wordsA.size, wordsB.size);
+}
+
+function positionOf({ testerId, k, t }: ProbeEvent) {
+  return { testerId, k, t };
+}
+
+function testerName(testers: Tester[], id: string) {
+  return testers.find((tester) => tester.id === id)?.name ?? 'A tester';
+}
+
+function percentage(part: number, whole: number) {
+  return Math.round((100 * part) / Math.max(1, whole));
+}
+
+function quote(text: string, maxLength: number) {
+  return '"' + text.replace(/\s+/g, ' ').trim().slice(0, maxLength) + '"';
+}
+
+/** "Wren, Otis and Juno" */
+function joinNames(names: string[]) {
+  if (names.length <= 1) return names[0] ?? '';
+  return names.slice(0, -1).join(', ') + ' and ' + names.at(-1);
+}

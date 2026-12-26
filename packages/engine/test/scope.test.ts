@@ -4,7 +4,9 @@ import { createServer, type RequestListener } from 'node:http';
 import { once } from 'node:events';
 import type { TestContext } from 'node:test';
 import { setup } from './helpers.ts';
-import { check, launchBrowser, openTab } from '../src/browser.ts';
+import { openTab } from '../src/browser/browser-tab.ts';
+import { isCheckTrue } from '../src/browser/bug-checks.ts';
+import { launchBrowser } from '../src/browser/launch-browser.ts';
 
 async function serve(t: TestContext, handler: RequestListener) {
   const server = createServer(handler);
@@ -66,7 +68,12 @@ test('element, text, request and console checks', async (t) => {
   });
   const b = await launchBrowser();
   t.after(() => b.close());
-  const { act, page, logs } = await openTab(b, url, { w: 500, h: 500 }, true, '');
+  const { act, page, logs } = await openTab(b, {
+    targetUrl: url,
+    viewport: { w: 500, h: 500 },
+    localOnly: true,
+    instructions: '',
+  });
   await act({ do: 'goto', path: '/' });
   const target = { role: 'button', name: 'Go' };
   logs.console.push({ level: 'error', message: 'TypeError' });
@@ -82,6 +89,6 @@ test('element, text, request and console checks', async (t) => {
     { type: 'consoleError', includes: 'TypeError' },
     { type: 'requestStatus', method: 'GET', path: '/orders/*', status: 404 },
   ] as const) {
-    assert.ok(await check(page, c, logs), JSON.stringify(c));
+    assert.ok(await isCheckTrue(page, c, logs), JSON.stringify(c));
   }
 });

@@ -1,0 +1,77 @@
+import type { Finding, FixAgentInfo, ReplayAction, Settings, Triage } from '@probe/contract';
+import { detectFixAgents } from '../harness/executables.ts';
+import type { SessionManager } from '../sessions/session-manager.ts';
+import type { Store } from '../storage/store.ts';
+import { openInTerminal, writeHandoffScript } from '../findings/agent-handoff.ts';
+import type { VerificationQueue } from '../findings/verification-queue.ts';
+
+const MASKED = '[masked]';
+
+/** Records the developer's decision on a finding, and updates the bug count of its session. */
+export function triageFinding(store: Store, sessions: SessionManager, findingId: string, triage: Triage) {
+  const finding = store.updateFinding({ ...store.get('findings', findingId), triage });
+  const session = sessions.getSession(finding.sessionId);
+  session.bugCount = store.countOpenBugs(session.id);
+  // A session that is neither ended nor active here belongs to another engine, which saves it itself.
+  if (session.endedAt || sessions.isActive(session.id)) store.saveSession(session);
+  return finding;
+}
+
+export interface VerifyAgainRequest {
+  findingId: string;
+  otherUrl?: string;
+  /** Replaces masked inputs, in order: the real values were never stored. */
+  maskedValues: string[];
+}
+
+export function verifyFindingAgain(
+  store: Store,
+  verifications: VerificationQueue,
+  { findingId, otherUrl, maskedValues }: VerifyAgainRequest,
+) {
+  const finding = store.get('findings', findingId);
+  if (finding.verification === 'Verifying') throw Error('This finding is already being verified');
+  const actions = fillMaskedValues(finding.repro.actions, maskedValues);
+  finding.replays.planned = store.settings.verifyReplays;
+  return verifications.verify({ finding, actions, otherUrl });
+}
+
+/** Returns new actions, so that the real values never reach the stored finding. */
+function fillMaskedValues(actions: ReplayAction[], maskedValues: string[]) {
+  const remainingValues = [...maskedValues];
+  return actions.map((action) => {
+    if (action.do !== 'fill' || action.value !== MASKED) return action;
+    const value = remainingValues.shift();
+    if (value === undefined) throw Error('Supply masked inputs with --value');
+    return { ...action, value };
+  });
+}
+
+export interface SendRequest {
+  findingId: string;
+  agentId: FixAgentInfo['id'];
+  prompt: string;
+}
+
+/** Opens a coding agent in the project folder with the prompt to fix the bug. */
+export async function sendFindingToAgent(
+  store: Store,
+  dataDir: string,
+  { findingId, agentId, prompt }: SendRequest,
+): Promise<Finding> {
+  const finding = store.get('findings', findingId);
+  const { projectId } = store.get('sessions', finding.sessionId);
+  const { path: projectDir } = store.get('projects', projectId);
+  if (!projectDir) throw Error('This project has no folder. Edit the project to add one, then send the bug again.');
+
+  const agent = findInstalledAgent(store.settings.harnessPaths, agentId);
+  await openInTerminal(writeHandoffScript({ dataDir, projectDir, agent, prompt }));
+  finding.sentHistory.push({ agent: agent.label, at: Date.now() });
+  return store.updateFinding(finding);
+}
+
+function findInstalledAgent(harnessPaths: Settings['harnessPaths'], agentId: FixAgentInfo['id']) {
+  const agent = detectFixAgents(harnessPaths).find((candidate) => candidate.id === agentId);
+  if (!agent?.path) throw Error('That coding agent was not found on this computer.');
+  return { ...agent, path: agent.path };
+}

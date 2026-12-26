@@ -1,0 +1,15 @@
+# The approved design and the sample app stay as they are.
+probe-claude-design-output/
+fixtures/
+eval/baselines/
+eval/results/
+
+dist/
+out/
+release/
+pnpm-lock.yaml
+*.md
+*.css
+*.html
+.impeccable/
+.oxlintrc.json

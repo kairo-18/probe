@@ -1,16 +1,23 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
-const on = <T,>(channel: string) => (cb: (value: T) => void) => { ipcRenderer.on(channel, (_e, value: T) => cb(value)); };
+/** Returns a function that subscribes to messages on a channel. */
+const listenOn =
+  <T>(channel: string) =>
+  (listener: (value: T) => void) => {
+    ipcRenderer.on(channel, (_event, value: T) => listener(value));
+  };
 
+// Typed as ProbeBridge in src/bridge.ts.
 contextBridge.exposeInMainWorld('probe', {
   platform: process.platform,
   engine: () => ipcRenderer.invoke('engine'),
-  onEngine: on('engine'),
+  onEngine: listenOn('engine'),
   chooseFolder: () => ipcRenderer.invoke('choose-folder'),
   chooseFile: () => ipcRenderer.invoke('choose-file'),
   copy: (text: string) => ipcRenderer.invoke('copy', text),
   reveal: (path: string) => ipcRenderer.invoke('reveal', path),
-  notify: (n: { title: string; body: string; findingId?: string }) => ipcRenderer.send('notify', n),
-  onOpenFinding: on('open-finding'),
-  onDeepLink: on('deep-link'),
+  notify: (notification: { title: string; body: string; findingId?: string }) =>
+    ipcRenderer.send('notify', notification),
+  onOpenFinding: listenOn('open-finding'),
+  onDeepLink: listenOn('deep-link'),
 });

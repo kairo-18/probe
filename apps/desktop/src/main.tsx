@@ -10,30 +10,46 @@ import '@fontsource/ibm-plex-mono/latin-ext-400.css';
 import './styles/probe.css';
 import './styles/app.css';
 import { createRoot } from 'react-dom/client';
-import { EngineClient, type Endpoint } from './api/real.ts';
+import { EngineClient, type Endpoint } from './api/engine-client.ts';
+import { messageOf } from './api/client.ts';
 import { App } from './app/App.tsx';
 import { bridge } from './bridge.ts';
-import { bindShell, boot, data } from './state/actions.ts';
-import { edit } from './state/form.ts';
+import { data } from './state/data-store.ts';
+import { connectClient, connectDesktopShell } from './state/engine-connection.ts';
+import { editForm } from './state/form.ts';
 
-const q = new URLSearchParams(location.search);
-createRoot(document.getElementById('root')!).render(<App />);
+const query = new URLSearchParams(location.search);
 
-async function start(): Promise<void> {
-  if (q.has('mock')) {
-    const { createMock } = await import('./mock/index.ts');
-    const mock = await createMock(q);
-    if (mock.draft && q.get('state') !== 'empty') edit(mock.draft);
-    boot(mock);
-    return;
-  }
-  const url = q.get('engine');
-  let at: Endpoint | null = url ? { url, token: q.get('token') ?? '' } : null;
-  let c: EngineClient | null = null;
-  const use = (next: Endpoint) => { if (c) c.moveTo(next); else boot((c = new EngineClient(next))); };
-  if (!url) bridge?.onEngine(use);
-  if (!at && bridge) at = await bridge.engine();
-  if (at) use(at); else data.set({ phase: 'absent' });
+async function connect(): Promise<void> {
+  if (query.has('mock')) await connectToMock();
+  else await connectToEngine();
 }
-bindShell();
-start().catch((e: unknown) => data.set({ phase: 'failed', problem: e instanceof Error ? e.message : String(e) }));
+
+async function connectToMock(): Promise<void> {
+  const { createMock } = await import('./mock/index.ts');
+  const mock = await createMock(query);
+  if (mock.draft && query.get('state') !== 'empty') editForm(mock.draft);
+  connectClient(mock);
+}
+
+/** The address comes from the query in a browser, and from the shell in the app. */
+async function connectToEngine(): Promise<void> {
+  let engineClient: EngineClient | null = null;
+  const connectTo = (endpoint: Endpoint) => {
+    if (engineClient) engineClient.moveTo(endpoint);
+    else {
+      engineClient = new EngineClient(endpoint);
+      connectClient(engineClient);
+    }
+  };
+  const url = query.get('engine');
+  if (url) connectTo({ url, token: query.get('token') ?? '' });
+  else if (bridge) {
+    bridge.onEngine(connectTo);
+    connectTo(await bridge.engine());
+  } else data.set({ phase: 'absent' });
+}
+
+createRoot(document.getElementById('root')!).render(<App />);
+connectDesktopShell();
+connect().catch((error: unknown) => data.set({ phase: 'failed', problem: messageOf(error) }));

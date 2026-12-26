@@ -1,0 +1,303 @@
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import type {
+  ConsoleEntry,
+  ExplorationMap,
+  Finding,
+  NetworkEntry,
+  ProbeEvent,
+  Project,
+  ServerMessage,
+  SessionDetail,
+  SessionSummary,
+  Settings,
+  SteerNote,
+  Tester,
+} from '@probe/contract';
+import { reviewSession } from '../review/session-review.ts';
+import { defaultSettings } from './default-settings.ts';
+import { cleanUpAfterLastRun } from './startup-cleanup.ts';
+
+const SETTINGS_ID = 'settings';
+
+/** One recorded video frame: a slice of the tester's .mjpeg file. */
+export interface FrameRecord {
+  testerId: string;
+  t: number;
+  offset: number;
+  length: number;
+}
+
+/** What each table holds. Every table has the same shape: id, session id, JSON data, id of the writing process. */
+interface Tables {
+  sessions: SessionSummary;
+  projects: Project;
+  testers: Tester;
+  settings: Settings;
+  events: ProbeEvent;
+  console: ConsoleEntry;
+  network: NetworkEntry;
+  steers: SteerNote;
+  findings: Finding;
+  map: ExplorationMap;
+  /** The recordings folder that was set when the session started. */
+  folders: string;
+  frames: FrameRecord;
+}
+type TableName = keyof Tables;
+
+const TABLE_NAMES: TableName[] = [
+  'sessions',
+  'projects',
+  'testers',
+  'settings',
+  'events',
+  'console',
+  'network',
+  'steers',
+  'findings',
+  'map',
+  'folders',
+  'frames',
+];
+
+/** Everything Probe keeps, in one SQLite file. The save methods also tell connected clients what changed. */
+export class Store {
+  private readonly database: DatabaseSync;
+  private readonly publish: (message: ServerMessage) => void;
+
+  constructor(dataDir: string, publish: (message: ServerMessage) => void) {
+    this.publish = publish;
+    mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    this.database = new DatabaseSync(join(dataDir, 'probe.db'));
+    this.createTables();
+    this.saveDefaultSettings(dataDir);
+    cleanUpAfterLastRun(this);
+  }
+
+  close() {
+    this.database.close();
+  }
+
+  // ---------- any table ----------
+
+  get<T extends TableName>(table: T, id: string): Tables[T] {
+    const row = this.database.prepare(`SELECT data FROM ${table} WHERE id=?`).get(id);
+    if (!row) throw Error('Unknown ' + table + ' id');
+    return JSON.parse(String(row.data));
+  }
+
+  /** Rows in the order they were first saved, of one session or of all. */
+  list<T extends TableName>(table: T, sessionId?: string): Tables[T][] {
+    const rows = sessionId
+      ? this.database.prepare(`SELECT data FROM ${table} WHERE sid=? ORDER BY rowid`).all(sessionId)
+      : this.database.prepare(`SELECT data FROM ${table} ORDER BY rowid`).all();
+    return rows.map((row) => JSON.parse(String(row.data)));
+  }
+
+  /** The process that last wrote a row. Another engine may be using the same database. */
+  writerOf(table: TableName, id: string) {
+    const row = this.database.prepare(`SELECT pid FROM ${table} WHERE id=?`).get(id);
+    return Number(row?.pid);
+  }
+
+  private put<T extends TableName>(table: T, id: string, value: Tables[T], sessionId = '') {
+    this.database
+      .prepare(`INSERT INTO ${table} VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,pid=excluded.pid`)
+      .run(id, sessionId, JSON.stringify(value), process.pid);
+  }
+
+  // ---------- settings and projects ----------
+
+  get settings() {
+    return this.get('settings', SETTINGS_ID);
+  }
+
+  saveSettings(settings: Settings) {
+    this.put('settings', SETTINGS_ID, settings);
+    this.publish({ type: 'settings', settings });
+  }
+
+  /** Newest first. */
+  listProjects() {
+    return this.list('projects').reverse();
+  }
+
+  saveProject(project: Project) {
+    this.put('projects', project.id, project);
+    this.publish({ type: 'projects', projects: this.listProjects() });
+    return project;
+  }
+
+  removeProject(id: string) {
+    this.database.prepare('DELETE FROM projects WHERE id=?').run(id);
+    this.publish({ type: 'projects', projects: this.listProjects() });
+  }
+
+  // ---------- sessions ----------
+
+  /** Newest first. */
+  listSessions() {
+    return this.list('sessions').reverse();
+  }
+
+  saveSession(session: SessionSummary) {
+    this.put('sessions', session.id, session, session.id);
+    for (const tester of session.testers) this.put('testers', tester.id, tester, session.id);
+    this.publish({ type: 'session', session });
+  }
+
+  /** Prepares the folder and the empty map of a session that is about to start. */
+  createSessionStorage(sessionId: string, recordingsDir: string, map: ExplorationMap) {
+    mkdirSync(join(recordingsDir, sessionId), { recursive: true, mode: 0o700 });
+    this.put('folders', sessionId, recordingsDir, sessionId);
+    this.put('map', sessionId, map, sessionId);
+  }
+
+  /** The stored session with what is worked out from its steps: bug count, sparkline and review. */
+  summarize(
+    session: SessionSummary,
+    events = this.list('events', session.id),
+    findings = this.list('findings', session.id),
+  ): SessionSummary {
+    const summary: SessionSummary = {
+      ...session,
+      bugCount: countOpenBugs(findings),
+      ticks: events.map(({ testerId, t, kind, findingId }) => ({
+        testerId,
+        t,
+        kind,
+        severity: findings.find((finding) => finding.id === findingId)?.severity,
+      })),
+    };
+    // Sessions recorded before the review existed get one from their stored steps.
+    if (session.endedAt && !session.review)
+      summary.review = reviewSession(session, events, this.get('map', session.id));
+    return summary;
+  }
+
+  sessionDetail(id: string): SessionDetail {
+    const session = this.get('sessions', id);
+    const events = this.list('events', id);
+    const findings = this.list('findings', id);
+    return {
+      ...this.summarize(session, events, findings),
+      events,
+      findings,
+      console: this.list('console', id),
+      network: this.list('network', id),
+      steers: this.list('steers', id),
+      map: this.get('map', id),
+    };
+  }
+
+  countOpenBugs(sessionId: string) {
+    return countOpenBugs(this.list('findings', sessionId));
+  }
+
+  removeSession(id: string) {
+    const isActive = !this.get('sessions', id).endedAt;
+    const isVerifying = this.list('findings', id).some((finding) => finding.verification === 'Verifying');
+    if (isActive || isVerifying) throw Error('Stop the session and wait for verification first');
+
+    rmSync(this.sessionFolder(id), { force: true, recursive: true });
+    this.deleteSessionRows(id);
+    this.publish({ type: 'session.removed', id });
+  }
+
+  private deleteSessionRows(sessionId: string) {
+    this.database.exec('BEGIN IMMEDIATE');
+    try {
+      for (const table of TABLE_NAMES) this.database.prepare(`DELETE FROM ${table} WHERE sid=?`).run(sessionId);
+      this.database.exec('COMMIT');
+    } catch (error) {
+      this.database.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  // ---------- what a session records ----------
+
+  saveEvent(sessionId: string, event: ProbeEvent) {
+    this.put('events', event.id, event, sessionId);
+    this.publish({ type: 'event', sessionId, event });
+  }
+
+  saveConsoleEntry(sessionId: string, entry: ConsoleEntry) {
+    this.put('console', entry.id, entry, sessionId);
+    this.publish({ type: 'console', sessionId, entry });
+  }
+
+  saveNetworkEntry(sessionId: string, entry: NetworkEntry) {
+    this.put('network', entry.id, entry, sessionId);
+    this.publish({ type: 'network', sessionId, entry });
+  }
+
+  saveSteerNote(sessionId: string, note: SteerNote) {
+    this.put('steers', note.id, note, sessionId);
+    this.publish({ type: 'steer', sessionId, note });
+  }
+
+  saveMap(sessionId: string, map: ExplorationMap) {
+    this.put('map', sessionId, map, sessionId);
+    this.publish({ type: 'map', sessionId, map });
+  }
+
+  saveFrame(sessionId: string, frame: FrameRecord) {
+    this.put('frames', crypto.randomUUID(), frame, sessionId);
+  }
+
+  saveNewFinding(finding: Finding) {
+    this.saveFinding(finding, true);
+  }
+
+  updateFinding(finding: Finding) {
+    this.saveFinding(finding, false);
+    return finding;
+  }
+
+  private saveFinding(finding: Finding, isNew: boolean) {
+    this.put('findings', finding.id, finding, finding.sessionId);
+    this.publish({ type: 'finding', sessionId: finding.sessionId, finding, isNew });
+  }
+
+  // ---------- recordings on disk ----------
+
+  recordingsRoot(sessionId: string) {
+    return this.get('folders', sessionId);
+  }
+
+  sessionFolder(sessionId: string) {
+    return join(this.recordingsRoot(sessionId), sessionId);
+  }
+
+  measureRecordingBytes() {
+    const folders = this.list('sessions').map((session) => this.sessionFolder(session.id));
+    return folders.filter(existsSync).reduce((total, folder) => total + measureFolderBytes(folder), 0);
+  }
+
+  // ---------- setup ----------
+
+  private createTables() {
+    this.database.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;');
+    for (const table of TABLE_NAMES)
+      this.database.exec(`
+        CREATE TABLE IF NOT EXISTS ${table}(id TEXT PRIMARY KEY, sid TEXT, data TEXT, pid INTEGER);
+        CREATE INDEX IF NOT EXISTS ${table}_sid ON ${table}(sid)`);
+  }
+
+  private saveDefaultSettings(dataDir: string) {
+    this.database
+      .prepare('INSERT OR IGNORE INTO settings(id,data) VALUES(?,?)')
+      .run(SETTINGS_ID, JSON.stringify(defaultSettings(dataDir)));
+  }
+}
+
+function countOpenBugs(findings: Finding[]) {
+  return findings.filter((finding) => finding.triage !== 'dismissed').length;
+}
+
+function measureFolderBytes(folder: string) {
+  return readdirSync(folder).reduce((total, file) => total + statSync(join(folder, file)).size, 0);
+}

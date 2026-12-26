@@ -1,0 +1,65 @@
+import { isAbsolute } from 'node:path';
+import { z } from 'zod';
+import type { LaunchInput } from '@probe/contract';
+import { SecretMask } from '../safety/secret-mask.ts';
+
+export const requiredText = z.string().trim().min(1);
+
+export const targetUrlSchema = requiredText
+  .url({ protocol: /^https?$/ })
+  .refine((url) => !containsCredentials(url), 'Remove credentials from the URL');
+
+function containsCredentials(rawUrl: string) {
+  const { username, password } = new URL(rawUrl);
+  return !!username || !!password || new SecretMask().maskText(rawUrl) !== rawUrl;
+}
+
+export const projectSchema = z.object({
+  name: requiredText,
+  path: requiredText.nullable(),
+  startCommand: z.string().nullable(),
+  url: targetUrlSchema,
+});
+
+const sessionTargetSchema = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('url'), url: targetUrlSchema }),
+  z.object({ mode: z.literal('project'), projectId: requiredText }),
+  projectSchema.extend({ mode: z.literal('create'), path: z.string(), startCommand: z.string() }),
+]);
+
+export const launchInputSchema = z.object({
+  target: sessionTargetSchema,
+  instructions: z.string(),
+  strategies: z.array(z.enum(['exploratory', 'functional', 'edge-cases', 'responsive'])).min(1),
+  viewports: z.array(z.enum(['desktop', 'tablet', 'phone'])).min(1),
+  modelRef: requiredText,
+  testers: z.int().min(1).max(6),
+  budgetUsd: z.number().min(1).max(25),
+  maxTokens: z.int().min(100_000).max(100_000_000).nullable(),
+  maxMinutes: z.number().min(5).max(60),
+}) satisfies z.ZodType<LaunchInput>;
+
+const harnessId = z.enum(['opencode', 'pi']);
+
+export const settingsPatchSchema = z
+  .strictObject({
+    harness: harnessId.nullable(),
+    modelRef: requiredText.nullable(),
+    fixAgent: z.enum(['claude-code', 'codex', 'opencode', 'pi']),
+    testers: z.literal([1, 3, 5]),
+    budgetUsd: z.literal([2, 5, 10]),
+    verifyReplays: z.literal([1, 3, 5]),
+    localOnly: z.boolean(),
+    notifyCritical: z.boolean(),
+    recordingsDir: requiredText.refine(isAbsolute),
+    keepRecordings: z.enum(['7 days', '30 days', 'Forever']),
+    recordVideo: z.boolean(),
+    saveBodies: z.boolean(),
+    maskSecrets: z.boolean(),
+    theme: z.enum(['light', 'dark']),
+    harnessPaths: z.partialRecord(harnessId, z.string()),
+  })
+  .partial();
+
+export const triageSchema = z.enum(['accepted', 'open', 'dismissed']);
+export const maskedValuesSchema = z.array(z.string());

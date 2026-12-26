@@ -1,0 +1,164 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { ModelInfo } from '@probe/contract';
+import type { HarnessSession, SessionOptions } from './harness-adapter.ts';
+import { createWorkDir, readHarnessOutput, startHarnessProcess } from './harness-process.ts';
+import { classifyBilling, describeModel } from './model-info.ts';
+import { PiRpc } from './pi-rpc.ts';
+
+/** Nothing of the user's PI setup loads: no extensions, skills, context files or built-in tools. */
+const ISOLATION_ARGS = [
+  '--mode',
+  'rpc',
+  '--no-session',
+  '--no-extensions',
+  '--no-skills',
+  '--no-context-files',
+  '--no-prompt-templates',
+  '--no-themes',
+  '--no-approve',
+  '--no-builtin-tools',
+];
+
+interface PiModel {
+  id: string;
+  provider: string;
+  name: string;
+  input: string[];
+}
+
+export async function listPiModels(path: string, signal?: AbortSignal): Promise<ModelInfo[]> {
+  const workDir = createWorkDir('probe-pi-');
+  const process = startHarnessProcess({ path, args: [...ISOLATION_ARGS, '--no-mcp'], workDir, env: {}, signal });
+  const rpc = new PiRpc(process, () => {});
+  try {
+    await rpc.request('get_state');
+    const { models }: { models: PiModel[] } = await rpc.request('get_available_models');
+    const providerIds = [...new Set(models.map((model) => model.provider))];
+    const authMethods = await readAuthMethods(path, providerIds, workDir, signal);
+    await process.stop();
+    return models.map((model) =>
+      describeModel({
+        harness: 'pi',
+        providerId: model.provider,
+        modelId: model.id,
+        label: model.name,
+        vision: model.input.includes('image'),
+        authMethod: authMethods.get(model.provider),
+      }),
+    );
+  } catch (error) {
+    await process.stop();
+    throw error;
+  }
+}
+
+export async function startPiSession(path: string, options: SessionOptions): Promise<HarnessSession> {
+  const workDir = createWorkDir('probe-pi-');
+  const process = startHarnessProcess({
+    path,
+    args: [...ISOLATION_ARGS, ...sessionArgs(workDir, options)],
+    workDir,
+    env: { PROBE_TOK: options.mcpToken },
+    signal: options.signal,
+    onExit: (reason) => options.onFailure(reason),
+  });
+  const rpc = new PiRpc(process, createEventHandler(options));
+  try {
+    const state = await rpc.request('get_state');
+    rpc.ignoreStartupTimeout();
+    await assertStillSubscription(path, workDir, options);
+    assertModelSelected(state, options.model);
+  } catch (error) {
+    await process.stop();
+    throw error;
+  }
+  return {
+    async prompt(text) {
+      void rpc.request('prompt', text).catch((error) => {
+        if (!process.running.aborted) options.onFailure(error.message);
+      });
+    },
+    async steer(text) {
+      await rpc.request('steer', text);
+    },
+    async abort() {
+      await rpc.request('abort');
+    },
+    dispose: process.stop,
+  };
+}
+
+function sessionArgs(workDir: string, { model, systemPrompt, mcpUrl }: SessionOptions) {
+  return [
+    ['-e', 'builtin:mcp'],
+    ['-e', writeProbeExtension(workDir, mcpUrl)],
+    ['--tools', 'mcp__probe__*'],
+    ['--provider', model.providerId],
+    ['--model', model.modelId],
+    ['--thinking', 'low'],
+    ['--system-prompt', systemPrompt],
+  ].flat();
+}
+
+/** A PI extension that connects Probe's tools. The token stays in the environment. */
+function writeProbeExtension(workDir: string, mcpUrl: string) {
+  const file = join(workDir, 'probe.ts');
+  writeFileSync(
+    file,
+    `export default function(pi) { pi.registerMcpServer("probe", {url:${JSON.stringify(mcpUrl)}, headers:{Authorization:"Bearer \${PROBE_TOK}"}, exposure:"direct"}) }`,
+  );
+  return file;
+}
+
+/** PI reports usage per message; Probe needs the running total. */
+function createEventHandler({ onIdle, onUsage, onFailure }: SessionOptions) {
+  const total = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, costUsd: 0 };
+  return (event: any) => {
+    if (event.type === 'agent_settled') onIdle();
+    if (event.type !== 'message_end' || event.message.role !== 'assistant') return;
+    const { usage, stopReason, errorMessage } = event.message;
+    if (usage) {
+      total.inputTokens += usage.input;
+      total.outputTokens += usage.output;
+      total.cacheReadTokens += usage.cacheRead;
+      total.costUsd += usage.cost?.total || 0;
+      onUsage({ ...total });
+    }
+    if (stopReason === 'error') onFailure(errorMessage || 'PI model failed');
+  };
+}
+
+/** Providers whose sign-in cannot be read are left out. */
+async function readAuthMethods(path: string, providerIds: string[], workDir: string, signal?: AbortSignal) {
+  const authMethods = new Map<string, string>();
+  await Promise.all(
+    providerIds.map(async (providerId) => {
+      try {
+        const options = { workDir, timeoutMs: 10_000, signal };
+        authMethods.set(providerId, await readAuthMethod(path, providerId, options));
+      } catch {
+        // Unknown sign-in: the model is shown as "unknown billing".
+      }
+    }),
+  );
+  return authMethods;
+}
+
+async function readAuthMethod(path: string, providerId: string, options: Parameters<typeof readHarnessOutput>[2]) {
+  const output = await readHarnessOutput(path, ['auth', 'check', '--provider', providerId, '--json'], options);
+  return JSON.parse(output).authType as string;
+}
+
+/** The sign-in may have changed since the user chose a model that costs nothing extra. */
+async function assertStillSubscription(path: string, workDir: string, { model, signal }: SessionOptions) {
+  if (model.billing !== 'subscription') return;
+  const authMethod = await readAuthMethod(path, model.providerId, { workDir, timeoutMs: 5000, signal });
+  if (classifyBilling({ ...model, authMethod }) !== 'subscription')
+    throw Error('PI authentication changed. Refresh models.');
+}
+
+function assertModelSelected(state: { model?: { id: string; provider: string } }, { modelId, providerId }: ModelInfo) {
+  if (state.model?.id !== modelId || state.model.provider !== providerId)
+    throw Error('PI did not select requested model');
+}

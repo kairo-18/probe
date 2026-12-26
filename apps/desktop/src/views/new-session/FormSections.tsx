@@ -1,0 +1,196 @@
+import type { Billing, LaunchInput, Strategy, ViewportName } from '@probe/contract';
+import { SegmentedControl } from '../../components/controls.tsx';
+import { Icon } from '../../components/icons.tsx';
+import { budgetApplies } from '../../lib/plan.ts';
+import { editForm, type FormState } from '../../state/form.ts';
+import { FormSection } from './FormSection.tsx';
+
+const STRATEGIES: { id: Strategy; name: string; description: string }[] = [
+  {
+    id: 'exploratory',
+    name: 'Exploratory',
+    description: 'Wander like a new visitor and follow whatever looks interesting',
+  },
+  { id: 'functional', name: 'Functional', description: 'Complete the journeys you describe, step by step' },
+  { id: 'edge-cases', name: 'Edge cases', description: 'Enter odd values, repeat actions, go back at the wrong time' },
+  {
+    id: 'responsive',
+    name: 'Responsive',
+    description: 'Repeat the journey on small screens and check reach and overlap',
+  },
+];
+const VIEWPORTS: { id: ViewportName; name: string; size: string }[] = [
+  { id: 'desktop', name: 'Desktop', size: '1280 × 800' },
+  { id: 'tablet', name: 'Tablet', size: '768 × 1024' },
+  { id: 'phone', name: 'Phone', size: '390 × 844' },
+];
+
+const toggleItem = <T,>(list: readonly T[], item: T): T[] =>
+  list.includes(item) ? list.filter((other) => other !== item) : [...list, item];
+
+export const InstructionsField = ({ formState }: { formState: FormState }) => (
+  <FormSection title="Instructions">
+    <label>
+      <span className="sr">Testing instructions</span>
+      <textarea
+        className="in"
+        rows={4}
+        value={formState.instructions}
+        onChange={(event) => editForm({ instructions: event.target.value })}
+        placeholder="Sign up the way a first-time visitor would, then try to break the form. Include login details if the testers need them."
+        style={{ height: 'auto', padding: '9px 10px', resize: 'vertical', lineHeight: 1.5, display: 'block' }}
+      />
+    </label>
+  </FormSection>
+);
+
+export const StrategyFields = ({ formState: { strategies } }: { formState: FormState }) => (
+  <FormSection title="Strategies" gap={0}>
+    {STRATEGIES.map(({ id, name, description }) => {
+      const isChosen = strategies.includes(id);
+      return (
+        <button
+          key={id}
+          type="button"
+          role="checkbox"
+          aria-checked={isChosen}
+          className="r"
+          onClick={() => editForm({ strategies: toggleItem(strategies, id) })}
+          style={{ display: 'flex', gap: 11, padding: '7px 8px', marginLeft: -8, alignItems: 'center' }}
+        >
+          <CheckMark isChecked={isChosen} />
+          <b style={{ fontWeight: 600, width: 92 }}>{name}</b>
+          <span style={{ color: 'var(--tx2)', flex: 1, minWidth: 0 }}>{description}</span>
+        </button>
+      );
+    })}
+  </FormSection>
+);
+
+const CheckMark = ({ isChecked }: { isChecked: boolean }) => (
+  <span
+    aria-hidden="true"
+    className="ck"
+    style={{
+      background: isChecked ? 'var(--btn)' : 'transparent',
+      borderColor: isChecked ? 'var(--btn)' : 'var(--line2)',
+    }}
+  >
+    <Icon
+      name="check"
+      style={{
+        width: 12,
+        height: 12,
+        color: 'var(--btx)',
+        strokeWidth: 2.2,
+        visibility: isChecked ? undefined : 'hidden',
+      }}
+    />
+  </span>
+);
+
+export const ViewportFields = ({ formState: { viewports } }: { formState: FormState }) => (
+  <FormSection title="Viewports">
+    <SegmentedControl
+      label="Viewports"
+      value={viewports}
+      onSelect={(viewport) => editForm({ viewports: toggleItem(viewports, viewport) })}
+      options={VIEWPORTS.map(({ id, name, size }) => ({
+        id,
+        label: (
+          <>
+            {name}{' '}
+            <span className="m" style={{ color: 'var(--tx3)' }}>
+              {size}
+            </span>
+          </>
+        ),
+      }))}
+    />
+  </FormSection>
+);
+
+/** Models billed per use stop at a budget, the others at a number of tokens. */
+export function LimitFields({
+  formState,
+  input,
+  billing,
+}: {
+  formState: FormState;
+  input: LaunchInput;
+  billing: Billing | null;
+}) {
+  const { maxMillionTokens, maxMinutes } = formState;
+  const { testers, budgetUsd } = input;
+  return (
+    <FormSection title="Limits" gap={12}>
+      <Slider
+        name="Testers"
+        min={1}
+        max={6}
+        value={testers}
+        text={String(testers)}
+        onChange={(testerCount) => editForm({ testerCount })}
+      />
+      {budgetApplies(billing) ? (
+        <Slider
+          key="Budget"
+          name="Budget"
+          min={1}
+          max={25}
+          value={budgetUsd}
+          text={`$${budgetUsd}.00`}
+          onChange={(newBudget) => editForm({ budgetUsd: newBudget })}
+        />
+      ) : (
+        <Slider
+          key="Token limit"
+          name="Token limit"
+          min={1}
+          max={50}
+          value={maxMillionTokens}
+          text={maxMillionTokens + 'M'}
+          onChange={(newLimit) => editForm({ maxMillionTokens: newLimit })}
+        />
+      )}
+      <Slider
+        name="Time limit"
+        min={5}
+        max={60}
+        step={5}
+        value={maxMinutes}
+        text={maxMinutes + ' min'}
+        onChange={(newLimit) => editForm({ maxMinutes: newLimit })}
+      />
+    </FormSection>
+  );
+}
+
+interface SliderProps {
+  name: string;
+  min: number;
+  max: number;
+  step?: number;
+  value: number;
+  /** The value with its unit. */
+  text: string;
+  onChange: (value: number) => void;
+}
+
+const Slider = ({ name, min, max, step = 1, value, text, onChange }: SliderProps) => (
+  <label style={{ display: 'grid', gridTemplateColumns: '92px minmax(80px, 1fr) 78px', gap: 14, alignItems: 'center' }}>
+    <span>{name}</span>
+    <input
+      type="range"
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      onChange={(event) => onChange(Number(event.target.value))}
+      style={{ width: '100%', accentColor: 'var(--btn)' }}
+    />
+    <span className="m" style={{ textAlign: 'right' }}>
+      {text}
+    </span>
+  </label>
+);

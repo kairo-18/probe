@@ -1,0 +1,256 @@
+import type {
+  Finding,
+  LaunchInput,
+  Project,
+  RpcMethod,
+  RpcParams,
+  RpcResult,
+  SteerNote,
+  Strategy,
+} from '@probe/contract';
+import { RpcFailure } from '../api/client.ts';
+import { bareUrl } from '../lib/format.ts';
+import { planCommand, planTesters } from '../lib/plan.ts';
+import { HOST, type ScriptId } from './data.ts';
+import { exportText, fixPrompt } from './export-text.ts';
+import { FIX_AGENTS, mockHarnesses } from './harnesses.ts';
+import {
+  findFinding,
+  findSession,
+  isTesterActive,
+  type MockSession,
+  type MockTester,
+  type MockWorld,
+} from './mock-world.ts';
+import { pushSession } from './playback.ts';
+import { toDetail, toSummaryWithTicks } from './recording.ts';
+
+const STORAGE_BYTES = 4.2 * 1024 ** 3;
+const VERIFICATION_MS = 2500;
+const LOCAL_ADDRESS = /^https?:\/\/(localhost|127\.|10\.|192\.168\.|[\w-]+\.local)/;
+const SCRIPT_OF_STRATEGY: Record<Strategy, ScriptId> = {
+  exploratory: 'explore',
+  functional: 'explore',
+  'edge-cases': 'edge',
+  responsive: 'responsive',
+};
+
+export type MockRpc = { [M in RpcMethod]: (params: RpcParams<M>) => RpcResult<M> };
+
+/** The engine's methods on scripted data. `onLaunch` is called when a session was added. */
+export function createMockRpc(world: MockWorld, onLaunch: () => void): MockRpc {
+  const harnesses = mockHarnesses(world.scenario);
+  const hasAgents = world.scenario !== 'empty' && world.scenario !== 'noharness';
+  const findModel = (ref: string) => harnesses.flatMap((harness) => harness.models).find((model) => model.ref === ref);
+
+  return {
+    'app.bootstrap': () => ({
+      version: '0.1.0',
+      projects: world.projects,
+      sessions: world.sessions.map((session) => toSummaryWithTicks(world, session)),
+      settings: world.settings,
+      storageBytes: STORAGE_BYTES,
+    }),
+    'harness.list': () => ({ harnesses, fixAgents: hasAgents ? FIX_AGENTS : [] }),
+    'storage.stats': () => ({ recordingsDir: world.settings.recordingsDir, bytes: STORAGE_BYTES }),
+    'settings.update': ({ patch }) => {
+      world.settings = { ...world.settings, ...patch };
+      return world.settings;
+    },
+
+    'project.create': (values) => addProject(world, { ...values, kind: 'project' }),
+    'project.update': ({ id, patch }) => {
+      setProjects(
+        world,
+        world.projects.map((project) => (project.id === id ? { ...project, ...patch } : project)),
+      );
+      return world.projects.find((project) => project.id === id)!;
+    },
+    'project.remove': ({ id }) => {
+      for (const session of world.sessions)
+        if (session.projectId === id) world.push({ type: 'session.removed', id: session.id });
+      world.sessions = world.sessions.filter((session) => session.projectId !== id);
+      setProjects(
+        world,
+        world.projects.filter((project) => project.id !== id),
+      );
+      return null;
+    },
+
+    'session.plan': (input) => {
+      const { target, testers, maxMinutes, budgetUsd, modelRef } = input;
+      const targetName =
+        target.mode === 'project'
+          ? (world.projects.find((project) => project.id === target.projectId)?.name ?? '')
+          : target.url;
+      const isBilled = findModel(modelRef)?.billing === 'api';
+      return {
+        testers: planTesters(input.strategies, input.viewports, testers),
+        estimateUsd: isBilled ? Math.min(budgetUsd, testers * maxMinutes * 0.11) : null,
+        command: planCommand(input, targetName, modelRef),
+      };
+    },
+    'session.launch': (input) => {
+      const url = resolveTargetUrl(world, input);
+      if (world.settings.localOnly && !LOCAL_ADDRESS.test(url))
+        throw new RpcFailure(
+          'not-local',
+          bareUrl(url) + ' is not a local address. Turn off “Local addresses only” in Settings to test it.',
+        );
+      const project = findOrAddProject(world, input, url);
+      const model = findModel(input.modelRef);
+      const session = createSession(world, input, {
+        projectId: project.id,
+        url,
+        billing: model?.billing ?? 'unknown',
+        modelLabel: model?.label ?? '',
+      });
+      world.sessions = [session, ...world.sessions];
+      const summary = toSummaryWithTicks(world, session);
+      world.push({ type: 'session', session: summary });
+      onLaunch();
+      return summary;
+    },
+    'session.get': ({ id }) => toDetail(world, findSession(world, id)),
+    'session.frames': () => ({ file: null, frames: [] }),
+    'session.remove': ({ id }) => {
+      world.sessions = world.sessions.filter((session) => session.id !== id);
+      world.push({ type: 'session.removed', id });
+      return null;
+    },
+    'session.pause': ({ id, testerId }) =>
+      changeTesters(world, id, testerId, (tester) => {
+        if (tester.status === 'running') tester.status = 'paused';
+      }),
+    'session.resume': ({ id, testerId }) =>
+      changeTesters(world, id, testerId, (tester) => {
+        if (tester.status === 'paused') tester.status = 'running';
+      }),
+    'session.stop': ({ id, testerId }) =>
+      changeTesters(world, id, testerId, (tester) => {
+        if (isTesterActive(tester)) tester.status = 'stopped';
+      }),
+    'session.steer': ({ id, testerId, text }) => {
+      const tester = findSession(world, id).testers.find((candidate) => candidate.id === testerId)!;
+      const note: SteerNote = {
+        id: world.createId('note'),
+        testerId,
+        k: tester.stepIndex,
+        t: tester.clockSeconds * 1000,
+        text,
+        status: 'queued',
+      };
+      tester.notes.push(note);
+      return { ...note };
+    },
+
+    'finding.triage': ({ id, triage }) => updateFinding(world, id, { triage }),
+    'finding.verify': ({ id }) => {
+      const verified = { verification: 'Verified', runsText: '3 of 3 replays', verificationNote: null } as const;
+      setTimeout(() => updateFinding(world, id, verified), VERIFICATION_MS);
+      return updateFinding(world, id, { verification: 'Verifying', runsText: '0 of 3 replays' });
+    },
+    'finding.export': ({ ids, format }) => ({ text: exportText(world, ids, format) }),
+    'finding.agentPrompt': ({ id }) => ({ text: fixPrompt(world, id) }),
+    'finding.send': ({ id, agent }) => {
+      const { sentHistory } = findFinding(world, id).finding;
+      return updateFinding(world, id, {
+        triage: 'accepted',
+        sentHistory: [...sentHistory, { agent, at: world.now }],
+      });
+    },
+  };
+}
+
+// ---------- projects ----------
+function setProjects(world: MockWorld, projects: Project[]): void {
+  world.projects = projects;
+  world.push({ type: 'projects', projects });
+}
+
+function addProject(world: MockWorld, values: Omit<Project, 'id' | 'createdAt'>): Project {
+  const project = { ...values, id: world.createId('p'), createdAt: world.now };
+  setProjects(world, [...world.projects, project]);
+  return project;
+}
+
+function resolveTargetUrl(world: MockWorld, { target }: LaunchInput): string {
+  if (target.mode !== 'project') return target.url;
+  return world.projects.find((project) => project.id === target.projectId)?.url ?? HOST;
+}
+
+function findOrAddProject(world: MockWorld, { target }: LaunchInput, url: string): Project {
+  if (target.mode === 'project') return world.projects.find((project) => project.id === target.projectId)!;
+  const name = target.mode === 'create' ? target.name : bareUrl(url);
+  const existing = world.projects.find((project) => project.name === name);
+  if (existing) return existing;
+  if (target.mode === 'url') return addProject(world, { name, path: null, startCommand: null, url, kind: 'url' });
+  const { path, startCommand } = target;
+  return addProject(world, { name, path, startCommand, url, kind: 'project' });
+}
+
+// ---------- sessions ----------
+function createSession(
+  world: MockWorld,
+  input: LaunchInput,
+  resolved: Pick<MockSession, 'projectId' | 'url' | 'billing' | 'modelLabel'>,
+): MockSession {
+  const id = world.createId('n');
+  const firstPhrase = input.instructions.trim().split(/[.,\n]/)[0]!;
+  return {
+    ...resolved,
+    id,
+    name: firstPhrase.slice(0, 80),
+    instructions: input.instructions,
+    createdAt: world.now,
+    endedAt: null,
+    endReason: null,
+    budgetUsd: input.budgetUsd,
+    maxMinutes: input.maxMinutes,
+    baseCostUsd: 0,
+    modelRef: input.modelRef,
+    findings: [],
+    testers: planTesters(input.strategies, input.viewports, input.testers).map((plan, index) => ({
+      id: id + '-' + index,
+      name: plan.name,
+      role: plan.role,
+      strategy: plan.strategy,
+      script: SCRIPT_OF_STRATEGY[plan.strategy],
+      stepIndex: 0,
+      clockSeconds: 0,
+      w: plan.w,
+      h: plan.h,
+      modelLabel: resolved.modelLabel,
+      status: 'running',
+      statusReason: null,
+      notes: [],
+    })),
+  };
+}
+
+/** Changes one tester, or all of them. The session ends with its last tester. */
+function changeTesters(
+  world: MockWorld,
+  sessionId: string,
+  testerId: string | undefined,
+  change: (tester: MockTester) => void,
+): null {
+  const session = findSession(world, sessionId);
+  session.testers.filter((tester) => !testerId || tester.id === testerId).forEach(change);
+  const canContinue = session.testers.some((tester) => tester.status === 'running' || tester.status === 'paused');
+  if (!canContinue) {
+    session.endedAt ??= world.now;
+    session.endReason ??= 'user-stopped';
+  }
+  pushSession(world, session);
+  return null;
+}
+
+// ---------- findings ----------
+function updateFinding(world: MockWorld, id: string, patch: Partial<Finding>): Finding {
+  const { session, finding } = findFinding(world, id);
+  Object.assign(finding, patch);
+  world.push({ type: 'finding', sessionId: session.id, finding: { ...finding }, isNew: false });
+  pushSession(world, session);
+  return { ...finding };
+}

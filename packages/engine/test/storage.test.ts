@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { setup } from './helpers.ts';
-import { startEngine } from '../src/engine.ts';
+import { startEngine } from '../src/engine/start-engine.ts';
 
 test('starts project from disk, shuts it down, recovers crash and expires old sessions', async (t) => {
   const { input, rpc, done, close, dataDir } = await setup(t, async (call) => {

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { startEngine } from '../src/engine.ts';
+import { startEngine } from '../src/engine/start-engine.ts';
 // @ts-expect-error JS fixture
 import { startSkerry } from '../../../fixtures/skerry/server.mjs';
 for (const [modelRef, testers] of [

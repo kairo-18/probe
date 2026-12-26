@@ -1,57 +1,127 @@
-import type { HarnessId, LaunchInput, ModelInfo, Project } from '@probe/contract';
+import type { HarnessId, LaunchInput, ModelInfo, Project, SessionSummary, SessionTarget } from '@probe/contract';
 import { client, messageOf } from '../api/client.ts';
 import { type FormValues, budgetApplies, formError, launchedText } from '../lib/plan.ts';
 import { defaultModel, findModel } from '../lib/models.ts';
-import { data, selectSession } from './actions.ts';
+import { data } from './data-store.ts';
+import { selectSession } from './navigation.ts';
 import { createStore } from './store.ts';
-import { toast, ui } from './ui.ts';
+import { showToast, ui } from './ui.ts';
 
 export interface FormState extends FormValues {
   /** null = follow the saved default until the user moves the slider. */
-  count: number | null; budget: number | null; mins: number;
+  testerCount: number | null;
+  budgetUsd: number | null;
+  maxMinutes: number;
   /** Millions. Used for models that are not billed per use; those stop at the budget instead. */
-  mtok: number;
-  modelRef: string | null; harness: HarnessId | null; filter: string;
-  err: string; launching: boolean;
+  maxMillionTokens: number;
+  modelRef: string | null;
+  harness: HarnessId | null;
+  modelFilter: string;
+  error: string;
+  launching: boolean;
 }
+
 /** Lives outside the view: the form keeps its values after launch. */
 export const form = createStore<FormState>({
-  mode: 'project', projectId: '', url: 'http://localhost:3000', newName: '', newPath: '', newCmd: 'npm run dev', text: '',
-  strats: ['exploratory', 'edge-cases', 'responsive'], views: ['desktop', 'phone'], count: null, budget: null, mins: 10, mtok: 10, modelRef: null, harness: null, filter: '', err: '', launching: false,
+  mode: 'project',
+  projectId: '',
+  url: 'http://localhost:3000',
+  newName: '',
+  newPath: '',
+  newStartCommand: 'npm run dev',
+  instructions: '',
+  strategies: ['exploratory', 'edge-cases', 'responsive'],
+  viewports: ['desktop', 'phone'],
+  testerCount: null,
+  budgetUsd: null,
+  maxMinutes: 10,
+  maxMillionTokens: 10,
+  modelRef: null,
+  harness: null,
+  modelFilter: '',
+  error: '',
+  launching: false,
 });
-export const edit = (patch: Partial<FormState>): void => form.set({ err: '', ...patch });
 
-export const pickable = (projects: readonly Project[]): Project[] => projects.filter((p) => p.kind === 'project');
+export const editForm = (patch: Partial<FormState>): void => form.set({ error: '', ...patch });
+
+export const selectableProjects = (projects: readonly Project[]): Project[] =>
+  projects.filter((project) => project.kind === 'project');
 /** Without projects there is nothing to pick, so the first run starts on "New project". */
-export const modeOf = (f: FormState, projects: readonly Project[]): FormState['mode'] => (f.mode === 'project' && !pickable(projects).length ? 'create' : f.mode);
-export const projectOf = (f: FormState, projects: readonly Project[]): Project | undefined => { const l = pickable(projects); return l.find((p) => p.id === f.projectId) ?? l[0]; };
-export function modelOf(f: FormState): ModelInfo | null {
-  const d = data.get(), own = findModel(d.harnesses, f.modelRef);
-  return own && own.policy !== 'blocked' ? own : defaultModel(d.harnesses, d.settings);
+export const effectiveTargetMode = (formState: FormState, projects: readonly Project[]): FormState['mode'] =>
+  formState.mode === 'project' && !selectableProjects(projects).length ? 'create' : formState.mode;
+export const selectedProject = (formState: FormState, projects: readonly Project[]): Project | undefined => {
+  const selectable = selectableProjects(projects);
+  return selectable.find((project) => project.id === formState.projectId) ?? selectable[0];
+};
+
+/** The model the user picked, or the default. */
+export function selectedModel(formState: FormState): ModelInfo | null {
+  const { harnesses, settings } = data.get();
+  const picked = findModel(harnesses, formState.modelRef);
+  return picked && picked.policy !== 'blocked' ? picked : defaultModel(harnesses, settings);
 }
-export function toInput(f: FormState): LaunchInput {
-  const model = modelOf(f);
-  const { projects, settings } = data.get(), mode = modeOf(f, projects), url = f.url.trim().replace(/\/$/, '');
+
+function toSessionTarget(formState: FormState, projects: readonly Project[]): SessionTarget {
+  const mode = effectiveTargetMode(formState, projects);
+  if (mode === 'project') return { mode, projectId: selectedProject(formState, projects)?.id ?? '' };
+  const url = formState.url.trim().replace(/\/$/, '');
+  if (mode === 'url') return { mode, url };
   return {
-    target: mode === 'project' ? { mode, projectId: projectOf(f, projects)?.id ?? '' } : mode === 'create' ? { mode, name: f.newName.trim(), path: f.newPath.trim(), startCommand: f.newCmd.trim(), url } : { mode, url },
-    instructions: f.text.trim(), strategies: f.strats, viewports: f.views, modelRef: model?.ref ?? '',
-    testers: f.count ?? settings.testers, budgetUsd: f.budget ?? settings.budgetUsd, maxMinutes: f.mins,
-    maxTokens: budgetApplies(model?.billing ?? null) ? null : f.mtok * 1e6,
+    mode,
+    name: formState.newName.trim(),
+    path: formState.newPath.trim(),
+    startCommand: formState.newStartCommand.trim(),
+    url,
   };
 }
-export async function launch(): Promise<void> {
-  const f = form.get();
-  if (f.launching) return;
+
+export function toLaunchInput(formState: FormState): LaunchInput {
+  const { projects, settings } = data.get();
+  const model = selectedModel(formState);
+  return {
+    target: toSessionTarget(formState, projects),
+    instructions: formState.instructions.trim(),
+    strategies: formState.strategies,
+    viewports: formState.viewports,
+    modelRef: model?.ref ?? '',
+    testers: formState.testerCount ?? settings.testers,
+    budgetUsd: formState.budgetUsd ?? settings.budgetUsd,
+    maxMinutes: formState.maxMinutes,
+    maxTokens: budgetApplies(model?.billing ?? null) ? null : formState.maxMillionTokens * 1e6,
+  };
+}
+
+export async function launchSession(): Promise<void> {
+  const formState = form.get();
+  if (formState.launching) return;
   const { projects } = data.get();
-  const err = formError({ ...f, mode: modeOf(f, projects) }, !!modelOf(f), !!projectOf(f, projects));
-  if (err) { form.set({ err }); return; }
-  form.set({ err: '', launching: true });
+  const mode = effectiveTargetMode(formState, projects);
+  const error = formError({ ...formState, mode }, !!selectedModel(formState), !!selectedProject(formState, projects));
+  if (error) {
+    form.set({ error });
+    return;
+  }
+  form.set({ error: '', launching: true });
   try {
-    const s = await client().call('session.launch', toInput(f));
-    form.set({ launching: false, ...(modeOf(f, projects) === 'create' ? { mode: 'project' as const, projectId: s.projectId, newName: '', newPath: '' } : {}) });
-    data.set((d) => (d.sessions.some((x) => x.id === s.id) ? {} : { sessions: [{ ...s, ticks: s.ticks ?? [] }, ...d.sessions] }));
-    ui.set((u) => ({ openP: { ...u.openP, [s.projectId]: true } }));
-    selectSession(s.id, 'live', { grid: false, fsel: null, ff: 'open' });
-    toast(launchedText(s.testers.length, s.targetUrl));
-  } catch (e) { form.set({ launching: false, err: messageOf(e) }); }
+    const session = await client().call('session.launch', toLaunchInput(formState));
+    form.set({ launching: false });
+    // The new project exists now: launching again must not create it twice.
+    if (mode === 'create') form.set({ mode: 'project', projectId: session.projectId, newName: '', newPath: '' });
+    showLaunchedSession(session);
+  } catch (failure) {
+    form.set({ launching: false, error: messageOf(failure) });
+  }
+}
+
+/** The engine's push can arrive before the answer: the session is then in the list already. */
+function showLaunchedSession(session: SessionSummary): void {
+  data.set(({ sessions }) =>
+    sessions.some((known) => known.id === session.id)
+      ? {}
+      : { sessions: [{ ...session, ticks: session.ticks ?? [] }, ...sessions] },
+  );
+  ui.set((state) => ({ expandedProjects: { ...state.expandedProjects, [session.projectId]: true } }));
+  selectSession(session.id, 'live', { showAllTesters: false, selectedFindingId: null, findingFilter: 'open' });
+  showToast(launchedText(session.testers.length, session.targetUrl));
 }

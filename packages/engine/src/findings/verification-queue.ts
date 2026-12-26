@@ -1,0 +1,112 @@
+import type { Browser } from 'playwright-core';
+import type { Finding, ReplayAction, SessionSummary } from '@probe/contract';
+import { assertUrlInScope } from '../safety/network-scope.ts';
+import type { ProjectServers } from '../projects/project-servers.ts';
+import type { Store } from '../storage/store.ts';
+import { verifyByReplay } from './replay-verification.ts';
+
+const MAX_CONCURRENT = 2;
+
+export interface VerificationQueueOptions {
+  store: Store;
+  projectServers: ProjectServers;
+  shutdown: AbortSignal;
+  getBrowser: () => Promise<Browser>;
+  isSessionActive: (sessionId: string) => boolean;
+}
+
+export interface VerificationRequest {
+  finding: Finding;
+  actions: ReplayAction[];
+  /** Another deployment to replay against. The outcome is then returned but not saved. */
+  otherUrl?: string;
+}
+
+/** Replays findings in the background, a few at a time. */
+export class VerificationQueue {
+  private readonly options: VerificationQueueOptions;
+  /** Unfinished verifications, with the project each one needs. */
+  private readonly unfinished = new Map<Promise<Finding>, string>();
+  private readonly waiting: (() => void)[] = [];
+  private activeCount = 0;
+
+  constructor(options: VerificationQueueOptions) {
+    this.options = options;
+  }
+
+  verify(request: VerificationRequest): Promise<Finding> {
+    const { store, projectServers } = this.options;
+    const session = store.get('sessions', request.finding.sessionId);
+    const verification = this.runWhenFree(() => this.replay(request, session));
+    this.unfinished.set(verification, session.projectId);
+    const finish = () => {
+      this.unfinished.delete(verification);
+      projectServers.stopIfUnused(session.projectId);
+    };
+    void verification.then(finish, finish);
+    return verification;
+  }
+
+  usesProject(projectId: string) {
+    return [...this.unfinished.values()].includes(projectId);
+  }
+
+  async settled() {
+    await Promise.allSettled(this.unfinished.keys());
+  }
+
+  private async runWhenFree<T>(job: () => Promise<T>) {
+    if (this.activeCount >= MAX_CONCURRENT) await new Promise<void>((resolve) => this.waiting.push(resolve));
+    this.activeCount++;
+    try {
+      return await job();
+    } finally {
+      this.activeCount--;
+      this.waiting.shift()?.();
+    }
+  }
+
+  private async replay({ finding, actions, otherUrl }: VerificationRequest, session: SessionSummary) {
+    const { store, shutdown, getBrowser } = this.options;
+    const isSaved = !otherUrl;
+    try {
+      shutdown.throwIfAborted();
+      if (isSaved) await this.startProjectIfNeeded(session);
+      return await verifyByReplay(await getBrowser(), {
+        finding,
+        targetUrl: otherUrl || session.targetUrl,
+        localOnly: store.settings.localOnly,
+        instructions: session.instructions,
+        actions,
+        onProgress: () => {
+          if (isSaved) this.saveProgress(finding);
+        },
+        signal: shutdown,
+      });
+    } catch (error) {
+      if (isSaved) {
+        finding.verification = 'Not verified';
+        finding.verificationNote = String(error);
+        store.updateFinding(finding);
+      }
+      throw error;
+    }
+  }
+
+  /** While the session is active its project already runs. */
+  private async startProjectIfNeeded(session: SessionSummary) {
+    const { store, projectServers, isSessionActive } = this.options;
+    if (isSessionActive(session.id)) return;
+    const project = store.listProjects().find((candidate) => candidate.id === session.projectId);
+    if (project?.url !== session.targetUrl || !project.startCommand) return;
+    await assertUrlInScope(session.targetUrl, store.settings.localOnly);
+    await projectServers.ensureReady(project);
+  }
+
+  /** The user may have triaged or sent the finding while it was replayed: keep that. */
+  private saveProgress(finding: Finding) {
+    const { store } = this.options;
+    const { triage, sentHistory } = store.get('findings', finding.id);
+    store.updateFinding(Object.assign(finding, { triage, sentHistory }));
+  }
+}

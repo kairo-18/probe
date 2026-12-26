@@ -1,0 +1,111 @@
+import type { Project } from '@probe/contract';
+import { SegmentedControl } from '../../components/controls.tsx';
+import { FolderField } from '../../components/FolderField.tsx';
+import { bareUrl } from '../../lib/format.ts';
+import { data } from '../../state/data-store.ts';
+import {
+  editForm,
+  effectiveTargetMode,
+  type FormState,
+  selectableProjects,
+  selectedProject,
+} from '../../state/form.ts';
+import { useStore } from '../../state/store.ts';
+import { FormSection, radioDotStyle } from './FormSection.tsx';
+
+/** What to test: a saved project, a new one, or only an address. */
+export function TargetFields({ formState }: { formState: FormState }) {
+  const allProjects = useStore(data, (state) => state.projects);
+  const projects = selectableProjects(allProjects);
+  const mode = effectiveTargetMode(formState, allProjects);
+  return (
+    <FormSection title="Target">
+      <SegmentedControl
+        label="Target type"
+        value={mode}
+        onSelect={(newMode) => editForm({ mode: newMode })}
+        options={[
+          { id: 'project', label: 'Project', disabled: !projects.length },
+          { id: 'create', label: 'New project' },
+          { id: 'url', label: 'URL only' },
+        ]}
+      />
+      {mode === 'project' && <ProjectList projects={projects} selected={selectedProject(formState, allProjects)} />}
+      {mode === 'create' && <NewProjectFields formState={formState} />}
+      {mode === 'url' && <UrlField label="Application URL" url={formState.url} />}
+    </FormSection>
+  );
+}
+
+const ProjectList = ({ projects, selected }: { projects: Project[]; selected: Project | undefined }) => (
+  <div
+    style={{
+      display: 'flex',
+      flexDirection: 'column',
+      border: '1px solid var(--line2)',
+      borderRadius: 6,
+      overflow: 'hidden',
+    }}
+  >
+    {projects.map((project) => {
+      const isSelected = project === selected;
+      return (
+        <button
+          key={project.id}
+          type="button"
+          className={'r' + (isSelected ? ' on' : '')}
+          aria-pressed={isSelected}
+          onClick={() => editForm({ projectId: project.id })}
+          style={{ borderRadius: 0, display: 'flex', gap: 12, padding: '9px 12px', alignItems: 'center' }}
+        >
+          <i aria-hidden="true" style={radioDotStyle(isSelected)} />
+          <b style={{ fontWeight: 600 }}>{project.name}</b>
+          <span className="m e" style={{ flex: 1, color: 'var(--tx3)' }}>
+            {project.path ?? 'No folder'}
+          </span>
+          <span className="m" style={{ color: 'var(--tx2)' }}>
+            {bareUrl(project.url)}
+          </span>
+        </button>
+      );
+    })}
+  </div>
+);
+
+const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? '';
+
+function NewProjectFields({ formState }: { formState: FormState }) {
+  const { newName, newPath, newStartCommand, url } = formState;
+  /** The folder's name is a good name for the project, unless there is one already. */
+  const chooseFolder = (path: string) => editForm({ newPath: path, ...(newName ? {} : { newName: folderName(path) }) });
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: 12 }}>
+      <label className="lb">
+        Project name
+        <input
+          className="in"
+          value={newName}
+          onChange={(event) => editForm({ newName: event.target.value })}
+          placeholder="skerry-kiosk"
+        />
+      </label>
+      <FolderField value={newPath} onChange={chooseFolder} placeholder="~/code/skerry-kiosk" />
+      <label className="lb">
+        Start command
+        <input
+          className="in m"
+          value={newStartCommand}
+          onChange={(event) => editForm({ newStartCommand: event.target.value })}
+        />
+      </label>
+      <UrlField label="App URL" url={url} />
+    </div>
+  );
+}
+
+const UrlField = ({ label, url }: { label: string; url: string }) => (
+  <label className="lb">
+    {label}
+    <input className="in m" value={url} onChange={(event) => editForm({ url: event.target.value })} />
+  </label>
+);

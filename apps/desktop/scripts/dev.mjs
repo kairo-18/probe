@@ -10,5 +10,8 @@ await vite.listen();
 const url = vite.resolvedUrls.local[0];
 const { ELECTRON_RUN_AS_NODE: _drop, ...env } = process.env;
 const child = spawn(electron, ['.'], { stdio: 'inherit', env: { ...env, PROBE_DEV_URL: url } });
-child.on('exit', async (code) => { await vite.close(); process.exit(code ?? 0); });
+child.on('exit', async (code) => {
+  await vite.close();
+  process.exit(code ?? 0);
+});
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => child.kill('SIGTERM'));

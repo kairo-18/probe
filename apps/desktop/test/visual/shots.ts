@@ -9,50 +9,173 @@ import { fileURLToPath } from 'node:url';
 import { type Page, chromium } from 'playwright-core';
 import { build, preview } from 'vite';
 
-const here = fileURLToPath(new URL('.', import.meta.url)), root = fileURLToPath(new URL('../..', import.meta.url)), refs = fileURLToPath(new URL('../../../../docs/design-reference/', import.meta.url));
+const here = fileURLToPath(new URL('.', import.meta.url)),
+  root = fileURLToPath(new URL('../..', import.meta.url)),
+  refs = fileURLToPath(new URL('../../../../docs/design-reference/', import.meta.url));
 const out = here + 'out/';
-interface Shot { name: string; q?: string; w?: number; go?: (p: Page) => Promise<unknown> }
+interface Shot {
+  name: string;
+  q?: string;
+  w?: number;
+  go?: (p: Page) => Promise<unknown>;
+}
 
 const tab = (p: Page, n: string) => p.getByRole('tab', { name: n }).click();
-const btn = (p: Page, n: string | RegExp) => p.getByRole('button', { name: n, exact: typeof n === 'string' }).first().click();
+const btn = (p: Page, n: string | RegExp) =>
+  p
+    .getByRole('button', { name: n, exact: typeof n === 'string' })
+    .first()
+    .click();
 const mock = (p: Page, fn: string) => p.evaluate(`window.probeMock.${fn}`);
 const replayAt = (p: Page, t: number) => mock(p, `open('probe://s1?t=${t}')`);
-const L = '&late', light = '&late&theme=light';
+const L = '&late',
+  light = '&late&theme=light';
 
 const shots: Shot[] = [
   { name: '01-live-dark' },
   { name: '02-live-network-dark', go: (p) => tab(p, 'Network') },
   { name: '03-live-all-testers-dark', go: (p) => p.keyboard.press('g') },
-  { name: '04-live-pinned-step-dark', go: async (p) => { await mock(p, 'advance(1)'); await btn(p, /0:36/); } },
-  { name: '05-live-steer-note-dark', go: async (p) => { await mock(p, 'advance(1)'); await p.getByLabel('Message Wren').fill('Try paying with an expired card'); await btn(p, 'Send'); } },
-  { name: '06-live-bug-toast-dark', go: async (p) => { await mock(p, 'advance(11)'); } },
-  { name: '07-command-palette-dark', go: async (p) => { await p.keyboard.press('Meta+k'); } },
-  { name: '08-live-finished-session-dark', go: async (p) => { await btn(p, /Phone checkout/); await tab(p, 'Live'); } },
-  { name: '09-new-session-dark', q: L, go: (p) => p.keyboard.press('n') },
-  { name: '10-new-session-error-dark', q: L, go: async (p) => { await p.keyboard.press('n'); for (const n of [/^Exploratory/, /^Edge cases/, /^Responsive/]) await p.getByRole('checkbox', { name: n }).click(); await btn(p, /^Launch/); } },
-  { name: '11-new-project-form-dark', q: L, go: async (p) => { await p.keyboard.press('n'); await btn(p, 'New project'); } },
   {
-    name: '12-findings-empty-dark', q: L, go: async (p) => {
-      await p.keyboard.press('n'); await btn(p, 'New project');
-      await p.getByLabel('Project name').fill('skerry-kiosk'); await p.getByLabel('Folder').fill('~/code/skerry-kiosk'); await p.getByLabel('App URL').fill('http://localhost:4000');
-      await p.getByLabel('Testing instructions').fill('Check the kiosk. Everything.'); await p.getByLabel('Testers').fill('6'); await p.getByLabel('Budget').fill('25');
-      await btn(p, /^Launch/); await p.getByText('launched against').waitFor(); await mock(p, 'pause()'); await tab(p, 'Findings');
+    name: '04-live-pinned-step-dark',
+    go: async (p) => {
+      await mock(p, 'advance(1)');
+      await btn(p, /0:36/);
+    },
+  },
+  {
+    name: '05-live-steer-note-dark',
+    go: async (p) => {
+      await mock(p, 'advance(1)');
+      await p.getByLabel('Message Wren').fill('Try paying with an expired card');
+      await btn(p, 'Send');
+    },
+  },
+  {
+    name: '06-live-bug-toast-dark',
+    go: async (p) => {
+      await mock(p, 'advance(11)');
+    },
+  },
+  {
+    name: '07-command-palette-dark',
+    go: async (p) => {
+      await p.keyboard.press('Meta+k');
+    },
+  },
+  {
+    name: '08-live-finished-session-dark',
+    go: async (p) => {
+      await btn(p, /Phone checkout/);
+      await tab(p, 'Live');
+    },
+  },
+  { name: '09-new-session-dark', q: L, go: (p) => p.keyboard.press('n') },
+  {
+    name: '10-new-session-error-dark',
+    q: L,
+    go: async (p) => {
+      await p.keyboard.press('n');
+      for (const n of [/^Exploratory/, /^Edge cases/, /^Responsive/])
+        await p.getByRole('checkbox', { name: n }).click();
+      await btn(p, /^Launch/);
+    },
+  },
+  {
+    name: '11-new-project-form-dark',
+    q: L,
+    go: async (p) => {
+      await p.keyboard.press('n');
+      await btn(p, 'New project');
+    },
+  },
+  {
+    name: '12-findings-empty-dark',
+    q: L,
+    go: async (p) => {
+      await p.keyboard.press('n');
+      await btn(p, 'New project');
+      await p.getByLabel('Project name').fill('skerry-kiosk');
+      await p.getByLabel('Folder').fill('~/code/skerry-kiosk');
+      await p.getByLabel('App URL').fill('http://localhost:4000');
+      await p.getByLabel('Testing instructions').fill('Check the kiosk. Everything.');
+      await p.getByLabel('Testers').fill('6');
+      await p.getByLabel('Budget').fill('25');
+      await btn(p, /^Launch/);
+      await p.getByText('launched against').waitFor();
+      await mock(p, 'pause()');
+      await tab(p, 'Findings');
     },
   },
   { name: '13-replay-dark', q: L, go: (p) => replayAt(p, 91) },
-  { name: '14-replay-inspector-tool-call-dark', q: L, go: async (p) => { await replayAt(p, 91); await tab(p, 'Tool call'); await p.keyboard.press('ArrowLeft'); } },
+  {
+    name: '14-replay-inspector-tool-call-dark',
+    q: L,
+    go: async (p) => {
+      await replayAt(p, 91);
+      await tab(p, 'Tool call');
+      await p.keyboard.press('ArrowLeft');
+    },
+  },
   { name: '15-findings-dark', q: L, go: (p) => tab(p, 'Findings') },
-  { name: '16-dialog-send-to-agent-dark', q: L, go: async (p) => { await tab(p, 'Findings'); await btn(p, /Return date can be/); await p.keyboard.press('a'); await btn(p, /^Critical/); await p.keyboard.press('s'); await p.getByText('regression test').waitFor({ state: 'attached' }); } },
-  { name: '17-dialog-export-dark', q: L, go: async (p) => { await tab(p, 'Findings'); await btn(p, 'Export all'); await p.getByRole('button', { name: 'Playwright stub' }).waitFor(); } },
-  { name: '18-map-dark', q: L, go: async (p) => { await p.keyboard.press('4'); await btn(p, /^Passengers/); } },
-  { name: '19-map-journey-failed-node-dark', q: L, go: async (p) => { await p.keyboard.press('4'); await btn(p, 'Pay twice'); await btn(p, /^Booked twice/); } },
+  {
+    name: '16-dialog-send-to-agent-dark',
+    q: L,
+    go: async (p) => {
+      await tab(p, 'Findings');
+      await btn(p, /Return date can be/);
+      await p.keyboard.press('a');
+      await btn(p, /^Critical/);
+      await p.keyboard.press('s');
+      await p.getByText('regression test').waitFor({ state: 'attached' });
+    },
+  },
+  {
+    name: '17-dialog-export-dark',
+    q: L,
+    go: async (p) => {
+      await tab(p, 'Findings');
+      await btn(p, 'Export all');
+      await p.getByRole('button', { name: 'Playwright stub' }).waitFor();
+    },
+  },
+  {
+    name: '18-map-dark',
+    q: L,
+    go: async (p) => {
+      await p.keyboard.press('4');
+      await btn(p, /^Passengers/);
+    },
+  },
+  {
+    name: '19-map-journey-failed-node-dark',
+    q: L,
+    go: async (p) => {
+      await p.keyboard.press('4');
+      await btn(p, 'Pay twice');
+      await btn(p, /^Booked twice/);
+    },
+  },
   { name: '20-settings-ai-providers-dark', q: L, go: (p) => p.keyboard.press(',') },
   { name: '21-live-light', q: '&theme=light' },
   { name: '22-new-session-light', q: light, go: (p) => p.keyboard.press('n') },
   { name: '23-replay-light', q: light, go: (p) => replayAt(p, 91) },
   { name: '24-findings-light', q: light, go: (p) => p.keyboard.press('3') },
-  { name: '25-map-light', q: light, go: async (p) => { await p.keyboard.press('4'); await btn(p, /^Passengers/); } },
-  { name: '26-settings-appearance-light', q: light, go: async (p) => { await p.keyboard.press(','); await tab(p, 'Appearance'); } },
+  {
+    name: '25-map-light',
+    q: light,
+    go: async (p) => {
+      await p.keyboard.press('4');
+      await btn(p, /^Passengers/);
+    },
+  },
+  {
+    name: '26-settings-appearance-light',
+    q: light,
+    go: async (p) => {
+      await p.keyboard.press(',');
+      await tab(p, 'Appearance');
+    },
+  },
   { name: '27-live-narrow-820-dark', w: 820 },
   { name: '28-findings-narrow-820-dark', w: 820, q: L, go: (p) => p.keyboard.press('3') },
   { name: '29-live-narrow-480-dark', w: 480 },
@@ -67,14 +190,61 @@ const shots: Shot[] = [
   { name: 'x08-engine-lost', q: '&state=lost', go: (p) => p.getByText('Reconnecting').waitFor() },
   { name: 'x09-zero-bugs', q: '&state=zero', go: (p) => p.getByText('What limited this run').waitFor() },
   { name: 'x10-unverified', q: L + '&state=unverified', go: (p) => p.keyboard.press('3') },
-  { name: 'x11-settings-clis', go: async (p) => { await p.keyboard.press(','); await tab(p, 'Agent CLIs'); } },
-  { name: 'x12-settings-testing', go: async (p) => { await p.keyboard.press(','); await tab(p, 'Testing defaults'); } },
-  { name: 'x13-settings-storage', go: async (p) => { await p.keyboard.press(','); await tab(p, 'Storage and recording'); } },
-  { name: 'x14-settings-keys', go: async (p) => { await p.keyboard.press(','); await tab(p, 'Keyboard shortcuts'); } },
-  { name: 'x15-replay-480', w: 480, q: L, go: async (p) => { await replayAt(p, 91); await p.keyboard.press('\\'); } },
+  {
+    name: 'x11-settings-clis',
+    go: async (p) => {
+      await p.keyboard.press(',');
+      await tab(p, 'Agent CLIs');
+    },
+  },
+  {
+    name: 'x12-settings-testing',
+    go: async (p) => {
+      await p.keyboard.press(',');
+      await tab(p, 'Testing defaults');
+    },
+  },
+  {
+    name: 'x13-settings-storage',
+    go: async (p) => {
+      await p.keyboard.press(',');
+      await tab(p, 'Storage and recording');
+    },
+  },
+  {
+    name: 'x14-settings-keys',
+    go: async (p) => {
+      await p.keyboard.press(',');
+      await tab(p, 'Keyboard shortcuts');
+    },
+  },
+  {
+    name: 'x15-replay-480',
+    w: 480,
+    q: L,
+    go: async (p) => {
+      await replayAt(p, 91);
+      await p.keyboard.press('\\');
+    },
+  },
   { name: 'x16-map-480', w: 480, q: L, go: (p) => p.keyboard.press('4') },
-  { name: 'x17-settings-clis-missing', q: '&state=noharness', go: async (p) => { await p.keyboard.press(','); await tab(p, 'Agent CLIs'); } },
-  { name: 'x18-edit-project', go: async (p) => { await p.keyboard.press('Control+k'); await p.keyboard.type('edit'); await p.keyboard.press('Enter'); await p.getByText('Remove project').waitFor(); } },
+  {
+    name: 'x17-settings-clis-missing',
+    q: '&state=noharness',
+    go: async (p) => {
+      await p.keyboard.press(',');
+      await tab(p, 'Agent CLIs');
+    },
+  },
+  {
+    name: 'x18-edit-project',
+    go: async (p) => {
+      await p.keyboard.press('Control+k');
+      await p.keyboard.type('edit');
+      await p.keyboard.press('Enter');
+      await p.getByText('Remove project').waitFor();
+    },
+  },
 ];
 
 const only = process.argv[2];
@@ -86,16 +256,25 @@ const server = await preview({ root, logLevel: 'warn', preview: { port: 0, host:
 const base = server.resolvedUrls!.local[0]!;
 const exe = process.env.CHROMIUM ?? chromium.executablePath();
 const browser = await chromium.launch(existsSync(exe) ? { executablePath: exe } : { channel: 'chrome' });
-const problems: string[] = [], scores: string[] = [];
+const problems: string[] = [],
+  scores: string[] = [];
 
 async function take(s: Shot): Promise<void> {
   const page = await browser.newPage({ viewport: { width: s.w ?? 1440, height: 900 }, reducedMotion: 'reduce' });
   page.setDefaultTimeout(6000);
   page.on('pageerror', (e) => problems.push(s.name + ': ' + e.message));
-  page.on('console', (m) => { if (m.type() === 'error') problems.push(s.name + ': ' + m.text()); });
+  page.on('console', (m) => {
+    if (m.type() === 'error') problems.push(s.name + ': ' + m.text());
+  });
   try {
     await page.goto(base + '?mock&chrome=mock&platform=mac&paused&fresh' + (s.q ?? ''));
-    await page.getByText(s.q?.includes('starting') ? 'Starting Probe’s engine' : 'Settings', { exact: true }).first().waitFor({ state: s.w ? 'attached' : 'visible' }).catch((e: unknown) => { if (!s.w) throw e; });
+    await page
+      .getByText(s.q?.includes('starting') ? 'Starting Probe’s engine' : 'Settings', { exact: true })
+      .first()
+      .waitFor({ state: s.w ? 'attached' : 'visible' })
+      .catch((e: unknown) => {
+        if (!s.w) throw e;
+      });
     await page.locator('main h1').waitFor({ state: 'attached' });
     await page.waitForTimeout(150);
     await s.go?.(page);
@@ -104,28 +283,56 @@ async function take(s: Shot): Promise<void> {
     await page.screenshot({ path: out + s.name + '.png' });
     const ref = refs + s.name + '.png';
     if (existsSync(ref)) await compare(s.name, ref);
-  } catch (e) { problems.push(s.name + ': ' + (e instanceof Error ? e.message.split('\n')[0] : e)); await page.screenshot({ path: out + s.name + '-problem.png' }).catch(() => {}); }
+  } catch (e) {
+    problems.push(s.name + ': ' + (e instanceof Error ? e.message.split('\n')[0] : e));
+    await page.screenshot({ path: out + s.name + '-problem.png' }).catch(() => {});
+  }
   await page.close();
 }
 /** Reference and ours next to each other, and the share of pixels that differ clearly. */
 async function compare(name: string, ref: string): Promise<void> {
-  const page = await browser.newPage(), uri = (f: string) => 'data:image/png;base64,' + readFileSync(f).toString('base64');
-  const r = await page.evaluate(async ([a, b]) => {
-    const load = async (src: string) => { const i = new Image(); i.src = src; await i.decode(); return i; };
-    const [x, y] = [await load(a!), await load(b!)], w = x.width, h = x.height, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!;
-    c.width = w * 2 + 10; c.height = h; g.fillStyle = '#f0f'; g.fillRect(0, 0, c.width, h); g.drawImage(x, 0, 0); g.drawImage(y, w + 10, 0);
-    const p = g.getImageData(0, 0, w, h).data, q = g.getImageData(w + 10, 0, w, h).data;
-    let n = 0;
-    for (let i = 0; i < p.length; i += 4) if (Math.abs(p[i]! - q[i]!) + Math.abs(p[i + 1]! - q[i + 1]!) + Math.abs(p[i + 2]! - q[i + 2]!) > 60) n++;
-    return { png: c.toDataURL('image/png').split(',')[1]!, share: n / (w * h) };
-  }, [uri(ref), uri(out + name + '.png')]);
+  const page = await browser.newPage(),
+    uri = (f: string) => 'data:image/png;base64,' + readFileSync(f).toString('base64');
+  const r = await page.evaluate(
+    async ([a, b]) => {
+      const load = async (src: string) => {
+        const i = new Image();
+        i.src = src;
+        await i.decode();
+        return i;
+      };
+      const [x, y] = [await load(a!), await load(b!)],
+        w = x.width,
+        h = x.height,
+        c = document.createElement('canvas'),
+        g = c.getContext('2d', { willReadFrequently: true })!;
+      c.width = w * 2 + 10;
+      c.height = h;
+      g.fillStyle = '#f0f';
+      g.fillRect(0, 0, c.width, h);
+      g.drawImage(x, 0, 0);
+      g.drawImage(y, w + 10, 0);
+      const p = g.getImageData(0, 0, w, h).data,
+        q = g.getImageData(w + 10, 0, w, h).data;
+      let n = 0;
+      for (let i = 0; i < p.length; i += 4)
+        if (Math.abs(p[i]! - q[i]!) + Math.abs(p[i + 1]! - q[i + 1]!) + Math.abs(p[i + 2]! - q[i + 2]!) > 60) n++;
+      return { png: c.toDataURL('image/png').split(',')[1]!, share: n / (w * h) };
+    },
+    [uri(ref), uri(out + name + '.png')],
+  );
   writeFileSync(out + 'compare/' + name + '.png', Buffer.from(r.png, 'base64'));
   scores.push(name + '  ' + (r.share * 100).toFixed(2) + '%');
   await page.close();
 }
 
-const started = Date.now(), queue = [...list];
-await Promise.all(Array.from({ length: 10 }, async () => { for (let s = queue.shift(); s; s = queue.shift()) await take(s); }));
+const started = Date.now(),
+  queue = [...list];
+await Promise.all(
+  Array.from({ length: 10 }, async () => {
+    for (let s = queue.shift(); s; s = queue.shift()) await take(s);
+  }),
+);
 await browser.close();
 await server.close();
 console.log(scores.sort().join('\n'));

@@ -57,7 +57,11 @@ export interface HarnessInfo {
   models: ModelInfo[];
 }
 /** Coding agents that can receive a bug. Detected on PATH. */
-export interface FixAgentInfo { id: 'claude-code' | 'codex' | 'opencode' | 'pi'; label: string; path: string | null }
+export interface FixAgentInfo {
+  id: 'claude-code' | 'codex' | 'opencode' | 'pi';
+  label: string;
+  path: string | null;
+}
 
 // ---------- projects and sessions ----------
 export interface Project {
@@ -71,7 +75,14 @@ export interface Project {
   kind: 'project' | 'url';
   createdAt: number;
 }
-export interface TesterPlan { name: string; role: string; strategy: Strategy; viewport: ViewportName; w: number; h: number }
+export interface TesterPlan {
+  name: string;
+  role: string;
+  strategy: Strategy;
+  viewport: ViewportName;
+  w: number;
+  h: number;
+}
 
 export type SessionTarget =
   | { mode: 'project'; projectId: string }
@@ -100,7 +111,12 @@ export interface LaunchPlan {
 }
 
 /** `inputTokens` leaves out cached input, which `cacheReadTokens` counts. Plans usually count both. */
-export interface Usage { inputTokens: number; outputTokens: number; cacheReadTokens: number; costUsd: number }
+export interface Usage {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  costUsd: number;
+}
 
 export interface Tester {
   id: string;
@@ -182,10 +198,27 @@ export interface SessionDetail extends SessionSummary {
 
 // ---------- recording ----------
 export type Verb =
-  | 'open' | 'click' | 'tap' | 'double-click' | 'type' | 'select' | 'press'
-  | 'go back' | 'go forward' | 'reload' | 'wait for' | 'scroll to' | 'observe' | 'check';
+  | 'open'
+  | 'click'
+  | 'tap'
+  | 'double-click'
+  | 'type'
+  | 'select'
+  | 'press'
+  | 'go back'
+  | 'go forward'
+  | 'reload'
+  | 'wait for'
+  | 'scroll to'
+  | 'observe'
+  | 'check';
 
-export interface Box { x: number; y: number; w: number; h: number }
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
 /** One recorded step of one tester. `k` is its position in that tester's lane (0-based, contiguous). */
 export interface ProbeEvent {
@@ -214,14 +247,38 @@ export interface ProbeEvent {
   findingId: string | null;
   mapNodeId: string | null;
 }
-export interface ConsoleEntry { id: string; testerId: string; k: number; t: number; level: 'info' | 'warn' | 'error'; message: string; source: string }
-export interface NetworkEntry {
-  id: string; testerId: string; k: number; t: number;
-  method: string; path: string; url: string; /** null = failed or blocked by scope. */ status: number | null; type: string; durationMs: number;
-  /** Set when "Save request and response bodies" is on; truncated and masked. */
-  requestBody?: string; responseBody?: string;
+export interface ConsoleEntry {
+  id: string;
+  testerId: string;
+  k: number;
+  t: number;
+  level: 'info' | 'warn' | 'error';
+  message: string;
+  source: string;
 }
-export interface SteerNote { id: string; testerId: string; k: number; t: number; text: string; status: 'queued' | 'applied' }
+export interface NetworkEntry {
+  id: string;
+  testerId: string;
+  k: number;
+  t: number;
+  method: string;
+  path: string;
+  url: string;
+  /** null = failed or blocked by scope. */ status: number | null;
+  type: string;
+  durationMs: number;
+  /** Set when "Save request and response bodies" is on; truncated and masked. */
+  requestBody?: string;
+  responseBody?: string;
+}
+export interface SteerNote {
+  id: string;
+  testerId: string;
+  k: number;
+  t: number;
+  text: string;
+  status: 'queued' | 'applied';
+}
 
 // ---------- findings ----------
 export type ReplayAction =
@@ -234,7 +291,13 @@ export type ReplayAction =
   | { do: 'waitFor'; text: string }
   | { do: 'scrollTo'; target: Locator };
 /** Durable locator resolved from a snapshot ref when the step was recorded. */
-export interface Locator { role?: string; name?: string; exact?: boolean; nth?: number; css?: string }
+export interface Locator {
+  role?: string;
+  name?: string;
+  exact?: boolean;
+  nth?: number;
+  css?: string;
+}
 
 /**
  * Machine check that is TRUE when the bug is present, evaluated after the replayed actions.
@@ -311,8 +374,15 @@ export interface MapNode {
   x: number;
   y: number;
 }
-export interface MapEdge { from: string; to: string; kind: 'link' | 'action' }
-export interface Journey { name: string; nodeIds: string[] }
+export interface MapEdge {
+  from: string;
+  to: string;
+  kind: 'link' | 'action';
+}
+export interface Journey {
+  name: string;
+  nodeIds: string[];
+}
 export interface ExplorationMap {
   nodes: MapNode[];
   edges: MapEdge[];
@@ -344,17 +414,35 @@ export type ExportFormat = 'Markdown' | 'JSON' | 'Playwright stub';
 
 // ---------- rpc ----------
 export interface RpcMethods {
-  'app.bootstrap': { params: {}; result: { version: string; projects: Project[]; sessions: SessionSummary[]; settings: Settings; storageBytes: number } };
+  'app.bootstrap': {
+    params: {};
+    result: {
+      version: string;
+      projects: Project[];
+      sessions: SessionSummary[];
+      settings: Settings;
+      storageBytes: number;
+    };
+  };
   /** Detection can take seconds; the UI calls it after bootstrap. `refresh` re-probes. */
   'harness.list': { params: { refresh?: boolean }; result: { harnesses: HarnessInfo[]; fixAgents: FixAgentInfo[] } };
-  'project.create': { params: { name: string; path: string | null; startCommand: string | null; url: string }; result: Project };
-  'project.update': { params: { id: string; patch: Partial<Pick<Project, 'name' | 'path' | 'startCommand' | 'url'>> }; result: Project };
+  'project.create': {
+    params: { name: string; path: string | null; startCommand: string | null; url: string };
+    result: Project;
+  };
+  'project.update': {
+    params: { id: string; patch: Partial<Pick<Project, 'name' | 'path' | 'startCommand' | 'url'>> };
+    result: Project;
+  };
   'project.remove': { params: { id: string }; result: null };
   'session.plan': { params: LaunchInput; result: LaunchPlan };
   'session.launch': { params: LaunchInput; result: SessionSummary };
   'session.get': { params: { id: string }; result: SessionDetail };
   /** Frame recording of one tester: JPEGs concatenated in `file`; frame i covers [t[i], t[i+1]) on the tester clock. */
-  'session.frames': { params: { id: string; testerId: string }; result: { file: string | null; frames: Array<{ t: number; offset: number; length: number }> } };
+  'session.frames': {
+    params: { id: string; testerId: string };
+    result: { file: string | null; frames: Array<{ t: number; offset: number; length: number }> };
+  };
   'session.remove': { params: { id: string }; result: null };
   /** testerId omitted = every tester. */
   'session.pause': { params: { id: string; testerId?: string }; result: null };
@@ -378,7 +466,8 @@ export interface RpcMethods {
 export type RpcMethod = keyof RpcMethods;
 export type RpcParams<M extends RpcMethod> = RpcMethods[M]['params'];
 export type RpcResult<M extends RpcMethod> = RpcMethods[M]['result'];
-export type RpcResponse<M extends RpcMethod = RpcMethod> = { ok: true; result: RpcResult<M> } | { ok: false; error: { code: string; message: string } };
+export type RpcResponse<M extends RpcMethod = RpcMethod> =
+  { ok: true; result: RpcResult<M> } | { ok: false; error: { code: string; message: string } };
 
 // ---------- push ----------
 export type ServerMessage =

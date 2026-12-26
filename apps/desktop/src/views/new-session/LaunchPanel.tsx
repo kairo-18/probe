@@ -1,0 +1,90 @@
+import type { LaunchInput, LaunchPlan, ModelInfo, TesterPlan } from '@probe/contract';
+import { mod } from '../../bridge.ts';
+import { formatSize, plural } from '../../lib/format.ts';
+import { planCommand, planSummary } from '../../lib/plan.ts';
+import type { FormState } from '../../state/form.ts';
+
+interface LaunchPanelProps {
+  formState: FormState;
+  input: LaunchInput;
+  model: ModelInfo | null;
+  plan: LaunchPlan | null;
+  testers: TesterPlan[];
+  targetName: string;
+}
+
+/** What will run, what it will use, and the button that starts it. */
+export function LaunchPanel({ formState, input, model, plan, testers, targetName }: LaunchPanelProps) {
+  const { launching, error, maxMinutes } = formState;
+  return (
+    <aside
+      className="plan"
+      aria-label="Launch plan"
+      style={{
+        flex: '1 1 330px',
+        minWidth: 0,
+        borderLeft: '1px solid var(--line)',
+        background: 'var(--side)',
+        padding: '24px 20px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 14,
+      }}
+    >
+      <b style={{ fontWeight: 600 }}>What will run</b>
+      <div>
+        {testers.map((tester) => (
+          <div
+            key={tester.name}
+            style={{ padding: '9px 0', borderTop: '1px solid var(--line)', display: 'flex', gap: 10 }}
+          >
+            <b style={{ fontWeight: 600, width: 44 }}>{tester.name}</b>
+            <span style={{ flex: 1, color: 'var(--tx2)' }}>{tester.role}</span>
+            <span className="m" style={{ color: 'var(--tx2)' }}>
+              {formatSize(tester.w, tester.h)}
+            </span>
+          </div>
+        ))}
+      </div>
+      <div style={{ borderTop: '1px solid var(--line)', paddingTop: 12, color: 'var(--tx2)' }}>
+        {planSummary({
+          estimateUsd: plan?.estimateUsd ?? null,
+          billing: model?.billing ?? null,
+          billingLabel: model?.billingLabel ?? '',
+          budgetUsd: input.budgetUsd,
+          maxMinutes,
+          maxTokens: input.maxTokens,
+        })}
+      </div>
+      <div>
+        <span style={{ fontSize: 12, color: 'var(--tx3)' }}>Same run from a terminal</span>
+        <pre
+          className="m"
+          style={{
+            margin: '6px 0 0',
+            background: 'var(--well)',
+            borderRadius: 5,
+            padding: '10px 12px',
+            whiteSpace: 'pre-wrap',
+            overflowWrap: 'anywhere',
+            color: 'var(--tx2)',
+          }}
+        >
+          {plan?.command ?? planCommand(input, targetName, input.modelRef)}
+        </pre>
+      </div>
+      <span style={{ flex: 1 }} />
+      {error && (
+        <div role="alert" style={{ color: 'var(--warn)', overflowWrap: 'anywhere' }}>
+          {error}
+        </div>
+      )}
+      <button className="b p" type="submit" disabled={launching} style={{ height: 36, flex: 'none' }}>
+        {launching ? 'Launching' : 'Launch ' + plural(input.testers, 'tester')}
+        <span className="m" style={{ opacity: 0.7 }}>
+          {mod}↵
+        </span>
+      </button>
+    </aside>
+  );
+}

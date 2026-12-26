@@ -12,6 +12,8 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "lint": "oxlint",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "pnpm -r test",
     "skerry": "node fixtures/skerry/server.mjs",
     "probe": "node packages/engine/src/cli.ts",
@@ -19,6 +21,7 @@
   },
   "devDependencies": {
     "oxlint": "^1.99.0",
-    "oxlint-tsgolint": "^7.1.2000"
+    "oxlint-tsgolint": "^7.1.2000",
+    "prettier": "3.10.3"
   }
 }

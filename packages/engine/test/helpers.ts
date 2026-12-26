@@ -4,16 +4,16 @@ import { tmpdir } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { TestContext } from 'node:test';
 import type { LaunchInput } from '@probe/contract';
-import { fakeHarness, fakeRef } from '../src/fake.ts';
-import { startEngine } from '../src/engine.ts';
+import { createScriptedHarness, SCRIPTED_MODEL_REF } from '../src/testing/scripted-harness.ts';
+import { startEngine } from '../src/engine/start-engine.ts';
 // @ts-expect-error JS fixture
 import { startSkerry } from '../../../fixtures/skerry/server.mjs';
 export { startSkerry };
 
-export async function setup(t: TestContext, ...args: Parameters<typeof fakeHarness>) {
+export async function setup(t: TestContext, ...args: Parameters<typeof createScriptedHarness>) {
   const app = await startSkerry({ port: 0 });
   const dataDir = mkdtempSync(join(tmpdir(), 'probe-test-'));
-  const engine = await startEngine({ dataDir, harnesses: [fakeHarness(...args)] });
+  const engine = await startEngine({ dataDir, harnesses: [createScriptedHarness(...args)] });
   t.after(async () => {
     await engine.close();
     await app.close();
@@ -25,7 +25,7 @@ export async function setup(t: TestContext, ...args: Parameters<typeof fakeHarne
     budgetUsd: 1,
     maxTokens: null,
     maxMinutes: 5,
-    modelRef: fakeRef,
+    modelRef: SCRIPTED_MODEL_REF,
     strategies: ['functional'],
     viewports: ['desktop'],
     instructions: 'Test the app',

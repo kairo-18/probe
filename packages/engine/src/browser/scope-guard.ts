@@ -1,0 +1,86 @@
+import type { BrowserContext, Page, Route, WebSocketRoute } from 'playwright-core';
+import { assertUrlInScope } from '../safety/network-scope.ts';
+
+const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
+const MAX_REDIRECTS = 10;
+
+/** Keeps a browser context on the target origin and, with "Local addresses only", on local networks. */
+export class ScopeGuard {
+  /** Why the last navigation was refused, or ''. A refused navigation explains a failed action better than its error. */
+  blockedNavigation = '';
+  private readonly origin: string;
+  private readonly localOnly: boolean;
+
+  constructor(origin: string, localOnly: boolean) {
+    this.origin = origin;
+    this.localOnly = localOnly;
+  }
+
+  async install(context: BrowserContext, page: Page) {
+    await context.route('**/*', (route) => this.handleRequest(route));
+    await context.routeWebSocket('**/*', (socket) => this.handleWebSocket(socket));
+    context.on('page', (popup) => this.redirectPopup(popup, page));
+  }
+
+  throwIfNavigationBlocked() {
+    if (this.blockedNavigation) throw Error(this.blockedNavigation);
+  }
+
+  private async handleRequest(route: Route) {
+    const request = route.request();
+    try {
+      await this.fulfillWithinScope(route);
+    } catch (error) {
+      if (request.isNavigationRequest()) this.blockedNavigation = String(error);
+      await route.abort().catch(() => {});
+    }
+  }
+
+  /** Follows redirects one hop at a time, so that each destination is checked before it is requested. */
+  private async fulfillWithinScope(route: Route) {
+    const request = route.request();
+    const isNavigation = request.isNavigationRequest();
+    const requiredOrigin = isNavigation ? this.origin : undefined;
+    const requestOrigin = new URL(request.url()).origin;
+
+    let destination = await assertUrlInScope(request.url(), this.localOnly, requiredOrigin);
+    for (let hop = 0; hop < MAX_REDIRECTS; hop++) {
+      const response = await route.fetch({ url: destination.href, maxRedirects: 0, timeout: 8500 });
+      const { location } = response.headers();
+      if (!location || !REDIRECT_STATUSES.includes(response.status())) {
+        await route.fulfill({ response });
+        return;
+      }
+      destination = await assertUrlInScope(new URL(location, destination).href, this.localOnly, requiredOrigin);
+      if (isNavigation) {
+        await route.fulfill({ contentType: 'text/html', body: clientSideRedirect(destination) });
+        return;
+      }
+      if (request.method() !== 'GET' || destination.origin !== requestOrigin) break;
+    }
+    throw Error('Redirect blocked');
+  }
+
+  private async handleWebSocket(socket: WebSocketRoute) {
+    try {
+      await assertUrlInScope(socket.url().replace(/^ws/, 'http'), this.localOnly);
+      socket.connectToServer();
+    } catch {
+      await socket.close().catch(() => {});
+    }
+  }
+
+  /** Popups close; one that stays in scope opens in the tester's page instead. */
+  private async redirectPopup(popup: Page, page: Page) {
+    if (popup === page) return;
+    const destination = popup.url();
+    await popup.close().catch(() => {});
+    if (destination.startsWith(this.origin + '/')) await page.goto(destination).catch(() => {});
+  }
+}
+
+/** Lets the browser navigate by itself, so that the address and the next request are its own. */
+function clientSideRedirect(destination: URL) {
+  const safeUrl = JSON.stringify(destination.href).replaceAll('<', '\\u003c');
+  return `<script>location.replace(${safeUrl})</script>`;
+}

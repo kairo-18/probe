@@ -1,0 +1,89 @@
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import type { Settings } from '@probe/contract';
+import { SharedBrowser } from '../browser/shared-browser.ts';
+import { VerificationQueue } from '../findings/verification-queue.ts';
+import type { HarnessAdapter } from '../harness/harness-adapter.ts';
+import { HarnessRegistry } from '../harness/harness-registry.ts';
+import { startHttpServer } from '../server/http-server.ts';
+import { LiveClients } from '../server/live-clients.ts';
+import { ProjectServers } from '../projects/project-servers.ts';
+import { SessionManager } from '../sessions/session-manager.ts';
+import { Store } from '../storage/store.ts';
+import { createRpc } from './rpc-handlers.ts';
+
+export interface EngineOptions {
+  dataDir: string;
+  port?: number;
+  /** Clients authenticate with this. Random when left out. */
+  token?: string;
+  /** Replaces the installed harnesses, for tests. */
+  harnesses?: HarnessAdapter[];
+  verifyReplays?: Settings['verifyReplays'];
+}
+
+export function defaultDataDir() {
+  return process.env.PROBE_DATA_DIR || join(homedir(), 'Library/Application Support/Probe');
+}
+
+/** Creates the engine's parts, connects them and starts serving. */
+export async function startEngine(options: EngineOptions) {
+  const { dataDir, verifyReplays } = options;
+  const token = options.token || crypto.randomUUID();
+  const shutdown = new AbortController();
+
+  const liveClients = new LiveClients();
+  const store = new Store(dataDir, (message) => liveClients.broadcast(message));
+  const browser = new SharedBrowser();
+  const harnesses = new HarnessRegistry(() => store.settings.harnessPaths, shutdown.signal, options.harnesses);
+
+  const projectServers = new ProjectServers(
+    shutdown.signal,
+    (projectId) => sessions.usesProject(projectId) || verifications.usesProject(projectId),
+  );
+  const verifications = new VerificationQueue({
+    store,
+    projectServers,
+    shutdown: shutdown.signal,
+    getBrowser: () => browser.get(),
+    isSessionActive: (sessionId) => sessions.isActive(sessionId),
+  });
+  const sessions = new SessionManager({
+    store,
+    harnesses,
+    projectServers,
+    shutdown: shutdown.signal,
+    verifyReplays,
+    getEngineUrl: () => server.url,
+    getBrowser: () => browser.get(),
+    publishFrame: (testerId, jpeg) => liveClients.sendFrame(testerId, jpeg),
+    verifyFinding: (finding, actions) => verifications.verify({ finding, actions }),
+  });
+
+  const rpc = createRpc({ dataDir, store, harnesses, sessions, verifications });
+  const server = await startHttpServer({
+    port: options.port ?? 0,
+    token,
+    store,
+    sessions,
+    liveClients,
+    callRpc: rpc,
+  });
+
+  /** Stops accepting work, ends what runs, and closes the database last. */
+  async function close() {
+    if (shutdown.signal.aborted) return;
+    shutdown.abort();
+    liveClients.close();
+    server.close();
+    await sessions.stopAll();
+    await browser.close();
+    await Promise.all([verifications.settled(), sessions.startsSettled(), harnesses.settled()]);
+    await projectServers.stopAll();
+    store.close();
+  }
+
+  return { url: server.url, token, rpc, close };
+}
+
+export type Engine = Awaited<ReturnType<typeof startEngine>>;

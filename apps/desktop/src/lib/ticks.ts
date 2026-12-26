@@ -1,36 +1,82 @@
-import type { Severity } from '@probe/contract';
-import { SEV_COLOR, SEV_RANK } from './format.ts';
+import type { Finding, ProbeEvent, Severity } from '@probe/contract';
+import { SEVERITY_COLOR } from './format.ts';
 
-export interface TickIn { t: number; kind: 'act' | 'obs'; severity?: Severity }
-export interface Tick { x: number; h: 25 | 50 | 100; c: string }
+/** A step as far as a recording strip shows it. */
+export interface TickSource {
+  t: number;
+  kind: 'act' | 'obs';
+  severity?: Severity;
+}
 
-const DENSE = 300;
-const BUCKETS = 400;
+/** One mark, in percent of the strip. */
+export interface Tick {
+  x: number;
+  height: 25 | 50 | 100;
+  color: string;
+}
+
+/** Above this many steps, marks would overlap: each slot of the strip then keeps one. */
+const DENSE_STRIP_STEPS = 300;
+const DENSE_STRIP_SLOTS = 400;
+
+/** The steps of a tester with the severity of the bugs found at them. */
+export const toTickSources = (steps: readonly ProbeEvent[], findings: ReadonlyMap<string, Finding>): TickSource[] =>
+  steps.map(({ t, kind, findingId }) => {
+    const finding = findingId ? findings.get(findingId) : undefined;
+    return finding ? { t, kind, severity: finding.severity } : { t, kind };
+  });
 
 /**
  * Recording marks. `total` and `upTo` are ms; past `upTo` ordinary marks fade.
  * Dense strips keep one ordinary mark per slot; bug marks are never dropped.
  */
-export function ticks(items: readonly TickIn[], total: number, upTo?: number): Tick[] {
-  const out: Tick[] = [], bugs: Tick[] = [];
-  const dense = items.length > DENSE;
-  const slots = new Map<number, Tick>();
-  for (const e of items) {
-    const x = Math.min(100, Math.round((e.t / total) * 10000) / 100);
-    if (e.severity) { bugs.push({ x, h: 100, c: SEV_COLOR[e.severity] }); continue; }
-    const tick: Tick = { x, h: e.kind === 'obs' ? 25 : 50, c: upTo !== undefined && e.t > upTo ? 'var(--line2)' : 'var(--tx3)' };
-    if (!dense) { out.push(tick); continue; }
-    const slot = Math.floor((x / 100) * BUCKETS), had = slots.get(slot);
-    if (!had) { slots.set(slot, tick); out.push(tick); } else if (tick.h > had.h) had.h = tick.h;
+export function buildTicks(sources: readonly TickSource[], total: number, upTo = Infinity): Tick[] {
+  const ordinaryTicks: Tick[] = [];
+  const bugTicks: Tick[] = [];
+  for (const { t, kind, severity } of sources) {
+    const x = Math.min(100, Math.round((t / total) * 10000) / 100);
+    if (severity) bugTicks.push({ x, height: 100, color: SEVERITY_COLOR[severity] });
+    else
+      ordinaryTicks.push({
+        x,
+        height: kind === 'obs' ? 25 : 50,
+        color: t > upTo ? 'var(--line2)' : 'var(--tx3)',
+      });
   }
-  return out.concat(bugs);
+  const isDense = sources.length > DENSE_STRIP_STEPS;
+  return [...(isDense ? keepOnePerSlot(ordinaryTicks) : ordinaryTicks), ...bugTicks];
 }
+
+/** The first mark of a slot stays, as high as the highest one there. */
+function keepOnePerSlot(ticks: Tick[]): Tick[] {
+  const slots = new Map<number, Tick>();
+  for (const tick of ticks) {
+    const slot = Math.floor((tick.x / 100) * DENSE_STRIP_SLOTS);
+    const kept = slots.get(slot);
+    if (!kept) slots.set(slot, tick);
+    else if (tick.height > kept.height) kept.height = tick.height;
+  }
+  return [...slots.values()];
+}
+
+const MARK_INTERVALS_S = [10, 15, 30, 60, 120, 300, 600, 1800, 3600];
+const MIN_MARK_DISTANCE_PX = 44;
 
 /** Time marks under the replay lanes, spread out when the lane is too narrow for the design's spacing. */
-export function marks(end: number, width = Infinity): number[] {
-  const s = end / 1000, wanted = s > 3600 ? 600 : s > 900 ? 300 : s > 240 ? 60 : s > 100 ? 15 : 10;
-  const gap = [10, 15, 30, 60, 120, 300, 600, 1800, 3600].find((g) => g >= wanted && (g / s) * width >= 44) ?? 3600;
-  return Array.from({ length: Math.floor((s * 0.96) / gap) + 1 }, (_, j) => j * gap * 1000);
+export function timeMarks(endMs: number, laneWidth = Infinity): number[] {
+  const duration = endMs / 1000;
+  const preferred = preferredMarkInterval(duration);
+  const interval =
+    MARK_INTERVALS_S.find(
+      (candidate) => candidate >= preferred && (candidate / duration) * laneWidth >= MIN_MARK_DISTANCE_PX,
+    ) ?? 3600;
+  const count = Math.floor((duration * 0.96) / interval) + 1;
+  return Array.from({ length: count }, (_, index) => index * interval * 1000);
 }
 
-export const worst = (a: Severity | undefined, b: Severity): Severity => (a && SEV_RANK[a] <= SEV_RANK[b] ? a : b);
+function preferredMarkInterval(duration: number): number {
+  if (duration > 3600) return 600;
+  if (duration > 900) return 300;
+  if (duration > 240) return 60;
+  return duration > 100 ? 15 : 10;
+}

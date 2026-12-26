@@ -1,4 +1,18 @@
-import type { ConsoleEntry, ExplorationMap, Finding, FixAgentInfo, HarnessInfo, NetworkEntry, ProbeEvent, Project, ServerMessage, SessionDetail, SessionSummary, Settings, SteerNote } from '@probe/contract';
+import type {
+  ConsoleEntry,
+  ExplorationMap,
+  Finding,
+  FixAgentInfo,
+  HarnessInfo,
+  NetworkEntry,
+  ProbeEvent,
+  Project,
+  ServerMessage,
+  SessionDetail,
+  SessionSummary,
+  Settings,
+  SteerNote,
+} from '@probe/contract';
 
 /** One session's recording, kept per tester so that a push touches one lane. */
 export interface SessionData {
@@ -9,6 +23,7 @@ export interface SessionData {
   findings: Finding[];
   map: ExplorationMap;
 }
+
 export interface DataState {
   phase: 'starting' | 'ready' | 'absent' | 'failed';
   connected: boolean;
@@ -26,90 +41,178 @@ export interface DataState {
   harnessProblem: string;
 }
 export const DEFAULT_SETTINGS: Settings = {
-  harness: null, modelRef: null, fixAgent: 'claude-code', testers: 3, budgetUsd: 5, verifyReplays: 3, localOnly: true, notifyCritical: true,
-  recordingsDir: '', keepRecordings: '30 days', recordVideo: true, saveBodies: true, maskSecrets: true, theme: 'dark', harnessPaths: {},
+  harness: null,
+  modelRef: null,
+  fixAgent: 'claude-code',
+  testers: 3,
+  budgetUsd: 5,
+  verifyReplays: 3,
+  localOnly: true,
+  notifyCritical: true,
+  recordingsDir: '',
+  keepRecordings: '30 days',
+  recordVideo: true,
+  saveBodies: true,
+  maskSecrets: true,
+  theme: 'dark',
+  harnessPaths: {},
 };
+
 export const emptyData = (): DataState => ({
-  phase: 'starting', connected: false, problem: '', projects: [], sessions: [], details: {}, detailError: {}, settings: DEFAULT_SETTINGS, storageBytes: 0,
-  harnesses: [], fixAgents: [], harnessState: 'loading', harnessProblem: '',
+  phase: 'starting',
+  connected: false,
+  problem: '',
+  projects: [],
+  sessions: [],
+  details: {},
+  detailError: {},
+  settings: DEFAULT_SETTINGS,
+  storageBytes: 0,
+  harnesses: [],
+  fixAgents: [],
+  harnessState: 'loading',
+  harnessProblem: '',
 });
 
-const groupBy = <T extends { testerId: string }>(list: readonly T[], order: (a: T, b: T) => number): Record<string, T[]> => {
-  const out: Record<string, T[]> = {};
-  for (const x of list) (out[x.testerId] ??= []).push(x);
-  for (const l of Object.values(out)) l.sort(order);
-  return out;
-};
-export function toData(d: SessionDetail): SessionData {
+type Comparator<T> = (a: T, b: T) => number;
+const byStep: Comparator<{ k: number }> = (a, b) => a.k - b.k;
+const byTime: Comparator<{ t: number }> = (a, b) => a.t - b.t;
+/** Keeps the order of arrival. */
+const unordered: Comparator<unknown> = () => 0;
+
+function groupByTester<T extends { testerId: string }>(entries: readonly T[], order: Comparator<T>) {
+  const groups: Record<string, T[]> = {};
+  for (const entry of entries) (groups[entry.testerId] ??= []).push(entry);
+  for (const group of Object.values(groups)) group.sort(order);
+  return groups;
+}
+
+export function toSessionData({ events, console, network, steers, findings, map }: SessionDetail): SessionData {
   return {
-    events: groupBy(d.events, (a, b) => a.k - b.k), console: groupBy(d.console, (a, b) => a.t - b.t), network: groupBy(d.network, (a, b) => a.t - b.t),
-    steers: d.steers, findings: d.findings, map: d.map,
+    events: groupByTester(events, byStep),
+    console: groupByTester(console, byTime),
+    network: groupByTester(network, byTime),
+    steers,
+    findings,
+    map,
   };
 }
 
 /** Insert in order, or replace by id. New entries nearly always belong at the end. */
-export function upsert<T extends { id: string }>(list: readonly T[], x: T, before: (a: T, b: T) => boolean): T[] {
-  const last = list.length - 1;
-  for (let i = last; i >= Math.max(0, last - 200); i--) if (list[i]!.id === x.id) { const out = list.slice(); out[i] = x; return out; }
-  const at = last > 200 ? list.findIndex((y) => y.id === x.id) : -1;
-  if (at >= 0) { const out = list.slice(); out[at] = x; return out; }
-  let i = list.length;
-  while (i > 0 && before(x, list[i - 1]!)) i--;
-  return i === list.length ? [...list, x] : [...list.slice(0, i), x, ...list.slice(i)];
+export function upsert<T extends { id: string }>(list: readonly T[], entry: T, order: Comparator<T>): T[] {
+  const existing = list.findLastIndex((candidate) => candidate.id === entry.id);
+  if (existing >= 0) return list.with(existing, entry);
+  let position = list.length;
+  while (position > 0 && order(entry, list[position - 1]!) < 0) position--;
+  return list.toSpliced(position, 0, entry);
 }
-const lane = <T extends { id: string; testerId: string }>(all: Record<string, T[]>, x: T, before: (a: T, b: T) => boolean) => ({ ...all, [x.testerId]: upsert(all[x.testerId] ?? [], x, before) });
 
-export function applyToDetail(d: SessionData, m: ServerMessage): SessionData {
-  switch (m.type) {
-    case 'event': return { ...d, events: lane(d.events, m.event, (a, b) => a.k < b.k) };
-    case 'console': return { ...d, console: lane(d.console, m.entry, (a, b) => a.t < b.t) };
-    case 'network': return { ...d, network: lane(d.network, m.entry, (a, b) => a.t < b.t) };
-    case 'steer': return { ...d, steers: upsert(d.steers, m.note, () => false) };
-    case 'finding': return { ...d, findings: upsert(d.findings, m.finding, () => false) };
-    case 'map': return { ...d, map: m.map };
-    default: return d;
+function upsertForTester<T extends { id: string; testerId: string }>(
+  groups: Record<string, T[]>,
+  entry: T,
+  order: Comparator<T>,
+): Record<string, T[]> {
+  return { ...groups, [entry.testerId]: upsert(groups[entry.testerId] ?? [], entry, order) };
+}
+
+export function applyToDetail(detail: SessionData, message: ServerMessage): SessionData {
+  switch (message.type) {
+    case 'event':
+      return { ...detail, events: upsertForTester(detail.events, message.event, byStep) };
+    case 'console':
+      return { ...detail, console: upsertForTester(detail.console, message.entry, byTime) };
+    case 'network':
+      return { ...detail, network: upsertForTester(detail.network, message.entry, byTime) };
+    case 'steer':
+      return { ...detail, steers: upsert(detail.steers, message.note, unordered) };
+    case 'finding':
+      return { ...detail, findings: upsert(detail.findings, message.finding, unordered) };
+    case 'map':
+      return { ...detail, map: message.map };
+    default:
+      return detail;
   }
 }
 
 type SummaryTicks = NonNullable<SessionSummary['ticks']>;
-function applyToTicks(ticks: SummaryTicks, m: ServerMessage): SummaryTicks {
-  if (m.type === 'event') {
-    const e = m.event;
-    for (let i = ticks.length - 1; i >= Math.max(0, ticks.length - 40); i--) if (ticks[i]!.testerId === e.testerId && ticks[i]!.t === e.t) return ticks;
-    return [...ticks, { testerId: e.testerId, t: e.t, kind: e.kind }];
-  }
-  if (m.type === 'finding') {
-    const f = m.finding;
-    let at = -1, gap = Infinity;
-    ticks.forEach((k, i) => { const d = Math.abs(k.t - f.t); if (k.testerId === f.testerId && d < gap) { gap = d; at = i; } });
-    if (at < 0 || gap > 2000 || ticks[at]!.severity === f.severity) return ticks;
-    return ticks.map((k, i) => (i === at ? { ...k, severity: f.severity } : k));
-  }
-  return ticks;
+/** A repeated push arrives soon after the first, so only recent ticks can be the same step. */
+const RECENT_TICKS = 40;
+/** A bug belongs to the tick of its step, which was stamped at nearly the same time. */
+const MAX_FINDING_DISTANCE_MS = 2000;
+
+function addStepTick(ticks: SummaryTicks, { testerId, t, kind }: ProbeEvent): SummaryTicks {
+  const isKnown = ticks.slice(-RECENT_TICKS).some((tick) => tick.testerId === testerId && tick.t === t);
+  return isKnown ? ticks : [...ticks, { testerId, t, kind }];
+}
+
+function markFindingTick(ticks: SummaryTicks, { testerId, t, severity }: Finding): SummaryTicks {
+  let nearest = -1;
+  let shortestDistance = Infinity;
+  ticks.forEach((tick, index) => {
+    const distance = Math.abs(tick.t - t);
+    if (tick.testerId !== testerId || distance >= shortestDistance) return;
+    shortestDistance = distance;
+    nearest = index;
+  });
+  const tick = ticks[nearest];
+  if (!tick || shortestDistance > MAX_FINDING_DISTANCE_MS || tick.severity === severity) return ticks;
+  return ticks.with(nearest, { ...tick, severity });
 }
 
 /** One pushed message. Pure, so that reconnect and ordering can be tested. */
-export function reduce(s: DataState, m: ServerMessage): DataState {
-  switch (m.type) {
-    case 'settings': return { ...s, settings: m.settings };
-    case 'projects': return { ...s, projects: m.projects };
+export function applyMessage(state: DataState, message: ServerMessage): DataState {
+  switch (message.type) {
+    case 'settings':
+      return { ...state, settings: message.settings };
+    case 'projects':
+      return { ...state, projects: message.projects };
+    case 'session':
+      return { ...state, sessions: upsertSession(state.sessions, message.session) };
     case 'session.removed': {
-      const { [m.id]: _gone, ...details } = s.details;
-      return { ...s, details, sessions: s.sessions.filter((x) => x.id !== m.id) };
+      const { [message.id]: _removed, ...details } = state.details;
+      return { ...state, details, sessions: state.sessions.filter((session) => session.id !== message.id) };
     }
-    case 'session': {
-      const at = s.sessions.findIndex((x) => x.id === m.session.id);
-      if (at < 0) return { ...s, sessions: [{ ...m.session, ticks: m.session.ticks ?? [] }, ...s.sessions] };
-      const sessions = s.sessions.slice();
-      sessions[at] = { ...m.session, ticks: m.session.ticks ?? s.sessions[at]!.ticks ?? [] };
-      return { ...s, sessions };
-    }
-    default: {
-      const detail = s.details[m.sessionId];
-      const details = detail ? { ...s.details, [m.sessionId]: applyToDetail(detail, m) } : s.details;
-      if (m.type !== 'event' && m.type !== 'finding') return { ...s, details };
-      const sessions = s.sessions.map((x) => { if (x.id !== m.sessionId) return x; const old = x.ticks ?? [], ticks = applyToTicks(old, m), bugCount = m.type === 'finding' && detail ? details[x.id]!.findings.filter((f) => f.triage !== 'dismissed').length : x.bugCount; return ticks === old && bugCount === x.bugCount ? x : { ...x, ticks, bugCount }; });
-      return { ...s, details, sessions };
-    }
+    default:
+      return applySessionMessage(state, message);
   }
 }
+
+/** Pushed summaries come without ticks: keep the ones collected so far. New sessions go first. */
+function upsertSession(sessions: SessionSummary[], pushed: SessionSummary): SessionSummary[] {
+  const index = sessions.findIndex((session) => session.id === pushed.id);
+  if (index < 0) return [{ ...pushed, ticks: pushed.ticks ?? [] }, ...sessions];
+  return sessions.with(index, { ...pushed, ticks: pushed.ticks ?? sessions[index]!.ticks ?? [] });
+}
+
+type SessionMessage = Extract<ServerMessage, { sessionId: string }>;
+/** Updates the recording if it is loaded, and the summary shown in the sidebar. */
+function applySessionMessage(state: DataState, message: SessionMessage): DataState {
+  const { sessionId } = message;
+  const loaded = state.details[sessionId];
+  const detail = loaded && applyToDetail(loaded, message);
+  const details = detail ? { ...state.details, [sessionId]: detail } : state.details;
+  if (message.type !== 'event' && message.type !== 'finding') return { ...state, details };
+  const sessions = state.sessions.map((session) =>
+    session.id === sessionId ? updateSummary(session, message, detail) : session,
+  );
+  return { ...state, details, sessions };
+}
+
+/** Returns the same object when nothing changed, so that nothing renders again. */
+function updateSummary(session: SessionSummary, message: SessionMessage, detail?: SessionData): SessionSummary {
+  const ticks = session.ticks ?? [];
+  if (message.type === 'event') {
+    const updatedTicks = addStepTick(ticks, message.event);
+    return updatedTicks === ticks ? session : { ...session, ticks: updatedTicks };
+  }
+  if (message.type === 'finding') {
+    const updatedTicks = markFindingTick(ticks, message.finding);
+    const bugCount = detail ? countOpenBugs(detail.findings) : session.bugCount;
+    const isUnchanged = updatedTicks === ticks && bugCount === session.bugCount;
+    return isUnchanged ? session : { ...session, ticks: updatedTicks, bugCount };
+  }
+  return session;
+}
+
+export const countOpenBugs = (findings: readonly Finding[]): number =>
+  findings.filter((finding) => finding.triage !== 'dismissed').length;

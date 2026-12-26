@@ -1,0 +1,64 @@
+import type { SessionSummary } from '@probe/contract';
+import type { Store } from './store.ts';
+
+const DAY_MS = 86_400_000;
+
+/** Closes what a crashed engine left open, then removes recordings that are past their retention time. */
+export function cleanUpAfterLastRun(store: Store) {
+  endInterruptedSessions(store);
+  endInterruptedVerifications(store);
+  removeExpiredSessions(store);
+}
+
+function endInterruptedSessions(store: Store) {
+  for (const session of store.list('sessions')) {
+    if (session.endedAt || isProcessAlive(store.writerOf('sessions', session.id))) continue;
+    session.endedAt = Date.now();
+    session.endReason = 'error';
+    for (const tester of session.testers) {
+      if (!['queued', 'running', 'paused'].includes(tester.status)) continue;
+      tester.status = 'stopped';
+      tester.statusReason = 'Engine interrupted';
+    }
+    store.saveSession(session);
+  }
+}
+
+function endInterruptedVerifications(store: Store) {
+  for (const finding of store.list('findings')) {
+    if (finding.verification !== 'Verifying') continue;
+    const hasSessionEnded = store.get('sessions', finding.sessionId).endedAt;
+    if (!hasSessionEnded || isProcessAlive(store.writerOf('findings', finding.id))) continue;
+    finding.verification = 'Not verified';
+    finding.verificationNote = 'Verification interrupted';
+    store.updateFinding(finding);
+  }
+}
+
+function removeExpiredSessions(store: Store) {
+  const { keepRecordings } = store.settings;
+  if (keepRecordings === 'Forever') return;
+  const retentionMs = parseInt(keepRecordings) * DAY_MS;
+  for (const session of store.list('sessions'))
+    if (isOlderThan(session, retentionMs) && !mustKeep(store, session)) store.removeSession(session.id);
+}
+
+function isOlderThan({ endedAt }: SessionSummary, ageMs: number) {
+  return !!endedAt && Date.now() - endedAt > ageMs;
+}
+
+/** Accepted findings keep their recording as evidence. */
+function mustKeep(store: Store, session: SessionSummary) {
+  return store
+    .list('findings', session.id)
+    .some((finding) => finding.triage === 'accepted' || finding.verification === 'Verifying');
+}
+
+function isProcessAlive(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}

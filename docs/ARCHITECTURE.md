@@ -34,23 +34,55 @@ packages/engine CLI: probe run | verify     └───────────
 
 The contract is `packages/contract/src/index.ts`. UI, CLI and engine depend on it and not on each other.
 
+## Where the code is
+
+**Engine**, `packages/engine/src`. `engine/start-engine.ts` creates the parts and connects them: start reading there. Folders use the ones below them, not the other way round.
+
+| Folder | Does |
+|---|---|
+| `main.ts`, `cli.ts`, `cli/` | The two ways to run it: as a process for the shell, or as the `probe` command |
+| `engine/` | Puts everything together; one handler per RPC method; validates input |
+| `server/` | HTTP, WebSocket, recordings on disk, who may connect |
+| `sessions/` | Plans, launches and ends sessions; enforces their limits |
+| `tester/` | One tester: `tester-run.ts` is its life, `step-executor.ts` one tool call. `tools/` is what the model can call, `prompts.ts` what it is told |
+| `findings/` | Judges, verifies, exports and hands over bugs |
+| `projects/` | Runs the start command of the app under test |
+| `storage/` | SQLite, retention, recovery after a crash |
+| `exploration/`, `review/` | The map of visited pages; what limited a run |
+| `browser/` | Playwright: tabs, elements, actions, bug checks, staying in scope |
+| `harness/` | OpenCode and PI behind one interface; models and billing |
+| `safety/` | Allowed addresses, masking, destructive controls, untrusted text |
+| `shared/`, `testing/` | Small helpers; the scripted harness that stands in for a model |
+
+**Desktop app**, `apps/desktop`
+
+| Folder | Does |
+|---|---|
+| `electron/` | The shell: window, engine process, native dialogs |
+| `src/app/` | Frame around the views: header, sidebar, palette, dialogs, keyboard |
+| `src/views/<view>/` | One folder per screen. `<View>View.tsx` is the entry |
+| `src/components/` | Pieces that several views use |
+| `src/state/` | What is shown and what the user can do, one file per topic (`navigation`, `testers`, `findings` ...). `data.ts` holds what the engine said, `ui.ts` the rest |
+| `src/lib/` | Pure functions, without state or React |
+| `src/api/` | The connection to the engine |
+| `src/mock/` | A scripted engine for work on the UI, and for screenshots |
+
+**Common changes.** A tool for testers: one entry in `tester/tools/tool-definitions.ts`. An RPC method: the contract, then `engine/rpc-handlers.ts`. A bug check: the contract, `tester/tools/bug-check-schema.ts`, `browser/bug-checks.ts` and `findings/evidence.ts`; the compiler points out the last two. A shortcut: `lib/shortcuts.ts`, then `state/shortcut-actions.ts`.
+
 ## Harness adapter
 
 ```ts
 interface HarnessAdapter {
   id: HarnessId;
-  detect(opts): Promise<HarnessInfo>;                 // path, version, sign-in, models, billing, policy
-  start(opts: { modelRef; system; mcpUrl; mcpToken; cwd; title }): Promise<HarnessSession>;
-  dispose(): Promise<void>;
+  detect(): Promise<HarnessInfo>;                 // path, version, sign-in, models, billing, policy
+  start(options: SessionOptions): Promise<HarnessSession>;  // model, system prompt, MCP address, callbacks: onUsage, onIdle, onFailure
 }
 interface HarnessSession {
   prompt(text): Promise<void>;                        // accepted, not finished
   steer(text): Promise<void>;
   abort(): Promise<void>;
-  events: AsyncIterable<HarnessEvent>;                // text | reasoning | tool-start | tool-end | usage | retry | idle | error
   dispose(): Promise<void>;
 }
-type HarnessError = { kind: 'auth' | 'usage-limit' | 'rate-limit' | 'model' | 'crash' | 'aborted' | 'unknown'; message; resetsAt? };
 ```
 
 | | OpenCode 2.x **(verified)** | PI 1.11 **(verified)** |
@@ -89,7 +121,7 @@ Each tester has its own process, scratch directory and MCP token. The readiness 
 
 **Token limit:** `maxTokens` caps the session total over all testers, cached input included; `null` = none. The turn in flight still counts, so a run ends slightly above it.
 
-**Review:** when a session ends, `review.ts` lists what limited it (refused reports, controls nobody could use, long tabbing, one page taking most steps, unopened pages, a limit) from the stored steps, without a model. Older sessions get it when read.
+**Review:** when a session ends, `review/session-review.ts` lists what limited it (refused reports, controls nobody could use, long tabbing, one page taking most steps, unopened pages, a limit) from the stored steps, without a model. Older sessions get it when read.
 
 **Page identity:** route path with ID-like segments collapsed, without query. Routes behind `#/` count as pages. **States** are created by findings and open dialogs. **Journeys** come from `finish`. **Unexplored** nodes come from same-origin links seen on visited pages. The map is shared by all testers of a session.
 

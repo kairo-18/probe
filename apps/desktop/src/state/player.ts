@@ -1,25 +1,59 @@
 import { createStore } from './store.ts';
 
-/** Replay position in ms. Kept apart from the rest of the UI because it changes on every animation frame. */
-export const player = createStore<{ rt: number; playing: boolean; speed: number }>({ rt: 0, playing: false, speed: 1 });
+/** A frame after a long pause, such as a hidden window, must not jump ahead. */
+const MAX_FRAME_MS = 250;
+/** This close to the end, playing starts over. */
+const END_MARGIN_MS = 200;
 
-let raf = 0, last = 0, endOf: () => number = () => 0;
-export const setEnd = (fn: () => number): void => { endOf = fn; };
-function frame(now: number): void {
-  const s = player.get();
-  if (!s.playing) { raf = 0; return; }
-  const end = endOf(), rt = s.rt + Math.min(250, now - last) * s.speed;
-  last = now;
-  if (rt >= end) { raf = 0; player.set({ rt: end, playing: false }); return; }
-  player.set({ rt });
-  raf = requestAnimationFrame(frame);
+export interface Playback {
+  positionMs: number;
+  playing: boolean;
+  speed: number;
 }
+
+/** Replay position. Kept apart from the rest of the UI because it changes on every animation frame. */
+export const player = createStore<Playback>({ positionMs: 0, playing: false, speed: 1 });
+
+let animationFrame = 0;
+let lastFrameAt = 0;
+let getRecordingEnd: () => number = () => 0;
+export const setRecordingEnd = (getEnd: () => number): void => {
+  getRecordingEnd = getEnd;
+};
+
+function advancePlayback(now: number): void {
+  const { playing, positionMs, speed } = player.get();
+  if (!playing) {
+    animationFrame = 0;
+    return;
+  }
+  const end = getRecordingEnd();
+  const nextPosition = positionMs + Math.min(MAX_FRAME_MS, now - lastFrameAt) * speed;
+  lastFrameAt = now;
+  if (nextPosition >= end) {
+    animationFrame = 0;
+    player.set({ positionMs: end, playing: false });
+    return;
+  }
+  player.set({ positionMs: nextPosition });
+  animationFrame = requestAnimationFrame(advancePlayback);
+}
+
 export function play(): void {
-  const s = player.get();
-  player.set({ playing: true, rt: s.rt >= endOf() - 200 ? 0 : s.rt });
-  last = performance.now();
-  if (!raf) raf = requestAnimationFrame(frame);
+  const { positionMs } = player.get();
+  const isAtEnd = positionMs >= getRecordingEnd() - END_MARGIN_MS;
+  player.set({ playing: true, positionMs: isAtEnd ? 0 : positionMs });
+  lastFrameAt = performance.now();
+  if (!animationFrame) animationFrame = requestAnimationFrame(advancePlayback);
 }
-export const pause = (): void => { if (player.get().playing) player.set({ playing: false }); };
-export const togglePlay = (): void => { if (player.get().playing) pause(); else play(); };
-export const seek = (rt: number): void => player.set({ rt: Math.max(0, rt), playing: false });
+
+export const pause = (): void => {
+  if (player.get().playing) player.set({ playing: false });
+};
+
+export const togglePlay = (): void => {
+  if (player.get().playing) pause();
+  else play();
+};
+
+export const seek = (positionMs: number): void => player.set({ positionMs: Math.max(0, positionMs), playing: false });

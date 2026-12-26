@@ -1,0 +1,375 @@
+import type { Box, ExplorationMap, Finding, ProbeEvent, ReplayAction, SessionSummary, Tester } from '@probe/contract';
+import type { BrowserTab } from '../browser/browser-tab.ts';
+import { findCoveringElement, locateByRef, measureBox } from '../browser/elements.ts';
+import type { ActivityLogs } from '../browser/page-activity.ts';
+import { recordVisit } from '../exploration/exploration-map.ts';
+import { pagePath, routeKey } from '../exploration/page-identity.ts';
+import { wrapUntrusted } from '../safety/untrusted-content.ts';
+import type { Store } from '../storage/store.ts';
+import type { AcceptedReport, BugReporter } from './bug-reporter.ts';
+import type { ExplorationGuide } from './exploration-guide.ts';
+import { type PageSummary, readMaskedSnapshot, readPageSummary } from './page-reader.ts';
+import { RepeatedActionGuard } from './repeated-action-guard.ts';
+import type { ScreenRecorder } from './screen-recorder.ts';
+import type { StepHistory } from './step-history.ts';
+import { SymptomTracker } from './symptom-tracker.ts';
+import { elapsedMs } from './tester-clock.ts';
+import { compactSnapshot } from './tools/compact-snapshot.ts';
+import { type PreparedToolCall, prepareToolCall } from './tools/prepare-tool-call.ts';
+import { type BugReport, type FinishReport, verbForTool } from './tools/tool-definitions.ts';
+
+const MAX_JOURNEYS = 3;
+const MIN_STEPS_BETWEEN_REMARKS = 4;
+
+export interface StepExecutorOptions {
+  session: SessionSummary;
+  tester: Tester;
+  store: Store;
+  map: ExplorationMap;
+  tab: BrowserTab;
+  history: StepHistory;
+  guide: ExplorationGuide;
+  recorder: ScreenRecorder;
+  reporter: BugReporter;
+  isStopped: () => boolean;
+  /** A new finding was saved. Its replay can start. */
+  onFinding: (report: AcceptedReport) => void;
+  /** Called after each step with a short description of it. */
+  onStepDone: (activity: string) => void;
+}
+
+/** A tool call in progress. */
+interface Step {
+  number: number;
+  toolName: string;
+  args: Record<string, unknown>;
+  startedAt: number;
+  /** How much of the logs existed before the step: what follows was caused by it. */
+  networkCountBefore: number;
+  consoleCountBefore: number;
+}
+
+interface StepOutcome {
+  ok: boolean;
+  target: string;
+  detail: string;
+  box: Box | null;
+  /** Probe's own advice to the tester, outside the untrusted block. */
+  advice: string;
+  report?: AcceptedReport;
+}
+
+/** Runs one tool call after another: act, observe the page, record the step and answer the tester. */
+export class StepExecutor {
+  private readonly options: StepExecutorOptions;
+  private readonly repeatedActions = new RepeatedActionGuard();
+  private readonly symptoms = new SymptomTracker();
+  /** Verdicts on earlier reports that the tester has not heard yet. */
+  private readonly verdicts: string[] = [];
+  /** The page as the tester last saw it. Refs in its next call point into this. */
+  private snapshot = '';
+
+  constructor(options: StepExecutorOptions) {
+    this.options = options;
+  }
+
+  announceVerdict({ label, verification, runsText }: Finding) {
+    this.verdicts.push(`${label} ${verification} ${runsText}`);
+  }
+
+  /** Performs a tool call and returns the text the tester gets back. */
+  async execute(toolName: string, { saw: remark, ...args }: Record<string, unknown>) {
+    if (typeof remark === 'string' && remark.trim()) this.recordRemark(remark.trim());
+
+    const step = this.beginStep(toolName, args);
+    const outcome = await this.performTool(step);
+    this.throwIfStopped();
+
+    const { tab, recorder, session, store, map } = this.options;
+    const previousSnapshot = this.snapshot;
+    this.snapshot = await readMaskedSnapshot(tab);
+    const screenshot = await recorder.captureStep(step.number);
+    const pageSummary = await readPageSummary(tab.page);
+    this.throwIfStopped();
+
+    this.labelOrRejectReport(outcome);
+    const mapNodeId = this.recordPageVisit(pageSummary, outcome.report?.finding);
+    this.adviseAfterStep(step, outcome);
+    const result = this.composeResult(step, outcome, previousSnapshot);
+    const event = this.createEvent(step, outcome, { result, screenshot, mapNodeId });
+
+    this.options.history.events.push(event);
+    store.saveEvent(session.id, event);
+    store.saveMap(session.id, map);
+    if (outcome.report) this.saveReport(outcome.report, event);
+    this.options.onStepDone(event.verb + ' ' + event.target);
+    return result;
+  }
+
+  // ---------- performing the call ----------
+
+  private beginStep(toolName: string, args: Record<string, unknown>): Step {
+    const { history, tab } = this.options;
+    return {
+      number: history.nextStepNumber,
+      toolName,
+      args,
+      startedAt: Date.now(),
+      networkCountBefore: tab.logs.network.length,
+      consoleCountBefore: tab.logs.console.length,
+    };
+  }
+
+  /** Never throws: a failed call is a step too, and its outcome keeps what was known before the failure. */
+  private async performTool(step: Step): Promise<StepOutcome> {
+    const outcome: StepOutcome = { ok: true, target: step.toolName, detail: '', box: null, advice: '' };
+    try {
+      await this.runTool(step, outcome);
+    } catch (error) {
+      outcome.ok = false;
+      outcome.detail = await this.describeFailure(step, error);
+    }
+    return outcome;
+  }
+
+  private async runTool(step: Step, outcome: StepOutcome) {
+    const { tab, session, guide } = this.options;
+    const { toolName, args } = step;
+
+    const call = await prepareToolCall(tab, toolName, args, {
+      snapshot: this.snapshot,
+      instructions: session.instructions,
+      targetUrl: session.targetUrl,
+    });
+    outcome.target = call.label;
+    outcome.detail = call.detail;
+    outcome.box = call.box;
+    outcome.advice += this.repeatedActions.check(toolName, call.action ?? args, tab.page.url(), this.snapshot);
+    if (call.action) await this.performBrowserAction(step, outcome, call, call.action);
+
+    const opensPageInTeam = toolName === 'open' && session.testers.length > 1;
+    if (toolName === 'coverage' || opensPageInTeam) outcome.advice += guide.describeSessionKnowledge();
+    if (toolName === 'report_bug') await this.acceptReport(step, outcome);
+    if (toolName === 'finish') {
+      this.assertSymptomsReported();
+      this.recordJourneys(args);
+    }
+  }
+
+  private async performBrowserAction(step: Step, outcome: StepOutcome, call: PreparedToolCall, action: ReplayAction) {
+    const { tab, history } = this.options;
+    const pathBefore = this.currentPath();
+    await tab.act(action, call.element);
+    if (outcome.box && call.element) {
+      // The screenshot shows the state after the step: drop the highlight when it moved to another page.
+      const isSamePage = this.currentPath() === pathBefore;
+      outcome.box = (await measureBox(call.element)) ?? (isSamePage ? outcome.box : null);
+    }
+    history.addAction(step.number, action);
+  }
+
+  private async acceptReport(step: Step, outcome: StepOutcome) {
+    outcome.report = await this.options.reporter.accept(step.args as BugReport, step.number, this.currentPath());
+    outcome.target = outcome.report.finding.title;
+    outcome.detail = 'Verifying';
+  }
+
+  private assertSymptomsReported() {
+    const { store, session, tab } = this.options;
+    const unreported = this.symptoms.takeUnreported(store.list('findings', session.id));
+    if (unreported.length)
+      throw Error(
+        `Not finished: nobody reported ${tab.mask.maskText(unreported.join('; '))}. Reproduce and report it, or call finish again if it is expected behaviour.`,
+      );
+  }
+
+  private recordJourneys({ journeys = [] }: FinishReport) {
+    const { history, map, tab } = this.options;
+    for (const { name, from_step, to_step } of journeys.slice(0, MAX_JOURNEYS)) {
+      const nodeIds = history.nodesVisitedBetween(from_step, to_step);
+      if (nodeIds.length) map.journeys.push({ name: tab.mask.maskText(name).slice(0, 40), nodeIds });
+    }
+  }
+
+  private async describeFailure({ toolName, args }: Step, error: unknown) {
+    const isReport = toolName === 'report_bug';
+    const message = String(error instanceof Error ? error.message : error).slice(0, isReport ? 1500 : 300);
+    const isTimeout = /Timeout \d+ms exceeded/.test(message);
+    const description = isTimeout ? await this.explainTimeout(toolName, args.ref) : message;
+    return description
+      .split('\n')
+      .slice(0, isReport ? 12 : 1)
+      .join('\n');
+  }
+
+  private async explainTimeout(toolName: string, ref: unknown) {
+    const covering =
+      typeof ref === 'string'
+        ? await findCoveringElement(locateByRef(this.options.tab.page, ref)).catch(() => null)
+        : null;
+    if (covering) return 'blocked by ' + covering.replace(/\.$/, '');
+    return toolName === 'wait_for' ? 'did not appear in 2 s' : 'no response in 2 s';
+  }
+
+  // ---------- after the call ----------
+
+  /** Another tester may have reported the same defect while the screenshot was captured. */
+  private labelOrRejectReport(outcome: StepOutcome) {
+    if (!outcome.report) return;
+    const { reporter, store, session } = this.options;
+    const { finding } = outcome.report;
+    const known = reporter.findDuplicate(finding);
+    if (known) {
+      outcome.report = undefined;
+      outcome.ok = false;
+      outcome.detail = 'Already known: ' + known.title;
+    } else finding.label = 'F' + (store.list('findings', session.id).length + 1);
+  }
+
+  private recordPageVisit(pageSummary: PageSummary | null, finding?: Finding) {
+    if (!pageSummary || !this.isOnWebPage()) return null;
+    const { map, tab, history } = this.options;
+    const { mask } = tab;
+    return recordVisit(map, {
+      path: mask.maskText(this.currentPath()),
+      title: mask.maskText(pageSummary.title.slice(0, 80)),
+      links: mask.maskDeep(pageSummary.links),
+      previousNodeId: history.lastEvent?.mapNodeId,
+      state: finding?.title || mask.maskDeep(pageSummary).dialog,
+      finding,
+    });
+  }
+
+  private adviseAfterStep(step: Step, outcome: StepOutcome) {
+    const { tab, guide } = this.options;
+    outcome.advice += this.symptoms.observe({
+      stepNumber: step.number,
+      toolName: step.toolName,
+      succeeded: outcome.ok,
+      target: outcome.target,
+      detail: outcome.detail,
+      path: this.currentPath(),
+      snapshot: this.snapshot,
+      activity: this.activityDuring(step),
+    });
+    if (outcome.report) this.symptoms.markReported(outcome.report.finding);
+
+    if (!this.isOnWebPage()) return;
+    guide.currentRoute = tab.mask.maskText(routeKey(this.currentPath()));
+    if (step.toolName !== 'report_bug' && step.toolName !== 'finish') outcome.advice += guide.countStepOnPage();
+  }
+
+  /** Probe's words come first. Everything the page can influence goes into the untrusted block. */
+  private composeResult(step: Step, outcome: StepOutcome, previousSnapshot: string) {
+    const { tab, history } = this.options;
+    const { network, console } = this.activityDuring(step);
+    const requests = network
+      .filter((request) => !/\.(css|js)$/.test(request.path))
+      .slice(-8)
+      .map((request) => `${request.method} ${request.path} ${request.status}`);
+    const messages = console.slice(-3).map((entry) => entry.message);
+    const showsWholePage = step.toolName === 'read_page' || step.toolName === 'open';
+    const page = compactSnapshot(this.snapshot, showsWholePage ? '' : previousSnapshot);
+
+    const status = outcome.ok ? 'OK' : 'ERROR';
+    const entryStep = history.findLastEntryStep() ?? 'none';
+    const verdicts = this.verdicts.splice(0).join('\n');
+    const pageContent = [this.currentPath(), outcome.detail, ...requests, ...messages, page].filter(Boolean).join('\n');
+    return tab.mask.maskText(
+      `Step ${step.number} ${step.toolName} ${status} (open step ${entryStep})\n${outcome.advice}${verdicts}\n` +
+        wrapUntrusted(pageContent),
+    );
+  }
+
+  private createEvent(
+    step: Step,
+    { ok, target, detail, box, report }: StepOutcome,
+    recorded: { result: string; screenshot: string | null; mapNodeId: string | null },
+  ): ProbeEvent {
+    const { tester, tab } = this.options;
+    const { mask, page } = tab;
+    const verb = verbForTool(step.toolName);
+    return {
+      id: crypto.randomUUID(),
+      testerId: tester.id,
+      k: step.number,
+      t: elapsedMs(tester),
+      kind: verb === 'observe' || verb === 'check' ? 'obs' : 'act',
+      verb,
+      ok,
+      ...mask.maskDeep({ target, detail, url: page.url(), path: this.currentPath() }),
+      box,
+      pointer: box ? { x: box.x + box.w / 2, y: box.y + box.h / 2 } : null,
+      screenshot: recorded.screenshot,
+      tool: {
+        name: step.toolName,
+        input: mask.maskDeep(step.args),
+        result: recorded.result,
+        durationMs: Date.now() - step.startedAt,
+      },
+      findingId: report?.finding.id ?? null,
+      mapNodeId: recorded.mapNodeId,
+    };
+  }
+
+  private saveReport(report: AcceptedReport, event: ProbeEvent) {
+    const { store, session, onFinding } = this.options;
+    const { finding } = report;
+    finding.screenshot = event.screenshot;
+    finding.eventId = event.id;
+    finding.mapNodeId = event.mapNodeId;
+    store.saveNewFinding(finding);
+    session.bugCount++;
+    onFinding(report);
+  }
+
+  /** A first-person remark that came with an action becomes its own timeline note, at no extra model turn. */
+  private recordRemark(remark: string) {
+    const { history, tab, tester, store, session } = this.options;
+    const { lastEvent } = history;
+    if (!lastEvent || this.isTooSoonForRemark(lastEvent)) return;
+    const event: ProbeEvent = {
+      ...lastEvent,
+      id: crypto.randomUUID(),
+      k: history.nextStepNumber,
+      t: elapsedMs(tester),
+      kind: 'obs',
+      verb: 'observe',
+      target: tab.mask.maskText(remark),
+      detail: '',
+      ok: true,
+      tool: { name: 'note', input: {}, result: null, durationMs: 0 },
+      findingId: null,
+    };
+    history.events.push(event);
+    store.saveEvent(session.id, event);
+  }
+
+  /** Keeps the timeline readable: a remark per new page, otherwise at most every fourth step. */
+  private isTooSoonForRemark(lastEvent: ProbeEvent) {
+    const lastNote = this.options.history.events.findLast(
+      (event) => event.kind === 'obs' && event.tool.name === 'note',
+    );
+    if (!lastNote || lastNote.mapNodeId !== lastEvent.mapNodeId) return false;
+    return lastEvent.k - lastNote.k < MIN_STEPS_BETWEEN_REMARKS;
+  }
+
+  // ---------- helpers ----------
+
+  private activityDuring({ networkCountBefore, consoleCountBefore }: Step): ActivityLogs {
+    const { network, console } = this.options.tab.logs;
+    return { network: network.slice(networkCountBefore), console: console.slice(consoleCountBefore) };
+  }
+
+  private currentPath() {
+    return pagePath(this.options.tab.page.url());
+  }
+
+  private isOnWebPage() {
+    return this.options.tab.page.url().startsWith('http');
+  }
+
+  private throwIfStopped() {
+    if (this.options.isStopped()) throw Error('Stopped');
+  }
+}

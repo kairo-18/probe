@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
-import { launchBrowser, openTab } from '../src/browser.ts';
-import { actionFor, compact } from '../src/tools.ts';
-import { pagePath, routeKey } from '../src/safety.ts';
+import { openTab } from '../src/browser/browser-tab.ts';
+import { launchBrowser } from '../src/browser/launch-browser.ts';
+import { pagePath, routeKey } from '../src/exploration/page-identity.ts';
+import { compactSnapshot } from '../src/tester/tools/compact-snapshot.ts';
+import { prepareToolCall } from '../src/tester/tools/prepare-tool-call.ts';
 import { setup } from './helpers.ts';
 
 test('canvas nodes, list options and hand-cursor elements stay clickable in the compact page', async (t) => {
@@ -20,14 +22,25 @@ test('canvas nodes, list options and hand-cursor elements stay clickable in the 
   const url = 'http://127.0.0.1:' + (site.address() as { port: number }).port;
   const browser = await launchBrowser();
   t.after(() => Promise.all([browser.close(), new Promise((r) => site.close(r))]));
-  const tab = await openTab(browser, url, { w: 1280, h: 800 }, true, '');
+  const tab = await openTab(browser, {
+    targetUrl: url,
+    viewport: { w: 1280, h: 800 },
+    localOnly: true,
+    instructions: '',
+  });
   await tab.act({ do: 'goto', path: '/' });
-  for (const [line, result] of [[/^- group \[ref=(\w+)\]/m, 'node'], [/^- option "Database 1" \[ref=(\w+)\]/m, 'option'], [/^- cell "x" \[ref=(\w+)\]/m, 'removed'], [/^- generic \[ref=(\w+)\] \(clickable\)/m, 'card']] as const) {
-    const raw = await tab.page.locator('body').ariaSnapshot({ mode: 'ai' }), text = compact(raw);
+  for (const [line, result] of [
+    [/^- group \[ref=(\w+)\]/m, 'node'],
+    [/^- option "Database 1" \[ref=(\w+)\]/m, 'option'],
+    [/^- cell "x" \[ref=(\w+)\]/m, 'removed'],
+    [/^- generic \[ref=(\w+)\] \(clickable\)/m, 'card'],
+  ] as const) {
+    const raw = await tab.page.locator('body').ariaSnapshot({ mode: 'ai' }),
+      text = compactSnapshot(raw);
     const ref = text.match(line)?.[1];
     assert.ok(ref, String(line) + '\n' + text);
-    const a = await actionFor(tab, 'click', { ref }, raw, '', url);
-    await tab.act(a.action!, a.el);
+    const a = await prepareToolCall(tab, 'click', { ref }, { snapshot: raw, instructions: '', targetUrl: url });
+    await tab.act(a.action!, a.element);
     assert.equal(await tab.page.locator('#out').textContent(), result);
     await tab.act({ do: 'goto', path: '/' });
     await tab.act(a.action!);
@@ -59,14 +72,23 @@ test('ends on the token limit, cached input included, and says so', async (t) =>
 test('a run without bugs reports what got in the way', async (t) => {
   const { input, rpc, done } = await setup(t, async (call) => {
     await call('open', { url: '/' });
-    await call('report_bug', { title: 'Error flashes after adding', severity: 'High', expected: 'x', actual: 'y', steps: ['Open'], from_step: 0, checks: [{ type: 'textVisible', text: 'Oops gone' }] });
+    await call('report_bug', {
+      title: 'Error flashes after adding',
+      severity: 'High',
+      expected: 'x',
+      actual: 'y',
+      steps: ['Open'],
+      from_step: 0,
+      checks: [{ type: 'textVisible', text: 'Oops gone' }],
+    });
     for (let i = 0; i < 2; i++) await call('wait_for', { text: 'Never there' });
     for (let i = 0; i < 24; i++) await call('press_key', { key: 'Tab' });
     await call('open', { url: '/fares' });
     await call('finish');
   });
   const { id } = await rpc('session.launch', input);
-  const d = await done(id), of = (k: string) => d.review?.find((n) => n.kind === k);
+  const d = await done(id),
+    of = (k: string) => d.review?.find((n) => n.kind === k);
   assert.equal(d.endReason, 'completed');
   assert.match(of('refused')?.text ?? '', /tried to report "Error flashes after adding"/);
   assert.equal(of('refused')?.at?.k, 1);
@@ -78,7 +100,8 @@ test('a run without bugs reports what got in the way', async (t) => {
 });
 
 test('testers hear where the others are, and are told when they crowd one page', async (t) => {
-  const open = Promise.withResolvers<void>(), told = Promise.withResolvers<string>();
+  const open = Promise.withResolvers<void>(),
+    told = Promise.withResolvers<string>();
   const { input, rpc, done } = await setup(t, async (call, opts) => {
     if (opts.title.endsWith('Otis')) {
       await call('open', { url: '/fares' });
@@ -91,7 +114,8 @@ test('testers hear where the others are, and are told when they crowd one page',
     await call('open', { url: '/fares' });
     assert.match(await call('coverage'), /Other testers: Otis on \/fares/);
     let text = '';
-    for (let i = 0; i < 50 && !/Probe noticed: 40 steps/.test(text); i++) text = await call('note', { text: 'Step ' + i });
+    for (let i = 0; i < 50 && !/Probe noticed: 40 steps/.test(text); i++)
+      text = await call('note', { text: 'Step ' + i });
     told.resolve(text);
     await call('finish');
   });
@@ -101,7 +125,8 @@ test('testers hear where the others are, and are told when they crowd one page',
 });
 
 test('a control that stays covered must be reported or explained before finishing', async (t) => {
-  let second = '', refused = '';
+  let second = '',
+    refused = '';
   const { input, rpc, done } = await setup(t, async (call) => {
     await call('open', { url: '/' });
     await call('click', { ref: (await call('read_page')).match(/button "Find sailings" \[ref=(\w+)\]/)![1]! });

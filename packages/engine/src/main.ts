@@ -1,33 +1,41 @@
-import { startEngine, defaultDir } from './engine.ts';
+// The engine as a process of its own. The desktop shell starts it and learns its address from the "ready" message.
+import { defaultDataDir, startEngine } from './engine/start-engine.ts';
+import { stopWithParent } from './shared/stop-with-parent.ts';
+
 export { startEngine };
-const port = (process as NodeJS.Process & { parentPort?: NodeJS.EventEmitter & { postMessage(m: unknown): void } })
-  .parentPort;
+
+/** Electron's channel to the desktop shell. Absent when the engine runs under plain Node. */
+interface ParentPort extends NodeJS.EventEmitter {
+  postMessage(message: unknown): void;
+}
+const { parentPort } = process as NodeJS.Process & { parentPort?: ParentPort };
+
 async function main() {
-  const parent = process.ppid;
-  const { url, token, close } = await startEngine({ dataDir: defaultDir() });
-  const ready = { type: 'ready', url, token };
-  let closing = false;
+  const { url, token, close } = await startEngine({ dataDir: defaultDataDir() });
+  let isStopping = false;
   async function stop() {
-    if (closing) return;
-    closing = true;
+    if (isStopping) return;
+    isStopping = true;
     await close();
     process.exit(0);
   }
-  process.once('SIGTERM', stop);
-  process.once('SIGINT', stop);
-  process.once('SIGHUP', stop);
-  port?.on('message', (e) => {
-    if (e.data?.type === 'shutdown') void stop();
+
+  stopWithParent(() => void stop());
+  parentPort?.on('close', () => void stop());
+  parentPort?.on('message', (event) => {
+    if (event.data?.type === 'shutdown') void stop();
   });
-  port?.on('close', stop);
-  setInterval(() => {
-    if (parent !== process.ppid) void stop();
-  }, 500).unref();
-  if (port) port.postMessage(ready);
-  else console.log(JSON.stringify(ready));
+  announce({ type: 'ready', url, token });
 }
-if (port || import.meta.main)
-  void main().catch((e) => {
-    console.error(e);
+
+function announce(message: { type: 'ready'; url: string; token: string }) {
+  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Electron's port has no origin.
+  if (parentPort) parentPort.postMessage(message);
+  else console.log(JSON.stringify(message));
+}
+
+if (parentPort || import.meta.main)
+  void main().catch((error) => {
+    console.error(error);
     process.exit(1);
   });
