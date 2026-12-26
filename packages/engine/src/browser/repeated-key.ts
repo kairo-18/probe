@@ -17,7 +17,8 @@ export function isRepeatedKey(action: ReplayAction): action is RepeatedKey {
 
 /**
  * Presses a key several times as separate steps would: the page gets to react after each press.
- * Stops when a press changes the address, because the rest was meant for the page before.
+ * Stops when a press changes the address, because the rest was meant for the page before,
+ * and at the control the action names in `until`.
  */
 export async function pressRepeatedly(
   context: PageActionContext,
@@ -35,7 +36,9 @@ export async function pressRepeatedly(
     // Only the first press goes to the given element. The next ones go to whatever has focus then.
     await performAction(context, { do: 'press', key: action.key }, press === 0 ? element : undefined);
     await activity.waitUntilSettled(LONGEST_PAUSE_MS);
-    focusPath.push(await describeFocus(page));
+    const focused = await describeFocus(page);
+    focusPath.push(focused);
+    if (action.until && focused.toLowerCase().includes(action.until.trim().toLowerCase())) break;
   }
   await activity.waitUntilSettled();
   return focusPath;

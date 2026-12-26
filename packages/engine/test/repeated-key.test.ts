@@ -50,6 +50,8 @@ test('a repeated key is one step that lists where focus went, and its bug replay
     results.shiftEnter = await call('press_key', { key: 'Shift+Enter', times: 3 });
     results.back = await call('press_key', { key: 'Shift+Tab', times: 2 });
     results.once = await call('press_key', { key: 'Tab' });
+    await call('open', { url: '/' });
+    results.until = await call('press_key', { key: 'Tab', until: 'close banner' });
     await call('finish');
   });
   const session = await done((await rpc('session.launch', { ...input, target: { mode: 'url', url } })).id);
@@ -60,6 +62,9 @@ test('a repeated key is one step that lists where focus went, and its bug replay
   assert.match(results.back!, /Focus went to: button "Close banner" > field "Email"/);
   for (const refused of [results.enter!, results.shiftEnter!]) assert.match(refused, /ERROR[\s\S]*cannot be repeated/);
   assert.doesNotMatch(results.once!, /Focus went to/);
+
+  assert.match(results.until!, /Focus went to: link "Home" > link "Cart" > field "Email" > button "Close banner"\n/);
+  assert.equal(session.events.findLast((event) => event.tool.name === 'press_key')!.detail, 'Tab × 4');
 
   const step = session.events.find((event) => event.tool.name === 'press_key')!;
   assert.equal(step.detail, 'Tab × 5');
@@ -87,8 +92,10 @@ test('a repeated key stops when it leaves the page, and is not held up by an ope
 test('the review counts every press of a repeated Tab', async (t) => {
   const url = await serveShop(t);
   const { input, rpc, done } = await setup(t, async (call) => {
-    await call('open', { url: '/' });
-    for (let press = 0; press < 6; press++) await call('press_key', { key: 'Shift+Tab', times: 4 });
+    for (const times of [3, 4, 5, 3, 4, 5]) {
+      await call('open', { url: '/' });
+      await call('press_key', { key: 'Tab', times });
+    }
     await call('finish');
   });
   const session = await done((await rpc('session.launch', { ...input, target: { mode: 'url', url } })).id);

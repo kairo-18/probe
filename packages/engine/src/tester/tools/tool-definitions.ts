@@ -36,6 +36,7 @@ export interface ActionInput {
   key: string;
   text: string;
   times?: number;
+  until?: string;
   /** The element the ref points at. */
   target?: Locator;
 }
@@ -91,10 +92,18 @@ export const TOOLS: Record<string, ToolDefinition> = {
   },
   press_key: {
     description:
-      'Press Enter, Tab, etc., optionally on a control. To move several stops with Tab or an arrow key, set times instead of calling again: the result lists where focus went.',
-    input: z.object({ ref: ref.optional(), key: shortText, times: z.int().min(1).max(MAX_KEY_REPEATS).optional() }),
+      'Press Enter, Tab, etc., optionally on a control. To move with Tab or an arrow key, do not call again for each stop: set until to the name of the control to stop at, or times. The result lists where focus went.',
+    input: z.object({
+      ref: ref.optional(),
+      key: shortText,
+      times: z.int().min(1).max(MAX_KEY_REPEATS).optional(),
+      until: shortText.optional(),
+    }),
     verb: 'press',
-    toAction: ({ target, key, times }) => ({ do: 'press', target, key, ...(times && times > 1 ? { times } : {}) }),
+    toAction: ({ target, key, times = 1, until }) => {
+      if (until) return { do: 'press', target, key, times: MAX_KEY_REPEATS, until };
+      return { do: 'press', target, key, ...(times > 1 ? { times } : {}) };
+    },
   },
   go_back: {
     description: 'Browser Back.',

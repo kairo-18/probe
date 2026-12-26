@@ -107,14 +107,16 @@ function noteHeavyTabbing({ actions }: Recording): ReviewNote[] {
   ];
 }
 
-function isTabStep({ tool }: ProbeEvent) {
-  const { key } = (tool.input ?? {}) as { key?: unknown };
-  return tool.name === 'press_key' && (key === 'Tab' || key === 'Shift+Tab');
+/** The detail of a key step is the key, and how often it was pressed: "Tab × 6". */
+function isTabStep({ tool, detail }: ProbeEvent) {
+  return tool.name === 'press_key' && /^(Shift\+)?Tab( × \d+)?$/.test(detail);
 }
 
 /** One step can press a key several times: it counts as that many actions. */
 function countPresses(actions: ProbeEvent[]) {
-  return actions.reduce((total, { tool }) => total + ((tool.input as { times?: number } | null)?.times ?? 1), 0);
+  const pressesOf = ({ tool, detail }: ProbeEvent) =>
+    tool.name === 'press_key' ? Number(/ × (\d+)$/.exec(detail)?.[1] ?? 1) : 1;
+  return actions.reduce((total, action) => total + pressesOf(action), 0);
 }
 
 function noteNarrowExploration({ steps, map }: Recording): ReviewNote[] {

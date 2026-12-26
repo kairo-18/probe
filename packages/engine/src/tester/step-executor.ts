@@ -164,7 +164,10 @@ export class StepExecutor {
     const { tab, history } = this.options;
     const pathBefore = this.currentPath();
     const focusPath = await tab.act(action, call.element);
-    if (focusPath.length) outcome.observed = 'Focus went to: ' + focusPath.join(' > ');
+    if (focusPath.length) {
+      outcome.detail += ` × ${focusPath.length}`;
+      outcome.observed = 'Focus went to: ' + focusPath.join(' > ');
+    }
     if (outcome.box && call.element) {
       // The screenshot shows the state after the step: drop the highlight when it moved to another page.
       const isSamePage = this.currentPath() === pathBefore;

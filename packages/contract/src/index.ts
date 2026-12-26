@@ -292,8 +292,11 @@ export type ReplayAction =
   | { do: 'click' | 'dblclick' | 'tap'; target: Locator }
   | { do: 'fill'; target: Locator; value: string }
   | { do: 'select'; target: Locator; value: string }
-  /** `times` repeats the key, 1 when absent. It ends early when a press changes the address. */
-  | { do: 'press'; key: string; target?: Locator; times?: number }
+  /**
+   * `times` repeats the key, 1 when absent. It ends early when a press changes the address,
+   * or gives focus to a control whose name contains `until`.
+   */
+  | { do: 'press'; key: string; target?: Locator; times?: number; until?: string }
   | { do: 'back' | 'forward' | 'reload' }
   | { do: 'waitFor'; text: string }
   | { do: 'scrollTo'; target: Locator };
