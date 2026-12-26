@@ -50,4 +50,5 @@ Raw results: `eval/baselines/`. In `oc-glm-3` the infants bug is labelled F5 bec
 | The same bug reported twice in other words | Ask the tester to confirm similar reports are distinct | One duplicate in the six later runs on the buggy app |
 | Phone testers met a covered button twice, then finished without a word | A control covered twice is a symptom: `finish` is refused once while it is unreported | Covered button (F3) reported in 3 of 3 runs, from 1 of 3 |
 | Testers were told to start on a different page than the others | Removed again | Recall fell to 1, 1 and 2 of 6 with it |
+| In two real sessions 19% of the steps pressed the same key as the step before, at about 2 s each | `press_key` takes `until` and `times` | Reaching a control 14 stops away: 3 steps and 4.2 s, from 16 steps and 23.3 s (3 runs each, `gpt-6-luna`). With `times` alone the model overshot: 5 to 7 steps. Skerry hardly needs the keyboard |
 | On a real canvas app, a third of all actions pressed Tab because canvas nodes had no ref | Keep refs for canvas nodes, options and hand-cursor elements | Not measured here: Skerry has no canvas |
