@@ -1,0 +1,272 @@
+[
+  {
+    "run": 1,
+    "model": "pi:openai-codex/gpt-6-luna",
+    "clean": false,
+    "endReason": "completed",
+    "review": [
+      "Juno could not use \"Continue\" on /book/passengers (2 tries). Last result: blocked by span.",
+      "2 known pages were never opened: /timetable, /help."
+    ],
+    "testers": [
+      {
+        "name": "Wren",
+        "strategy": "exploratory",
+        "status": "done",
+        "reason": null,
+        "steps": 65
+      },
+      {
+        "name": "Otis",
+        "strategy": "edge-cases",
+        "status": "done",
+        "reason": null,
+        "steps": 27
+      },
+      {
+        "name": "Juno",
+        "strategy": "responsive",
+        "status": "done",
+        "reason": null,
+        "steps": 16
+      }
+    ],
+    "seconds": 110,
+    "steps": 108,
+    "toolErrorRate": 0.028,
+    "tokens": {
+      "input": 600288,
+      "output": 3762
+    },
+    "coverage": 0.8,
+    "recall": 0.67,
+    "found": [
+      "F2",
+      "F3",
+      "F4",
+      "F6"
+    ],
+    "precision": 1,
+    "findings": [
+      {
+        "label": "F1",
+        "title": "Passenger Continue control is covered on phone",
+        "severity": "High",
+        "verification": "Verified",
+        "runs": "3 of 3 replays",
+        "note": null,
+        "bug": "F3",
+        "checks": [
+          {
+            "type": "elementCovered",
+            "target": {
+              "role": "button",
+              "name": "Continue"
+            }
+          }
+        ],
+        "actions": [
+          {
+            "do": "goto",
+            "path": "/"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > form:nth-child(3) > button:nth-child(6)",
+              "role": "button",
+              "name": "Find sailings"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Select\\ 09\\:40\"]",
+              "role": "button",
+              "name": "Select 09:40"
+            }
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"name\"]",
+              "role": "textbox",
+              "name": "Lead passenger"
+            },
+            "value": "Alex Taylor"
+          }
+        ]
+      },
+      {
+        "label": "F2",
+        "title": "Nonexistent booking lookup crashes into blank page",
+        "severity": "High",
+        "verification": "Verified",
+        "runs": "3 of 3 replays",
+        "note": null,
+        "bug": "F4",
+        "checks": [
+          {
+            "type": "urlMatches",
+            "pattern": "/manage/NOPE-99999"
+          },
+          {
+            "type": "blankPage"
+          },
+          {
+            "type": "consoleError",
+            "includes": "Cannot destructure property 'sailing'"
+          }
+        ],
+        "actions": [
+          {
+            "do": "goto",
+            "path": "/manage"
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"ref\"]",
+              "role": "textbox",
+              "name": "Booking reference"
+            },
+            "value": "NOPE-99999"
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"sur\"]",
+              "role": "textbox",
+              "name": "Surname"
+            },
+            "value": "Morgan"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > main:nth-child(2) > form:nth-child(2) > button:nth-child(4)",
+              "role": "button",
+              "name": "Find booking"
+            }
+          }
+        ]
+      },
+      {
+        "label": "F3",
+        "title": "Search accepts return date before departure",
+        "severity": "Medium",
+        "verification": "Verified",
+        "runs": "3 of 3 replays",
+        "note": null,
+        "bug": "F2",
+        "checks": [
+          {
+            "type": "urlMatches",
+            "pattern": "/sailings"
+          },
+          {
+            "type": "textVisible",
+            "text": "Return Fri, 15 Jan 2027"
+          },
+          {
+            "type": "elementCount",
+            "target": {
+              "role": "button",
+              "name": "Select 09:40"
+            },
+            "min": 1
+          }
+        ],
+        "actions": [
+          {
+            "do": "goto",
+            "path": "/"
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"ret\"]",
+              "role": "textbox",
+              "name": "Return"
+            },
+            "value": "2027-01-15"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > form:nth-child(3) > button:nth-child(6)",
+              "role": "button",
+              "name": "Find sailings"
+            }
+          }
+        ]
+      },
+      {
+        "label": "F4",
+        "title": "Passenger controls allow more infants than paying adults",
+        "severity": "Medium",
+        "verification": "Verified",
+        "runs": "3 of 3 replays",
+        "note": null,
+        "bug": "F6",
+        "checks": [
+          {
+            "type": "elementText",
+            "target": {
+              "role": "status",
+              "name": "Infants count"
+            },
+            "equals": "2"
+          }
+        ],
+        "actions": [
+          {
+            "do": "goto",
+            "path": "/"
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"ret\"]",
+              "role": "textbox",
+              "name": "Return"
+            },
+            "value": ""
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > form:nth-child(3) > button:nth-child(6)",
+              "role": "button",
+              "name": "Find sailings"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Select\\ 09\\:40\"]",
+              "role": "button",
+              "name": "Select 09:40"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Add\\ infant\"]",
+              "role": "button",
+              "name": "Add infant"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Add\\ infant\"]",
+              "role": "button",
+              "name": "Add infant"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

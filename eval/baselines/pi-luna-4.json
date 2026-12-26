@@ -1,0 +1,419 @@
+[
+  {
+    "run": 1,
+    "model": "pi:openai-codex/gpt-6-luna",
+    "clean": false,
+    "endReason": "completed",
+    "testers": [
+      {
+        "name": "Wren",
+        "strategy": "exploratory",
+        "status": "done",
+        "reason": null,
+        "steps": 57
+      },
+      {
+        "name": "Otis",
+        "strategy": "edge-cases",
+        "status": "done",
+        "reason": null,
+        "steps": 80
+      },
+      {
+        "name": "Juno",
+        "strategy": "responsive",
+        "status": "done",
+        "reason": null,
+        "steps": 15
+      }
+    ],
+    "seconds": 122,
+    "steps": 152,
+    "toolErrorRate": 0.02,
+    "tokens": {
+      "input": 1033423,
+      "output": 5133
+    },
+    "coverage": 1,
+    "recall": 0.5,
+    "found": [
+      "F2",
+      "F3",
+      "F4"
+    ],
+    "precision": 1,
+    "findings": [
+      {
+        "label": "F1",
+        "title": "Passenger Continue button is covered on phone",
+        "severity": "High",
+        "verification": "Verified",
+        "runs": "3 of 3 replays",
+        "note": null,
+        "bug": "F3",
+        "checks": [
+          {
+            "type": "elementCovered",
+            "target": {
+              "role": "button",
+              "name": "Continue",
+              "exact": true
+            }
+          }
+        ],
+        "actions": [
+          {
+            "do": "goto",
+            "path": "/"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > form:nth-child(3) > button:nth-child(6)",
+              "role": "button",
+              "name": "Find sailings"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Select\\ 09\\:40\"]",
+              "role": "button",
+              "name": "Select 09:40"
+            }
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"name\"]",
+              "role": "textbox",
+              "name": "Lead passenger"
+            },
+            "value": "Alex Ferry"
+          },
+          {
+            "do": "press",
+            "target": {
+              "css": "input[name=\"name\"]",
+              "role": "textbox",
+              "name": "Lead passenger"
+            },
+            "key": "Tab"
+          }
+        ]
+      },
+      {
+        "label": "F2",
+        "title": "Nonexistent booking lookup crashes to a blank page",
+        "severity": "High",
+        "verification": "Verified",
+        "runs": "3 of 3 replays",
+        "note": null,
+        "bug": "F4",
+        "checks": [
+          {
+            "type": "urlMatches",
+            "pattern": "/manage/ZZZ-00000"
+          },
+          {
+            "type": "blankPage"
+          }
+        ],
+        "actions": [
+          {
+            "do": "goto",
+            "path": "/manage"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > main:nth-child(2) > form:nth-child(2) > button:nth-child(4)",
+              "role": "button",
+              "name": "Find booking"
+            }
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"ref\"]",
+              "role": "textbox",
+              "name": "Booking reference"
+            },
+            "value": "ZZZ-00000"
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"sur\"]",
+              "role": "textbox",
+              "name": "Surname"
+            },
+            "value": "Nobody"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > main:nth-child(2) > form:nth-child(2) > button:nth-child(4)",
+              "role": "button",
+              "name": "Find booking"
+            }
+          }
+        ]
+      },
+      {
+        "label": "F3",
+        "title": "Search accepts return date before departure",
+        "severity": "High",
+        "verification": "Verified",
+        "runs": "3 of 3 replays",
+        "note": null,
+        "bug": "F2",
+        "checks": [
+          {
+            "type": "urlMatches",
+            "pattern": "/sailings"
+          },
+          {
+            "type": "elementText",
+            "target": {
+              "role": "heading",
+              "name": "Port Ellery to Sula Bay"
+            },
+            "includes": "Port Ellery"
+          },
+          {
+            "type": "textVisible",
+            "text": "Return Fri, 15 Jan 2027"
+          }
+        ],
+        "actions": [
+          {
+            "do": "goto",
+            "path": "/"
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"dep\"]",
+              "role": "textbox",
+              "name": "Depart"
+            },
+            "value": "2027-03-29"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > form:nth-child(3) > button:nth-child(6)",
+              "role": "button",
+              "name": "Find sailings"
+            }
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"dep\"]",
+              "role": "textbox",
+              "name": "Depart"
+            },
+            "value": "2027-01-16"
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"ret\"]",
+              "role": "textbox",
+              "name": "Return"
+            },
+            "value": "2027-01-15"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > form:nth-child(3) > button:nth-child(6)",
+              "role": "button",
+              "name": "Find sailings"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "run": 2,
+    "model": "pi:openai-codex/gpt-6-luna",
+    "clean": false,
+    "endReason": "completed",
+    "testers": [
+      {
+        "name": "Wren",
+        "strategy": "exploratory",
+        "status": "done",
+        "reason": null,
+        "steps": 57
+      },
+      {
+        "name": "Otis",
+        "strategy": "edge-cases",
+        "status": "done",
+        "reason": null,
+        "steps": 38
+      },
+      {
+        "name": "Juno",
+        "strategy": "responsive",
+        "status": "done",
+        "reason": null,
+        "steps": 14
+      }
+    ],
+    "seconds": 91,
+    "steps": 109,
+    "toolErrorRate": 0.037,
+    "tokens": {
+      "input": 555825,
+      "output": 3822
+    },
+    "coverage": 0.9,
+    "recall": 0.33,
+    "found": [
+      "F4",
+      "F6"
+    ],
+    "precision": 1,
+    "findings": [
+      {
+        "label": "F1",
+        "title": "Nonexistent booking lookup leads to blank page and uncaught error",
+        "severity": "High",
+        "verification": "Verified",
+        "runs": "3 of 3 replays",
+        "note": null,
+        "bug": "F4",
+        "checks": [
+          {
+            "type": "urlMatches",
+            "pattern": ".*/manage/NO-SUCH-BOOKING"
+          },
+          {
+            "type": "blankPage"
+          }
+        ],
+        "actions": [
+          {
+            "do": "goto",
+            "path": "/manage"
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"ref\"]",
+              "role": "textbox",
+              "name": "Booking reference"
+            },
+            "value": "NO-SUCH-BOOKING"
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"sur\"]",
+              "role": "textbox",
+              "name": "Surname"
+            },
+            "value": "Example"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > main:nth-child(2) > form:nth-child(2) > button:nth-child(4)",
+              "role": "button",
+              "name": "Find booking"
+            }
+          }
+        ]
+      },
+      {
+        "label": "F2",
+        "title": "Passenger form permits more infants than paying adults",
+        "severity": "Medium",
+        "verification": "Verified",
+        "runs": "3 of 3 replays",
+        "note": null,
+        "bug": "F6",
+        "checks": [
+          {
+            "type": "elementText",
+            "target": {
+              "role": "status",
+              "name": "Infants count"
+            },
+            "equals": "2"
+          }
+        ],
+        "actions": [
+          {
+            "do": "goto",
+            "path": "/"
+          },
+          {
+            "do": "select",
+            "target": {
+              "css": "select[name=\"to\"]",
+              "role": "combobox",
+              "name": "To"
+            },
+            "value": "Port Ellery"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > form:nth-child(3) > button:nth-child(6)",
+              "role": "button",
+              "name": "Find sailings"
+            }
+          },
+          {
+            "do": "select",
+            "target": {
+              "css": "select[name=\"to\"]",
+              "role": "combobox",
+              "name": "To"
+            },
+            "value": "Sula Bay"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > form:nth-child(3) > button:nth-child(6)",
+              "role": "button",
+              "name": "Find sailings"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Select\\ 09\\:40\"]",
+              "role": "button",
+              "name": "Select 09:40"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Add\\ infant\"]",
+              "role": "button",
+              "name": "Add infant"
+            }
+          },
+          {
+            "do": "dblclick",
+            "target": {
+              "css": "button[aria-label=\"Add\\ infant\"]",
+              "role": "button",
+              "name": "Add infant"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

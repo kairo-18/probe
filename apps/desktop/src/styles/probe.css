@@ -1,0 +1,22 @@
+/* Verbatim from probe-claude-design-output/Main.dc.html lines 16-36. Additions go in app.css. */
+.pb{--bg:#18191B;--side:#131415;--well:#0E0F10;--raise:#232528;--line:#292B2F;--line2:#3D4046;--tx:#ECECE9;--tx2:#B3B5BA;--tx3:#8F9299;--live:#74C7E5;--bug:#FF8160;--warn:#E3B45C;--btn:#ECECE9;--btx:#18191B;--mono:'IBM Plex Mono',ui-monospace,Menlo,monospace}
+.pb[data-theme=light]{--bg:#FAFAF9;--side:#F1F1EF;--well:#E3E3E0;--raise:#E6E6E3;--line:#DEDEDA;--line2:#BFBFBA;--tx:#1A1B1D;--tx2:#4A4D53;--tx3:#5F6269;--live:#0A6786;--bug:#B23A18;--warn:#7D5407;--btn:#1E1F22;--btx:#FAFAF9}
+.pb *{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.pb button,.pb input,.pb textarea,.pb select{font:inherit;color:inherit}
+.pb button{background:none;border:0;padding:0;text-align:left;cursor:pointer;border-radius:5px}
+.pb button:disabled{opacity:.45;cursor:default}
+.pb button:focus-visible,.pb input:focus-visible,.pb textarea:focus-visible,.pb select:focus-visible{outline:1.5px solid var(--live);outline-offset:-1px}
+.pb .b{height:28px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line2);white-space:nowrap;font-weight:500}
+.pb .b:hover,.pb .g:hover,.pb .r:hover{background:var(--raise)}
+.pb .g{height:28px;min-width:28px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;gap:6px;color:var(--tx2);white-space:nowrap}
+.pb .p{background:var(--btn);color:var(--btx);border-color:var(--btn)}.pb .p:hover{background:var(--btn);opacity:.88}
+.pb .on{background:var(--raise);color:var(--tx)}
+.pb .i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.pb .m{font-family:var(--mono);font-size:11.5px;letter-spacing:-.01em}
+.pb .e{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.pb .in{height:32px;border:1px solid var(--line2);border-radius:5px;background:var(--side);padding:0 10px;width:100%}
+.pb .hx{cursor:col-resize;width:7px;margin:0 -3px;z-index:3;border-radius:0;flex:none}.pb .hy{cursor:row-resize;height:7px;margin:-3px 0;z-index:3;border-radius:0;flex:none;width:100%}.pb .hx:hover,.pb .hy:hover{background:var(--line2)}
+.pb table{border-collapse:separate;border-spacing:0;width:100%}.pb th{font-weight:500;color:var(--tx3);text-align:left;position:sticky;top:0;background:var(--bg)}.pb th,.pb td{padding:4px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+.pb .fs{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 20px}.pb legend{float:left;width:104px;padding:6px 0 0;font-weight:600}.pb .fb{flex:1 1 340px;min-width:0;display:flex;flex-direction:column;gap:12px}
+.pb .seg{display:flex;flex-wrap:wrap;gap:2px}.pb .lb{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--tx2)}.pb .lb .in{color:var(--tx)}.pb .h3{margin:0 0 7px;font-size:13px;font-weight:600}
+.pb .ck{width:16px;height:16px;border:1px solid;border-radius:4px;display:flex;align-items:center;justify-content:center;flex:none;overflow:hidden}.pb .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}

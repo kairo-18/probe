@@ -1,0 +1,11 @@
+{
+  "app": "skerry",
+  "bugs": [
+    { "id": "F1", "severity": "Critical", "title": "Double-clicking Pay creates two bookings", "path": "/book/", "keywords": ["double", "two booking", "twice", "duplicate", "multiple booking"] },
+    { "id": "F2", "severity": "High", "title": "Return date can be earlier than departure", "path": "/", "keywords": ["return date", "return before", "earlier than depart", "before depart", "return earlier"] },
+    { "id": "F3", "severity": "High", "title": "Continue is hidden behind the fare bar on phones", "path": "/book/passengers", "keywords": ["fare bar", "covered", "obscur", "hidden behind", "overlap", "unreachable"] },
+    { "id": "F4", "severity": "Medium", "title": "Unknown booking reference shows a blank page", "path": "/manage", "keywords": ["blank", "unknown booking", "not found", "crash", "empty page", "typeerror"] },
+    { "id": "F5", "severity": "Low", "title": "Passenger count resets after browser Back", "path": "/book/passengers", "keywords": ["reset", "back", "lost", "forward", "not preserved"] },
+    { "id": "F6", "severity": "Medium", "title": "Infants can outnumber the adults carrying them", "path": "/book/passengers", "keywords": ["infant"] }
+  ]
+}

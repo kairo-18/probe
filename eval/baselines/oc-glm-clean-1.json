@@ -1,0 +1,322 @@
+[
+  {
+    "run": 1,
+    "model": "opencode:opencode-go/glm-5.3-flash",
+    "clean": true,
+    "endReason": "completed",
+    "testers": [
+      {
+        "name": "Wren",
+        "strategy": "exploratory",
+        "status": "done",
+        "reason": null,
+        "steps": 96
+      },
+      {
+        "name": "Otis",
+        "strategy": "edge-cases",
+        "status": "done",
+        "reason": null,
+        "steps": 150
+      },
+      {
+        "name": "Juno",
+        "strategy": "responsive",
+        "status": "done",
+        "reason": null,
+        "steps": 107
+      }
+    ],
+    "seconds": 225,
+    "steps": 353,
+    "toolErrorRate": 0.008,
+    "tokens": {
+      "input": 4431944,
+      "output": 10766
+    },
+    "coverage": 1,
+    "recall": null,
+    "found": [],
+    "precision": 0,
+    "findings": [
+      {
+        "label": "F1",
+        "title": "Invalid card number (1111 1111 1111 1111) is accepted at payment",
+        "severity": "High",
+        "verification": "Verified",
+        "runs": "3 of 3 replays",
+        "note": null,
+        "bug": null,
+        "checks": [
+          {
+            "type": "requestCount",
+            "method": "POST",
+            "path": "/api/bookings",
+            "min": 1
+          },
+          {
+            "type": "urlMatches",
+            "pattern": "/book/confirmed"
+          },
+          {
+            "type": "textVisible",
+            "text": "You're booked."
+          }
+        ],
+        "actions": [
+          {
+            "do": "goto",
+            "path": "/"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > form:nth-child(3) > button:nth-child(6)",
+              "role": "button",
+              "name": "Find sailings"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Select\\ 09\\:40\"]",
+              "role": "button",
+              "name": "Select 09:40"
+            }
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"name\"]",
+              "role": "textbox",
+              "name": "Lead passenger"
+            },
+            "value": "Phone Flow"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > div:nth-child(3) > form:nth-child(1) > button:nth-child(7)",
+              "role": "button",
+              "name": "Continue"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > div:nth-child(3) > form:nth-child(1) > button:nth-child(4)",
+              "role": "button",
+              "name": "Continue"
+            }
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"card\"]",
+              "role": "textbox",
+              "name": "Card number"
+            },
+            "value": "1111 1111 1111 1111"
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"exp\"]",
+              "role": "textbox",
+              "name": "Expiry"
+            },
+            "value": "12 / 30"
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"cvc\"]",
+              "role": "textbox",
+              "name": "Security code"
+            },
+            "value": "123"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > div:nth-child(3) > form:nth-child(1) > button:nth-child(5)",
+              "role": "button",
+              "name": "Pay £31.20"
+            }
+          }
+        ]
+      },
+      {
+        "label": "F2",
+        "title": "No feedback when reaching the 9-adult maximum on /book/passengers",
+        "severity": "Low",
+        "verification": "Verified",
+        "runs": "3 of 3 replays",
+        "note": null,
+        "bug": null,
+        "checks": [
+          {
+            "type": "elementText",
+            "target": {
+              "role": "status",
+              "name": "Adults count"
+            },
+            "equals": "9"
+          },
+          {
+            "type": "elementState",
+            "target": {
+              "role": "button",
+              "name": "Add adult"
+            },
+            "state": "enabled"
+          },
+          {
+            "type": "textAbsent",
+            "text": "maximum"
+          }
+        ],
+        "actions": [
+          {
+            "do": "goto",
+            "path": "/book/passengers"
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"name\"]",
+              "role": "textbox",
+              "name": "Lead passenger"
+            },
+            "value": ""
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > div:nth-child(3) > form:nth-child(1) > button:nth-child(7)",
+              "role": "button",
+              "name": "Continue"
+            }
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"name\"]",
+              "role": "textbox",
+              "name": "Lead passenger"
+            },
+            "value": "Min Height"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > div:nth-child(3) > form:nth-child(1) > button:nth-child(7)",
+              "role": "button",
+              "name": "Continue"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > div:nth-child(3) > form:nth-child(1) > div:nth-child(2) > button:nth-child(2)",
+              "role": "button",
+              "name": "Car + £55.20"
+            }
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"height\"]",
+              "role": "textbox",
+              "name": "Height in metres"
+            },
+            "value": "0.4"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > div:nth-child(3) > form:nth-child(1) > button:nth-child(5)",
+              "role": "button",
+              "name": "Continue"
+            }
+          },
+          {
+            "do": "back"
+          },
+          {
+            "do": "dblclick",
+            "target": {
+              "css": "button[aria-label=\"Add\\ adult\"]",
+              "role": "button",
+              "name": "Add adult"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Add\\ adult\"]",
+              "role": "button",
+              "name": "Add adult"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Add\\ adult\"]",
+              "role": "button",
+              "name": "Add adult"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Add\\ adult\"]",
+              "role": "button",
+              "name": "Add adult"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Add\\ adult\"]",
+              "role": "button",
+              "name": "Add adult"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Add\\ adult\"]",
+              "role": "button",
+              "name": "Add adult"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Add\\ adult\"]",
+              "role": "button",
+              "name": "Add adult"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Add\\ adult\"]",
+              "role": "button",
+              "name": "Add adult"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Add\\ adult\"]",
+              "role": "button",
+              "name": "Add adult"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

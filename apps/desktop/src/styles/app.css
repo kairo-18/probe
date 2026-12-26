@@ -1,0 +1,20 @@
+/* What the build adds to the approved CSS block: overlay motion, drag regions, separators, fixes from DESIGN section 11. */
+html,body,#root{height:100%;margin:0}
+body{background:#18191B}
+.pb .hx:focus-visible,.pb .hy:focus-visible,.pb [role=option]:focus-visible{outline:1.5px solid var(--live);outline-offset:-1px}
+.pb input:disabled{opacity:.45}
+.pb .mv{transition:left .45s cubic-bezier(.3,.7,.2,1),top .45s cubic-bezier(.3,.7,.2,1),width .3s,height .3s}
+@media (prefers-reduced-motion:reduce){.pb .mv{transition:none}}
+.pb .vl{overflow:auto;overflow-anchor:none}
+.pb[data-native=mac] .drag{-webkit-app-region:drag}
+.pb[data-native=mac] .drag button,.pb[data-native=mac] .drag [role=tablist]{-webkit-app-region:no-drag}
+.pb.resizing-x,.pb.resizing-x *{cursor:col-resize!important;user-select:none}
+.pb.resizing-y,.pb.resizing-y *{cursor:row-resize!important;user-select:none}
+.pb .opt{display:flex;gap:12px;padding:8px 12px;align-items:center;cursor:pointer}
+.pb .opt:hover{background:var(--raise)}
+.pb .opt[aria-disabled=true]{cursor:default}
+.pb .opt[aria-disabled=true]:hover{background:none}
+.pb .opt[aria-disabled=true] .dim{opacity:.45}
+/* The model list can make the form taller than the window: the plan and Launch stay in view beside it. */
+.pb .ask{container-type:size}
+@container (min-width:850px){.pb .plan{position:sticky;top:0;height:100cqh;overflow:auto}}

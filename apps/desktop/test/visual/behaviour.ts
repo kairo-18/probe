@@ -1,0 +1,72 @@
+/** Keyboard, focus, persistence, queueing and long-session checks in a real browser, against the mock. node test/visual/behaviour.ts */
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { type Page, chromium } from 'playwright-core';
+import { build, preview } from 'vite';
+
+const root = fileURLToPath(new URL('../..', import.meta.url));
+await build({ root, logLevel: 'warn' });
+const server = await preview({ root, logLevel: 'warn', preview: { port: 0, host: '127.0.0.1' } }), browser = await chromium.launch();
+const open = async (q = '', w = 1440): Promise<Page> => { const ctx = await browser.newContext({ viewport: { width: w, height: 900 } }), p = await ctx.newPage(); p.setDefaultTimeout(5000); p.on('pageerror', (e) => { throw e; }); await p.goto(server.resolvedUrls!.local[0] + '?mock&chrome=mock&platform=mac&paused' + q); await p.locator('main [role=tabpanel], main form').first().waitFor(); return p; };
+const mock = (p: Page, x: string) => p.evaluate('window.probeMock.' + x);
+const active = (p: Page) => p.evaluate(() => { const e = document.activeElement!; return e.getAttribute('aria-label') ?? e.textContent ?? e.tagName; });
+const view = (p: Page) => p.locator('header [aria-selected=true]').textContent();
+
+const checks: Record<string, () => Promise<void>> = {
+  async 'shortcuts work before anything has focus, and after a focused control disappears'() {
+    const p = await open(); await p.keyboard.press('3'); assert.match((await view(p))!, /Findings/);
+    await p.keyboard.press('1'); await p.getByRole('button', { name: 'Stop all' }).click(); await p.getByText('Session stopped').waitFor(); await p.waitForFunction(() => document.activeElement?.tagName !== 'BODY', null, { timeout: 2000 }); await p.keyboard.press('4'); assert.match((await view(p))!, /Map/);
+    await p.keyboard.press('N'); await p.getByText('Find what breaks.').waitFor();
+  },
+  async 'palette traps focus, scrolls the choice into view and gives focus back'() {
+    const p = await open(); await p.getByRole('tab', { name: 'Replay' }).focus(); await p.keyboard.press('Control+k');
+    for (let i = 0; i < 4; i++) { await p.keyboard.press('Tab'); assert.ok(await p.evaluate(() => !!document.activeElement?.closest('[role=dialog]'))); }
+    for (let i = 0; i < 14; i++) await p.keyboard.press('ArrowDown');
+    assert.ok(await p.evaluate(() => { const o = document.querySelector('[role=option][aria-selected=true]')!.getBoundingClientRect(), l = document.querySelector('[role=listbox]')!.getBoundingClientRect(); return o.bottom <= l.bottom + 1 && o.top >= l.top; }));
+    await p.keyboard.press('Escape'); await p.waitForTimeout(50); assert.equal(await active(p), 'Replay');
+  },
+  async 'tabs move with arrows from the keyboard, and leave them to Replay after a click'() {
+    const p = await open(); await p.getByRole('tab', { name: 'Live', exact: true }).focus(); await p.keyboard.press('ArrowRight'); assert.match((await view(p))!, /Replay/);
+    await p.keyboard.press('1'); await p.getByRole('tab', { name: 'Replay' }).click(); await p.keyboard.press('ArrowRight'); await p.keyboard.press('ArrowRight'); assert.match((await view(p))!, /Replay/); assert.match(await p.locator('aside [aria-current=step]').textContent() ?? '', /0:10/);
+  },
+  async 'panel sizes persist, narrow windows keep the choice'() {
+    const p = await open(); const s = p.getByRole('separator', { name: 'Resize sidebar' }); await s.focus(); await p.keyboard.press('ArrowRight'); assert.equal(await s.getAttribute('aria-valuenow'), '264');
+    await p.keyboard.press(']'); await p.waitForTimeout(300); await p.reload(); await p.locator('nav').waitFor(); assert.equal(Math.round((await p.locator('nav').boundingBox())!.width), 264); assert.equal(await p.getByText("Wren's browser").count(), 0);
+    await p.keyboard.press('\\'); await p.setViewportSize({ width: 800, height: 900 }); await p.locator('nav').waitFor({ state: 'detached' }); await p.setViewportSize({ width: 1300, height: 900 }); await p.locator('nav').waitFor(); assert.equal(await p.getByLabel('Action timeline').count(), 0, 'the hidden timeline stays hidden');
+  },
+  async 'a triaged bug opens under its own filter; undo restores it; counts agree'() {
+    const p = await open('&late'); await p.keyboard.press('3'); await p.keyboard.press('d'); await p.getByText('Dismissed. Testers').waitFor(); assert.match((await view(p))!, /Findings5/); assert.ok(await p.getByText('3 testers, 5 bugs').isVisible());
+    await p.keyboard.press('1'); await p.getByRole('button', { name: /Double-clicking Pay/ }).click(); assert.ok(await p.getByRole('button', { name: /^Dismissed/ }).getAttribute('aria-pressed') === 'true'); assert.equal(await p.locator('article h2').textContent(), 'Double-clicking Pay creates two bookings');
+    await p.getByRole('button', { name: 'Undo' }).click(); await p.locator('article h2', { hasText: 'Double-clicking Pay' }).waitFor(); assert.match((await view(p))!, /Findings6/);
+  },
+  async 'send a tester here prefills by node kind'() {
+    const p = await open('&late'); await p.keyboard.press('4'); await p.getByRole('button', { name: /^Continue covered/ }).click(); await p.getByRole('button', { name: 'Send a tester here' }).click(); assert.match(await p.getByLabel('Testing instructions').inputValue(), /^Reach the state “Continue covered”/); await p.getByRole('button', { name: 'Launch 1 tester' }).waitFor();
+  },
+  async 'map zooms at the pointer and pans'() {
+    const p = await open('&late'); await p.keyboard.press('4'); const n = p.getByRole('button', { name: /^Payment/ }), a = (await n.boundingBox())!; const x = a.x + a.width / 2, y = a.y + a.height / 2;
+    await p.mouse.move(x, y); await p.keyboard.down('Control'); await p.mouse.wheel(0, -30); await p.keyboard.up('Control'); await p.waitForTimeout(100); const b = (await n.boundingBox())!; assert.ok(b.width > a.width * 1.2); assert.ok(Math.abs(b.x + b.width / 2 - x) < 3);
+    await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(60); assert.ok(Math.abs((await n.boundingBox())!.x - b.x - 60) < 2); await p.keyboard.press('0'); await p.waitForTimeout(60); assert.ok(Math.abs((await n.boundingBox())!.x - a.x) < 2);
+  },
+  async 'timeline follows, but not once scrolled up'() {
+    const p = await open('&late'); const box = p.locator('aside .vl'), gap = () => box.evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight); await mock(p, 'advance(60)'); await p.waitForTimeout(150); assert.ok(await gap() < 3);
+    await box.evaluate((e) => { e.scrollTop = 0; }); await p.waitForTimeout(80); await mock(p, 'advance(30)'); await p.waitForTimeout(150); assert.equal(await box.evaluate((e) => e.scrollTop), 0);
+  },
+  async 'a session with 3,000 steps stays smooth'() {
+    const p = await open('&passes=140'); await p.waitForTimeout(400);
+    const rows = await p.locator('aside [data-vi]').count(); assert.ok(rows > 10 && rows < 120, rows + ' rows in the document');
+    const r = await p.evaluate(async () => {
+      const box = document.querySelector('aside .vl')!, long: number[] = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) long.push(e.duration); }).observe({ entryTypes: ['longtask'] });
+      const frame = () => new Promise((f) => requestAnimationFrame(f)); let worst = 0;
+      for (let i = 0; i < 120; i++) { const t = performance.now(); box.scrollTop = (i * 7919) % box.scrollHeight; if (i % 10 === 0) (window as unknown as { probeMock: { advance(n: number): void } }).probeMock.advance(1); await frame(); worst = Math.max(worst, performance.now() - t); }
+      return { height: box.scrollHeight, worst, long };
+    });
+    console.log(`  ${rows} rows of ${Math.round(r.height / 32)} rendered, worst frame ${r.worst.toFixed(0)} ms, ${r.long.length} tasks over 50 ms`);
+    assert.ok(r.height > 50_000); assert.ok(r.worst < 120);
+    await p.keyboard.press('2'); await p.getByRole('button', { name: 'Next bug' }).click(); await p.keyboard.press('Space').catch(() => {}); const t0 = await p.locator('[data-playhead]').evaluate((e) => (e as HTMLElement).style.left);
+    await p.getByRole('button', { name: 'Play', exact: true }).click(); await p.waitForTimeout(600); assert.notEqual(await p.locator('[data-playhead]').evaluate((e) => (e as HTMLElement).style.left), t0);
+  },
+};
+const failed: string[] = [];
+await Promise.all(Object.entries(checks).map(async ([name, run]) => { try { await run(); console.log('✔ ' + name); } catch (e) { failed.push(name); console.log('✖ ' + name + '\n  ' + (e instanceof Error ? e.message.split('\n').slice(0, 6).join('\n  ') : e)); } }));
+await browser.close(); await server.close();
+process.exit(failed.length ? 1 : 0);

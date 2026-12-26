@@ -1,0 +1,534 @@
+[
+  {
+    "run": 1,
+    "model": "opencode:opencode-go/glm-5.3-flash",
+    "clean": false,
+    "endReason": "completed",
+    "testers": [
+      {
+        "name": "Wren",
+        "strategy": "exploratory",
+        "status": "done",
+        "reason": null,
+        "steps": 132
+      },
+      {
+        "name": "Otis",
+        "strategy": "edge-cases",
+        "status": "done",
+        "reason": null,
+        "steps": 156
+      },
+      {
+        "name": "Juno",
+        "strategy": "responsive",
+        "status": "done",
+        "reason": null,
+        "steps": 115
+      }
+    ],
+    "seconds": 282,
+    "steps": 403,
+    "toolErrorRate": 0.032,
+    "tokens": {
+      "input": 5651117,
+      "output": 15048
+    },
+    "coverage": 1,
+    "recall": 0.83,
+    "found": [
+      "F1",
+      "F2",
+      "F3",
+      "F4",
+      "F5"
+    ],
+    "precision": 1,
+    "findings": [
+      {
+        "label": "F1",
+        "title": "Continue button on passenger step is covered by an invisible span and unclickable",
+        "severity": "High",
+        "verification": "Verified",
+        "runs": "3 of 3 replays",
+        "note": null,
+        "bug": "F3",
+        "checks": [
+          {
+            "type": "elementCovered",
+            "target": {
+              "role": "button",
+              "name": "Continue",
+              "css": "button"
+            }
+          }
+        ],
+        "actions": [
+          {
+            "do": "goto",
+            "path": "/"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > form:nth-child(3) > button:nth-child(6)",
+              "role": "button",
+              "name": "Find sailings"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Select\\ 09\\:40\"]",
+              "role": "button",
+              "name": "Select 09:40"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Add\\ adult\"]",
+              "role": "button",
+              "name": "Add adult"
+            }
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"name\"]",
+              "role": "textbox",
+              "name": "Lead passenger"
+            },
+            "value": "Robin Croft"
+          },
+          {
+            "do": "scrollTo",
+            "target": {
+              "css": "#app > div:nth-child(3) > form:nth-child(1) > button:nth-child(7)",
+              "role": "button",
+              "name": "Continue"
+            }
+          },
+          {
+            "do": "press",
+            "target": {
+              "css": "input[name=\"name\"]",
+              "role": "textbox",
+              "name": "Lead passenger"
+            },
+            "key": "Enter"
+          },
+          {
+            "do": "back"
+          }
+        ]
+      },
+      {
+        "label": "F2",
+        "title": "Two infants allowed with a single paying adult, violating \"one infant per paying adult\"",
+        "severity": "Medium",
+        "verification": "Verified",
+        "runs": "3 of 3 replays",
+        "note": null,
+        "bug": "F5",
+        "checks": [
+          {
+            "type": "elementText",
+            "target": {
+              "role": "status",
+              "name": "Infants count"
+            },
+            "equals": "2"
+          },
+          {
+            "type": "elementText",
+            "target": {
+              "role": "status",
+              "name": "Adults count"
+            },
+            "equals": "1"
+          }
+        ],
+        "actions": [
+          {
+            "do": "goto",
+            "path": "/"
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"dep\"]",
+              "role": "textbox",
+              "name": "Depart"
+            },
+            "value": "2027-06-01"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > form:nth-child(3) > button:nth-child(6)",
+              "role": "button",
+              "name": "Find sailings"
+            }
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"dep\"]",
+              "role": "textbox",
+              "name": "Depart"
+            },
+            "value": "2026-01-16"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > form:nth-child(3) > button:nth-child(6)",
+              "role": "button",
+              "name": "Find sailings"
+            }
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"dep\"]",
+              "role": "textbox",
+              "name": "Depart"
+            },
+            "value": "2027-01-16"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > form:nth-child(3) > button:nth-child(6)",
+              "role": "button",
+              "name": "Find sailings"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Select\\ 09\\:40\"]",
+              "role": "button",
+              "name": "Select 09:40"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Add\\ infant\"]",
+              "role": "button",
+              "name": "Add infant"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Add\\ infant\"]",
+              "role": "button",
+              "name": "Add infant"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > div:nth-child(3) > form:nth-child(1) > button:nth-child(7)",
+              "role": "button",
+              "name": "Continue"
+            }
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"name\"]",
+              "role": "textbox",
+              "name": "Lead passenger"
+            },
+            "value": "A. Tester"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > div:nth-child(3) > form:nth-child(1) > button:nth-child(7)",
+              "role": "button",
+              "name": "Continue"
+            }
+          },
+          {
+            "do": "back"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Add\\ infant\"]",
+              "role": "button",
+              "name": "Add infant"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Add\\ infant\"]",
+              "role": "button",
+              "name": "Add infant"
+            }
+          }
+        ]
+      },
+      {
+        "label": "F3",
+        "title": "Return date earlier than departure is accepted",
+        "severity": "High",
+        "verification": "Verified",
+        "runs": "3 of 3 replays",
+        "note": null,
+        "bug": "F2",
+        "checks": [
+          {
+            "type": "urlMatches",
+            "pattern": "/sailings"
+          },
+          {
+            "type": "textVisible",
+            "text": "Return Sun, 10 Jan 2027"
+          }
+        ],
+        "actions": [
+          {
+            "do": "goto",
+            "path": "/"
+          },
+          {
+            "do": "select",
+            "target": {
+              "css": "select[name=\"to\"]",
+              "role": "combobox",
+              "name": "To"
+            },
+            "value": "Port Ellery"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > form:nth-child(3) > button:nth-child(6)",
+              "role": "button",
+              "name": "Find sailings"
+            }
+          },
+          {
+            "do": "select",
+            "target": {
+              "css": "select[name=\"to\"]",
+              "role": "combobox",
+              "name": "To"
+            },
+            "value": "Sula Bay"
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"dep\"]",
+              "role": "textbox",
+              "name": "Depart"
+            },
+            "value": "2027-04-10"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > form:nth-child(3) > button:nth-child(6)",
+              "role": "button",
+              "name": "Find sailings"
+            }
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"dep\"]",
+              "role": "textbox",
+              "name": "Depart"
+            },
+            "value": "2027-01-16"
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"ret\"]",
+              "role": "textbox",
+              "name": "Return"
+            },
+            "value": "2027-01-10"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > form:nth-child(3) > button:nth-child(6)",
+              "role": "button",
+              "name": "Find sailings"
+            }
+          }
+        ]
+      },
+      {
+        "label": "F4",
+        "title": "Lookup of nonexistent booking reference crashes to a blank page",
+        "severity": "High",
+        "verification": "Verified",
+        "runs": "3 of 3 replays",
+        "note": null,
+        "bug": "F4",
+        "checks": [
+          {
+            "type": "blankPage"
+          },
+          {
+            "type": "requestStatus",
+            "method": "GET",
+            "path": "/api/bookings/SKR-99999",
+            "status": 404
+          }
+        ],
+        "actions": [
+          {
+            "do": "goto",
+            "path": "/manage"
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"ref\"]",
+              "role": "textbox",
+              "name": "Booking reference"
+            },
+            "value": "SKR-99999"
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"sur\"]",
+              "role": "textbox",
+              "name": "Surname"
+            },
+            "value": "Nobody"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > main:nth-child(2) > form:nth-child(2) > button:nth-child(4)",
+              "role": "button",
+              "name": "Find booking"
+            }
+          }
+        ]
+      },
+      {
+        "label": "F5",
+        "title": "Double-clicking Pay creates two duplicate bookings",
+        "severity": "High",
+        "verification": "Verified",
+        "runs": "3 of 3 replays",
+        "note": null,
+        "bug": "F1",
+        "checks": [
+          {
+            "type": "requestCount",
+            "method": "POST",
+            "path": "/api/bookings",
+            "min": 2
+          }
+        ],
+        "actions": [
+          {
+            "do": "goto",
+            "path": "/"
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"ret\"]",
+              "role": "textbox",
+              "name": "Return"
+            },
+            "value": ""
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > form:nth-child(3) > button:nth-child(6)",
+              "role": "button",
+              "name": "Find sailings"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Select\\ 09\\:40\"]",
+              "role": "button",
+              "name": "Select 09:40"
+            }
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"name\"]",
+              "role": "textbox",
+              "name": "Lead passenger"
+            },
+            "value": "Robin Mobile"
+          },
+          {
+            "do": "dblclick",
+            "target": {
+              "css": "#app > div:nth-child(3) > form:nth-child(1) > button:nth-child(7)",
+              "role": "button",
+              "name": "Continue"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > div:nth-child(3) > form:nth-child(1) > button:nth-child(4)",
+              "role": "button",
+              "name": "Continue"
+            }
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"card\"]",
+              "role": "textbox",
+              "name": "Card number"
+            },
+            "value": "4242 4242 4242 4242"
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"exp\"]",
+              "role": "textbox",
+              "name": "Expiry"
+            },
+            "value": "12/30"
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"cvc\"]",
+              "role": "textbox",
+              "name": "Security code"
+            },
+            "value": "123"
+          },
+          {
+            "do": "dblclick",
+            "target": {
+              "css": "#app > div:nth-child(3) > form:nth-child(1) > button:nth-child(5)",
+              "role": "button",
+              "name": "Pay £31.20"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

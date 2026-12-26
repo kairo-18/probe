@@ -1,0 +1,42 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { setTimeout as sleep } from 'node:timers/promises';
+import type { TestContext } from 'node:test';
+import type { LaunchInput } from '@probe/contract';
+import { fakeHarness, fakeRef } from '../src/fake.ts';
+import { startEngine } from '../src/engine.ts';
+// @ts-expect-error JS fixture
+import { startSkerry } from '../../../fixtures/skerry/server.mjs';
+export { startSkerry };
+
+export async function setup(t: TestContext, ...args: Parameters<typeof fakeHarness>) {
+  const app = await startSkerry({ port: 0 });
+  const dataDir = mkdtempSync(join(tmpdir(), 'probe-test-'));
+  const engine = await startEngine({ dataDir, harnesses: [fakeHarness(...args)] });
+  t.after(async () => {
+    await engine.close();
+    await app.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  });
+  const input: LaunchInput = {
+    target: { mode: 'url', url: app.url },
+    testers: 1,
+    budgetUsd: 1,
+    maxTokens: null,
+    maxMinutes: 5,
+    modelRef: fakeRef,
+    strategies: ['functional'],
+    viewports: ['desktop'],
+    instructions: 'Test the app',
+  };
+  async function done(id: string) {
+    for (let i = 0; i < 600; i++) {
+      const d = await engine.rpc('session.get', { id });
+      if (d.endedAt && !d.findings.some((f) => f.verification === 'Verifying')) return d;
+      await sleep(100);
+    }
+    throw Error('Timed out');
+  }
+  return { ...engine, dataDir, input, done };
+}

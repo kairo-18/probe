@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Skerry, the app under test</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+.sk *{box-sizing:border-box}
+.sk .f{display:flex;flex-direction:column;gap:6px;font-size:16px;color:#4B626B;min-width:0}
+.sk .in{height:52px;border:1.5px solid #B9C8CC;border-radius:6px;background:#fff;color:#12303B;font-size:19px;display:flex;align-items:center;padding:0 14px;white-space:nowrap;overflow:hidden}
+.sk .bt{height:56px;border-radius:6px;background:#0F4C5C;color:#fff;font-size:19px;font-weight:600;display:flex;align-items:center;justify-content:center;padding:0 26px;white-space:nowrap}
+.sk .st{width:44px;height:44px;border:1.5px solid #B9C8CC;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:24px;background:#fff}
+.sk .mv{transition:left .45s cubic-bezier(.3,.7,.2,1),top .45s cubic-bezier(.3,.7,.2,1),width .3s,height .3s}
+@media (prefers-reduced-motion: reduce){.sk .mv{transition:none}}
+</style>
+</helmet>
+<div ref="{{rootRef}}" class="sk" role="img" aria-label="{{alt}}" style="width: 100%; height: {{rootH}}; min-height: 40px; position: relative; overflow: hidden; pointer-events: none; font-family: 'Bricolage Grotesque', 'Trebuchet MS', sans-serif">
+<div ref="{{stageRef}}" aria-hidden="true" style="position: absolute; left: {{ox}}; top: {{oy}}; width: {{W}}px; height: {{H}}px; transform: scale({{k}}); transform-origin: 0 0; background: #F7FAFA; color: #12303B; overflow: hidden; display: flex; flex-direction: column">
+
+<sc-if value="{{notBlank}}" hint-placeholder-val="{{ true }}">
+<div style="height: 72px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 {{pad}}; background: #fff; border-bottom: 1px solid #DCE6E8">
+<div style="display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 26px; letter-spacing: -0.02em"><svg width="30" height="30" viewBox="0 0 30 30"><path d="M2 21c4 0 4-3 8.500-3s4.500 3 9 3 4.500-3 8.500-3M6 14l9-10 9 10z" fill="none" stroke="#0F4C5C" stroke-width="2.600" stroke-linejoin="round"></path></svg>Skerry</div>
+<sc-if value="{{desk}}" hint-placeholder-val="{{ true }}"><div style="display: flex; gap: 34px; font-size: 18px"><span>Timetable</span><span>Fares</span><span data-t="navmanage">Manage booking</span><span>Help</span></div></sc-if>
+<sc-if value="{{m}}" hint-placeholder-val="{{ false }}"><div data-t="menu" style="font-size: 18px; font-weight: 600; padding: 10px 0">Menu</div></sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{isHome}}" hint-placeholder-val="{{ true }}">
+<div style="background: #0F4C5C; color: #fff; padding: {{heroPad}}; flex: none"><div style="font-size: {{heroSize}}; line-height: 1.05; font-weight: 700; letter-spacing: -0.03em; max-width: 720px">Seven islands, one ticket.</div><div style="font-size: 20px; margin-top: 16px; color: #CFE2E5">Sailings from Port Ellery every day until 28 March.</div></div>
+<div style="margin: -70px {{pad}} 0; background: #fff; border: 1px solid #DCE6E8; border-radius: 10px; padding: 26px; display: grid; grid-template-columns: {{cols4}}; gap: 18px; position: relative">
+<div class="f">From<div class="in" data-t="from">{{v.from}}</div></div>
+<div class="f">To<div class="in" data-t="to">{{v.to}}</div></div>
+<div class="f">Depart<div class="in" data-t="depart">{{v.dep}}</div></div>
+<div class="f">Return<div class="in" data-t="return">{{v.ret}}</div></div>
+<div class="bt" data-t="find" style="grid-column: 1 / -1; justify-self: {{btnAlign}}">Find sailings</div>
+</div>
+<sc-if value="{{desk}}" hint-placeholder-val="{{ true }}"><div style="padding: 40px 56px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; font-size: 18px; line-height: 1.45; color: #4B626B"><div><b style="color: #12303B; display: block; margin-bottom: 4px">Bring the car</b>Vehicles up to 2.2 m high travel on every crossing.</div><div><b style="color: #12303B; display: block; margin-bottom: 4px">Change for free</b>Move your booking up to two hours before departure.</div><div><b style="color: #12303B; display: block; margin-bottom: 4px">Infants sail free</b>Under twos travel free with a paying adult.</div></div></sc-if>
+</sc-if>
+
+<sc-if value="{{isSail}}" hint-placeholder-val="{{ false }}">
+<div style="padding: 32px {{pad}}; display: flex; flex-direction: column; gap: 18px">
+<div style="font-size: {{h1}}; font-weight: 700; letter-spacing: -0.02em">{{v.from}} to {{v.to}}</div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px 26px; font-size: 18px; color: #4B626B"><span>Depart <b style="color: #12303B">{{v.dep}}</b></span><span data-t="retline">Return <b style="color: #12303B">{{v.ret}}</b></span><span>1 adult</span></div>
+<sc-for list="{{sailings}}" as="s" hint-placeholder-count="3"><div style="background: #fff; border: 1px solid #DCE6E8; border-radius: 8px; padding: 20px 22px; display: flex; align-items: center; gap: {{rowGap}}"><div style="font-size: 26px; font-weight: 700; white-space: nowrap">{{s.dep}}</div><div style="flex: 1; min-width: 0; font-size: 17px; color: #4B626B">{{s.ves}}</div><div style="font-size: 21px; font-weight: 600">{{s.fare}}</div><div class="bt" data-t="{{s.t}}" style="height: 48px; padding: 0 20px">Select</div></div></sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{isBook}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; gap: 28px; padding: 18px {{pad}} 0; font-size: 16px; color: #5A7078"><sc-for list="{{crumbs}}" as="c" hint-placeholder-count="4"><span style="padding-bottom: 8px; border-bottom: 3px solid {{c.b}}; color: {{c.c}}; font-weight: 600">{{c.n}}</span></sc-for></div>
+<div style="display: grid; grid-template-columns: {{colsBook}}; gap: 40px; padding: 28px {{pad}}">
+<div style="display: flex; flex-direction: column; gap: 20px; min-width: 0">
+
+<sc-if value="{{isPass}}" hint-placeholder-val="{{ false }}">
+<div style="font-size: {{h1}}; font-weight: 700; letter-spacing: -0.02em">Who's travelling?</div>
+<sc-for list="{{pax}}" as="p" hint-placeholder-count="3"><div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #DCE6E8; padding-bottom: 14px"><div style="font-size: 20px; font-weight: 600">{{p.n}} <span style="font-weight: 400; font-size: 16px; color: #4B626B">{{p.d}}</span></div><div style="display: flex; align-items: center; gap: 16px; font-size: 22px; font-weight: 600"><div class="st">−</div><span data-t="{{p.vt}}" style="min-width: 18px; text-align: center">{{p.c}}</span><div class="st" data-t="{{p.t}}">+</div></div></div></sc-for>
+<div class="f">Lead passenger<div class="in" data-t="name">{{v.name}}</div></div>
+</sc-if>
+
+<sc-if value="{{isVeh}}" hint-placeholder-val="{{ false }}">
+<div style="font-size: {{h1}}; font-weight: 700; letter-spacing: -0.02em">Bringing a vehicle?</div>
+<div style="display: grid; grid-template-columns: {{cols3}}; gap: 14px"><sc-for list="{{vehs}}" as="c" hint-placeholder-count="3"><div data-t="{{c.t}}" style="border: 2px solid {{c.b}}; background: #fff; border-radius: 8px; padding: 18px; font-size: 20px; font-weight: 600">{{c.n}}<div style="font-size: 16px; font-weight: 400; color: #4B626B; margin-top: 4px">{{c.p}}</div></div></sc-for></div>
+<div class="f">Height in metres<div class="in" data-t="height">{{v.height}}</div><sc-if value="{{v.herr}}" hint-placeholder-val="{{ false }}"><span style="color: #A4301B">Enter a height between 0.5 and 4 metres.</span></sc-if></div>
+</sc-if>
+
+<sc-if value="{{isPay}}" hint-placeholder-val="{{ false }}">
+<div style="font-size: {{h1}}; font-weight: 700; letter-spacing: -0.02em">Pay for your booking</div>
+<div class="f">Card number<div class="in" data-t="card">{{v.card}}</div></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px"><div class="f">Expiry<div class="in">{{v.exp}}</div></div><div class="f">Security code<div class="in">{{v.cvc}}</div></div></div>
+<div class="bt" data-t="pay">Pay £86.40</div>
+</sc-if>
+
+<sc-if value="{{showCont}}" hint-placeholder-val="{{ false }}"><div class="bt" data-t="cont" style="justify-self: start; align-self: {{contAlign}}">Continue</div></sc-if>
+</div>
+<sc-if value="{{desk}}" hint-placeholder-val="{{ true }}"><div style="background: #E8F0F1; border-radius: 10px; padding: 24px; font-size: 18px; line-height: 1.5; align-self: start"><b style="font-size: 20px">Your trip</b><div style="color: #4B626B; margin-top: 8px">Port Ellery to Sula Bay<br>Sat 16 Jan, 09:40<br>MV Corran</div><div style="display: flex; justify-content: space-between; border-top: 1px solid #C2D2D5; margin-top: 16px; padding-top: 14px; font-weight: 700; font-size: 22px"><span>Total</span><span>{{total}}</span></div></div></sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{isConf}}" hint-placeholder-val="{{ false }}">
+<div style="padding: 48px {{pad}}; display: flex; flex-direction: column; gap: 20px"><div style="font-size: 44px; font-weight: 700; letter-spacing: -0.02em">You're booked.</div><div style="font-size: 20px; color: #4B626B">We've emailed your tickets to ada@example.com.</div>
+<div data-t="refs" style="display: flex; flex-direction: column; gap: 12px"><sc-for list="{{refs}}" as="r" hint-placeholder-count="2"><div style="background: #fff; border: 1px solid #DCE6E8; border-radius: 8px; padding: 20px 24px; display: flex; justify-content: space-between; font-size: 20px"><b>{{r}}</b><span>Port Ellery to Sula Bay, Sat 16 Jan 09:40</span><b>£86.40</b></div></sc-for></div></div>
+</sc-if>
+
+<sc-if value="{{isMan}}" hint-placeholder-val="{{ false }}">
+<div style="padding: 48px {{pad}}; display: flex; flex-direction: column; gap: 20px; max-width: 700px"><div style="font-size: {{h1}}; font-weight: 700; letter-spacing: -0.02em">Find your booking</div><div class="f">Booking reference<div class="in" data-t="ref">{{v.ref}}</div></div><div class="f">Surname<div class="in" data-t="surname">{{v.sur}}</div></div><div class="bt" data-t="findb" style="align-self: start">Find booking</div></div>
+</sc-if>
+
+<sc-if value="{{bar}}" hint-placeholder-val="{{ false }}"><div data-t="bar" style="position: absolute; left: 0; right: 0; bottom: 0; height: 128px; background: #12303B; color: #fff; padding: 22px; display: flex; justify-content: space-between; font-size: 18px"><span>Port Ellery to Sula Bay<br>Sat 16 Jan, 09:40</span><b style="font-size: 26px">{{total}}</b></div></sc-if>
+<sc-if value="{{blank}}" hint-placeholder-val="{{ false }}"><div data-t="blank" style="position: absolute; inset: 0; background: #fff"></div></sc-if>
+
+<sc-if value="{{hasBox}}" hint-placeholder-val="{{ false }}">
+<div class="mv" style="position: absolute; left: {{bx}}px; top: {{by}}px; width: {{bw}}px; height: {{bh}}px; border: {{bs}}px solid {{col}}; border-radius: 8px"></div>
+<sc-if value="{{showCur}}" hint-placeholder-val="{{ true }}"><svg class="mv" width="{{cs}}" height="{{cs}}" viewBox="0 0 40 40" style="position: absolute; left: {{cx}}px; top: {{cy}}px; overflow: visible"><circle cx="20" cy="20" r="11" fill="rgba(18,20,22,.18)" stroke="#121416" stroke-width="5"></circle><circle cx="20" cy="20" r="11" fill="none" stroke="#fff" stroke-width="2.200"></circle><path d="M20 1v10M20 29v10M1 20h10M29 20h10" stroke="#121416" stroke-width="5"></path><path d="M20 1v10M20 29v10M1 20h10M29 20h10" stroke="#fff" stroke-width="2.200"></path></svg></sc-if>
+<sc-if value="{{hasTag}}" hint-placeholder-val="{{ true }}"><div class="mv" style="position: absolute; left: {{tx}}px; top: {{ty}}px; background: {{col}}; color: #121416; font: 600 {{ts}}px 'IBM Plex Mono', monospace; padding: 0.25em 0.6em; border-radius: 4px; white-space: nowrap">{{tag}}</div></sc-if>
+</sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"page":{"editor":"enum","options":["home","sailings","passengers","vehicle","payment","confirm","manage","blank"],"default":"home"},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+constructor(p) {
+super(p);
+this.state = { k: 1, ox: 0, oy: 0, box: null };
+this.rootRef = (el) => { this.root = el; };
+this.stageRef = (el) => { this.stage = el; };
+}
+dims() { return [Number(this.props.vw) || 1280, Number(this.props.vh) || 800]; }
+componentDidMount() {
+this.fit();
+if (window.ResizeObserver && this.root) { this.ro = new ResizeObserver(() => this.fit()); this.ro.observe(this.root); }
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => this.fit());
+}
+componentWillUnmount() { if (this.ro) this.ro.disconnect(); this.root = null; }
+componentDidUpdate() { this.fit(); }
+fit() {
+if (!this.root || !this.stage) return;
+const [W, H] = this.dims(), w = this.root.clientWidth, h = this.root.clientHeight;
+if (!w || !h) return;
+const k = Math.min(w / W, h / H), ox = (w - W * k) / 2, oy = this.props.top ? 0 : (h - H * k) / 2;
+let box = null;
+const el = this.props.target && this.stage.querySelector('[data-t="' + this.props.target + '"]');
+if (el) {
+const s = this.stage.getBoundingClientRect(), r = el.getBoundingClientRect(), z = s.width / W || 1;
+box = [(r.left - s.left) / z, (r.top - s.top) / z, r.width / z, r.height / z].map(Math.round);
+}
+const n = JSON.stringify([k.toFixed(4), Math.round(ox), Math.round(oy), box]);
+if (n !== this.last) { this.last = n; this.setState({ k, ox, oy, box }); }
+}
+renderVals() {
+const p = this.props, page = p.page || 'home', [W, H] = this.dims(), m = W < 600;
+const v = Object.assign({ from: 'Port Ellery', to: 'Sula Bay', dep: 'Sat 16 Jan 2027', ret: 'One way', adults: 1, kids: 0, infants: 0, name: '', car: false, height: '', herr: false, card: '', two: false, ref: '', sur: '' }, p.v || {});
+v.exp = v.card ? '12 / 29' : ''; v.cvc = v.card ? '•••' : '';
+const { k, ox, oy, box } = this.state, big = 1 / Math.max(k, 0.2);
+const b = box || [0, 0, 0, 0], pd = 6, ts = Math.min(11.5 * big, 40, (W - 16) / ((p.tag || '').length * 0.62 + 1.4)), cs = Math.min(26 * big, 90);
+const above = b[1] + b[3] + pd + ts * 2.2 > H;
+const tagW = (p.tag || '').length * ts * 0.62 + ts * 1.3;
+const step = ['sailings', 'passengers', 'vehicle', 'payment'].indexOf(page), book = step > 0;
+return {
+rootRef: this.rootRef, stageRef: this.stageRef, W, H, k, ox: ox + 'px', oy: oy + 'px', m, desk: !m, v, rootH: p.vw ? '100%' : '100vh',
+alt: 'Skerry ferry booking site, ' + page + ' page' + (p.tag ? '. ' + p.tag : ''),
+notBlank: page !== 'blank', blank: page === 'blank',
+isHome: page === 'home', isSail: page === 'sailings', isBook: book, isPass: page === 'passengers', isVeh: page === 'vehicle', isPay: page === 'payment', isConf: page === 'confirm', isMan: page === 'manage',
+showCont: page === 'passengers' || page === 'vehicle', contAlign: m ? 'stretch' : 'flex-start',
+bar: m && page === 'passengers', pad: m ? '20px' : '56px', heroPad: m ? '36px 20px 96px' : '64px 56px 128px', heroSize: m ? '44px' : '72px', h1: m ? '28px' : '36px',
+cols4: m ? 'minmax(0,1fr) minmax(0,1fr)' : 'repeat(4, minmax(0, 1fr))', cols3: m ? 'minmax(0,1fr)' : 'repeat(3, minmax(0, 1fr))', btnAlign: m ? 'stretch' : 'end', rowGap: m ? '12px' : '26px',
+colsBook: m ? 'minmax(0,1fr)' : 'minmax(0, 1fr) 340px',
+sailings: [{ dep: '09:40', ves: m ? '2 h 15' : 'MV Corran, 2 h 15 min', fare: '£31.20', t: 'sel0' }, { dep: '13:05', ves: m ? '2 h 15' : 'MV Corran, 2 h 15 min', fare: '£38.00', t: 'sel1' }, { dep: '18:30', ves: m ? '2 h 40' : 'MV Hesper, 2 h 40 min', fare: '£38.00', t: 'sel2' }],
+crumbs: ['Sailing', 'Passengers', 'Vehicle', 'Payment'].map((n, i) => ({ n, b: i === step ? '#0F4C5C' : 'transparent', c: i === step ? '#12303B' : '#5A7078' })),
+pax: [{ n: 'Adults', d: '16 and over', c: v.adults, t: 'adultsPlus', vt: 'adults' }, { n: 'Children', d: '2 to 15', c: v.kids, t: 'kidsPlus', vt: 'kids' }, { n: 'Infants', d: 'under 2', c: v.infants, t: 'infantsPlus', vt: 'infants' }],
+vehs: [{ n: 'No vehicle', p: 'Foot passenger', t: 'noveh', b: v.car ? '#DCE6E8' : '#0F4C5C' }, { n: 'Car', p: 'from £24.00', t: 'car', b: v.car ? '#0F4C5C' : '#DCE6E8' }, { n: 'Motorbike', p: 'from £12.50', t: 'bike', b: '#DCE6E8' }],
+total: page === 'payment' || v.car ? '£86.40' : '£' + (31.2 * v.adults).toFixed(2),
+refs: v.two ? ['SKR-48213', 'SKR-48214'] : ['SKR-48213'],
+hasBox: !!box, bx: b[0] - pd, by: b[1] - pd, bw: b[2] + pd * 2, bh: b[3] + pd * 2, bs: Math.max(2, 1.8 * big), col: p.bug ? '#FF8160' : '#74C7E5',
+showCur: !p.bug, cs, cx: b[0] + b[2] * 0.62 - cs / 2, cy: b[1] + b[3] * 0.6 - cs / 2,
+hasTag: !!p.tag, tag: p.tag || '', ts, tx: Math.max(6, Math.min(b[0] - pd, W - tagW - 6)), ty: above ? b[1] - pd - ts * 1.75 : Math.min(b[1] + b[3] + pd + 6, H - ts * 2)
+};
+}
+}
+</script>
+</body>
+</html>

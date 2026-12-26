@@ -1,0 +1,47 @@
+[
+  {
+    "run": 1,
+    "model": "pi:openai-codex/gpt-6-luna",
+    "clean": true,
+    "endReason": "completed",
+    "review": [
+      "No tester tried to report a bug. With the gaps listed here, that does not mean the app has none.",
+      "1 known page was never opened: /timetable."
+    ],
+    "testers": [
+      {
+        "name": "Wren",
+        "strategy": "exploratory",
+        "status": "done",
+        "reason": null,
+        "steps": 67
+      },
+      {
+        "name": "Otis",
+        "strategy": "edge-cases",
+        "status": "done",
+        "reason": null,
+        "steps": 52
+      },
+      {
+        "name": "Juno",
+        "strategy": "responsive",
+        "status": "done",
+        "reason": null,
+        "steps": 44
+      }
+    ],
+    "seconds": 92,
+    "steps": 163,
+    "toolErrorRate": 0,
+    "tokens": {
+      "input": 995361,
+      "output": 4879
+    },
+    "coverage": 0.9,
+    "recall": null,
+    "found": [],
+    "precision": null,
+    "findings": []
+  }
+]

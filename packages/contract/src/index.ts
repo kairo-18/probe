@@ -1,0 +1,402 @@
+/**
+ * Probe contract: the only surface shared by the engine, the desktop UI and the CLI.
+ * Types only plus a few constants. No runtime dependencies.
+ *
+ * Transport (loopback only, bearer token on every request):
+ *   POST /rpc            { method, params } -> { ok: true, result } | { ok: false, error }
+ *   GET  /ws             JSON text frames: ServerMessage. Binary frames: live preview, see FRAME_HEADER_BYTES
+ *   GET  /artifacts/<sessionId>/<file>   screenshots, frame recordings (supports Range)
+ * HTTP requests send `Authorization: Bearer <token>`. /ws and /artifacts also accept `?token=`.
+ */
+
+// ---------- enums ----------
+export type HarnessId = 'opencode' | 'pi'; // later: codex, claude-code, antigravity, direct-api, local
+export type Strategy = 'exploratory' | 'functional' | 'edge-cases' | 'responsive';
+export type ViewportName = 'desktop' | 'tablet' | 'phone';
+export type TesterStatus = 'queued' | 'running' | 'paused' | 'done' | 'stopped' | 'failed';
+export type Severity = 'Critical' | 'High' | 'Medium' | 'Low';
+export type Verification = 'Verified' | 'Verifying' | 'Not verified';
+/** Review state chosen by the developer. */
+export type Triage = 'open' | 'accepted' | 'dismissed';
+export type Billing = 'subscription' | 'api' | 'free' | 'local' | 'unknown';
+
+export const VIEWPORTS: Record<ViewportName, { w: number; h: number }> = {
+  desktop: { w: 1280, h: 800 },
+  tablet: { w: 768, h: 1024 },
+  phone: { w: 390, h: 844 },
+};
+export const TESTER_NAMES = ['Wren', 'Otis', 'Juno', 'Pike', 'Sol', 'Mara'] as const;
+
+// ---------- harnesses ----------
+export interface ModelInfo {
+  /** `${harness}:${providerId}/${modelId}`; opaque to clients. */
+  ref: string;
+  harness: HarnessId;
+  providerId: string;
+  modelId: string;
+  label: string;
+  vision: boolean;
+  billing: Billing;
+  /** Human text, e.g. "OpenCode Go subscription", "Your API key, billed per use". */
+  billingLabel: string;
+  /**
+   * 'blocked' = the provider's terms forbid this route (e.g. Claude subscription login through a third-party
+   * harness). Shown disabled, launch refuses it. 'caution' = allowed but restricted or unclear; policyNote says why.
+   */
+  policy: 'ok' | 'caution' | 'blocked';
+  policyNote: string | null;
+}
+export interface HarnessInfo {
+  id: HarnessId;
+  label: string;
+  path: string | null;
+  version: string | null;
+  status: 'ready' | 'not-found' | 'signed-out' | 'error';
+  /** Short text for the UI, e.g. "Ready, 114 models" or the failure. */
+  detail: string;
+  models: ModelInfo[];
+}
+/** Coding agents that can receive a bug. Detected on PATH. */
+export interface FixAgentInfo { id: 'claude-code' | 'codex' | 'opencode' | 'pi'; label: string; path: string | null }
+
+// ---------- projects and sessions ----------
+export interface Project {
+  id: string;
+  name: string;
+  /** Folder on disk, or null for "URL only" targets. */
+  path: string | null;
+  startCommand: string | null;
+  url: string;
+  /** 'url' projects group URL-only sessions and are hidden from the project picker. */
+  kind: 'project' | 'url';
+  createdAt: number;
+}
+export interface TesterPlan { name: string; role: string; strategy: Strategy; viewport: ViewportName; w: number; h: number }
+
+export type SessionTarget =
+  | { mode: 'project'; projectId: string }
+  | { mode: 'create'; name: string; path: string; startCommand: string; url: string }
+  | { mode: 'url'; url: string };
+
+export interface LaunchInput {
+  target: SessionTarget;
+  instructions: string;
+  strategies: Strategy[];
+  viewports: ViewportName[];
+  modelRef: string;
+  testers: number; // 1..6
+  budgetUsd: number; // 1..25, enforced for billing 'api' and 'unknown'
+  /** Session total over all testers: input, output and cached input. 100,000 to 100,000,000; null = no limit. */
+  maxTokens: number | null;
+  maxMinutes: number; // 5..60
+}
+
+export interface LaunchPlan {
+  testers: TesterPlan[];
+  /** Only for billing 'api'. */
+  estimateUsd: number | null;
+  /** Equivalent `probe run ...` command, including instructions and model. */
+  command: string;
+}
+
+/** `inputTokens` leaves out cached input, which `cacheReadTokens` counts. Plans usually count both. */
+export interface Usage { inputTokens: number; outputTokens: number; cacheReadTokens: number; costUsd: number }
+
+export interface Tester {
+  id: string;
+  index: number;
+  name: string;
+  role: string;
+  strategy: Strategy;
+  viewport: ViewportName;
+  w: number;
+  h: number;
+  modelLabel: string;
+  status: TesterStatus;
+  /** Why it ended or is blocked, e.g. "Usage limit reached. Resets at 14:00." */
+  statusReason: string | null;
+  /** Active milliseconds since launch, excluding pauses. Advances while running; see clockAt. */
+  clockMs: number;
+  /** Server time when clockMs was sampled. A client shows clockMs + (now - clockAt) while running. */
+  clockAt: number;
+  /** One line describing what it is doing now. */
+  now: string;
+  usage: Usage;
+  /** True when a frame recording exists (setting "Record video"); see session.frames. */
+  hasFrames: boolean;
+}
+
+export interface SessionSummary {
+  id: string;
+  projectId: string;
+  projectName: string;
+  name: string;
+  targetUrl: string;
+  instructions: string;
+  createdAt: number;
+  endedAt: number | null;
+  endReason: 'completed' | 'user-stopped' | 'budget' | 'time-limit' | 'token-limit' | 'usage-limit' | 'error' | null;
+  modelRef: string;
+  modelLabel: string;
+  billing: Billing;
+  budgetUsd: number;
+  /** Absent in sessions recorded before the limit existed. */
+  maxTokens?: number | null;
+  maxMinutes: number;
+  strategies: Strategy[];
+  viewports: ViewportName[];
+  testers: Tester[];
+  /** Findings not dismissed. */
+  bugCount: number;
+  /** What limited the run, worked out from the recording, most important first. Set once the session has ended. */
+  review?: ReviewNote[];
+  /**
+   * For the sidebar sparkline: one entry per step. Filled by app.bootstrap, session.launch and session.get.
+   * Omitted from 'session' push messages: clients append from 'event' and 'finding' pushes.
+   */
+  ticks?: Array<{ testerId: string; t: number; kind: 'act' | 'obs'; severity?: Severity }>;
+}
+
+/**
+ * A gap in the run, so that "no bugs" is not read as "no problems":
+ * 'refused' a bug report Probe did not accept; 'blocked' a control testers could not use; 'keyboard' long tabbing
+ * instead of clicking; 'narrow' most steps on one page; 'unopened' known pages nobody opened;
+ * 'cut-short' stopped by a limit; 'no-reports' nobody tried to report anything.
+ */
+export interface ReviewNote {
+  kind: 'refused' | 'blocked' | 'keyboard' | 'narrow' | 'unopened' | 'cut-short' | 'no-reports';
+  /** Plain sentence. May quote page text: untrusted. */
+  text: string;
+  /** A step that shows it, or null. */
+  at: { testerId: string; k: number; t: number } | null;
+}
+
+export interface SessionDetail extends SessionSummary {
+  events: ProbeEvent[];
+  console: ConsoleEntry[];
+  network: NetworkEntry[];
+  steers: SteerNote[];
+  findings: Finding[];
+  map: ExplorationMap;
+}
+
+// ---------- recording ----------
+export type Verb =
+  | 'open' | 'click' | 'tap' | 'double-click' | 'type' | 'select' | 'press'
+  | 'go back' | 'go forward' | 'reload' | 'wait for' | 'scroll to' | 'observe' | 'check';
+
+export interface Box { x: number; y: number; w: number; h: number }
+
+/** One recorded step of one tester. `k` is its position in that tester's lane (0-based, contiguous). */
+export interface ProbeEvent {
+  id: string;
+  testerId: string;
+  k: number;
+  /** Active ms on the tester's clock. */
+  t: number;
+  kind: 'act' | 'obs';
+  verb: Verb;
+  /** Human label: "Find sailings", "Passenger count". For 'observe' the note itself. */
+  target: string;
+  /** Value or outcome: "1 to 2", "4242 4242 4242 4242", "blocked by div.fare-bar". May be ''. */
+  detail: string;
+  ok: boolean;
+  url: string;
+  path: string;
+  /** Target element box in viewport CSS px, when there is one. */
+  box: Box | null;
+  /** Where the pointer acted, in viewport CSS px. */
+  pointer: { x: number; y: number } | null;
+  /** File name under /artifacts/<sessionId>/; the state after the step. "Before" is the previous step's screenshot. */
+  screenshot: string | null;
+  tool: { name: string; input: unknown; result: unknown; durationMs: number };
+  /** Finding first reported at this step. */
+  findingId: string | null;
+  mapNodeId: string | null;
+}
+export interface ConsoleEntry { id: string; testerId: string; k: number; t: number; level: 'info' | 'warn' | 'error'; message: string; source: string }
+export interface NetworkEntry {
+  id: string; testerId: string; k: number; t: number;
+  method: string; path: string; url: string; /** null = failed or blocked by scope. */ status: number | null; type: string; durationMs: number;
+  /** Set when "Save request and response bodies" is on; truncated and masked. */
+  requestBody?: string; responseBody?: string;
+}
+export interface SteerNote { id: string; testerId: string; k: number; t: number; text: string; status: 'queued' | 'applied' }
+
+// ---------- findings ----------
+export type ReplayAction =
+  | { do: 'goto'; path: string }
+  | { do: 'click' | 'dblclick' | 'tap'; target: Locator }
+  | { do: 'fill'; target: Locator; value: string }
+  | { do: 'select'; target: Locator; value: string }
+  | { do: 'press'; key: string; target?: Locator }
+  | { do: 'back' | 'forward' | 'reload' }
+  | { do: 'waitFor'; text: string }
+  | { do: 'scrollTo'; target: Locator };
+/** Durable locator resolved from a snapshot ref when the step was recorded. */
+export interface Locator { role?: string; name?: string; exact?: boolean; nth?: number; css?: string }
+
+/**
+ * Machine check that is TRUE when the bug is present, evaluated after the replayed actions.
+ * Request checks count only requests made during the replay. `path` matches the pathname and may use `*` for one segment.
+ */
+export type BugCheck =
+  | { type: 'textVisible'; text: string }
+  | { type: 'textAbsent'; text: string }
+  | { type: 'urlMatches'; pattern: string }
+  /** Another element receives the pointer at the target's centre, after scrolling as far as possible. */
+  | { type: 'elementCovered'; target: Locator }
+  | { type: 'elementState'; target: Locator; state: 'visible' | 'hidden' | 'enabled' | 'disabled' }
+  /** Input value, or trimmed text for other elements. */
+  | { type: 'elementText'; target: Locator; equals?: string; includes?: string }
+  | { type: 'elementCount'; target: Locator; min?: number; max?: number }
+  | { type: 'requestCount'; method: string; path: string; min: number }
+  /** Status of the LAST matching request. */
+  | { type: 'requestStatus'; method: string; path: string; status: number }
+  /** console.error or an uncaught exception. */
+  | { type: 'consoleError'; includes: string }
+  | { type: 'blankPage' }
+  | { type: 'horizontalOverflow' };
+
+export interface Finding {
+  id: string;
+  /** Short per-session label used by the CLI: F1, F2 ... */
+  label: string;
+  sessionId: string;
+  testerId: string;
+  testerName: string;
+  eventId: string | null;
+  k: number;
+  t: number;
+  title: string;
+  severity: Severity;
+  verification: Verification;
+  replays: { reproduced: number; completed: number; planned: number };
+  /** "3 of 3 replays", "seen once". */
+  runsText: string;
+  triage: Triage;
+  /** Coding agents it was sent to, oldest first; survives reopening. */
+  sentHistory: Array<{ agent: string; at: number }>;
+  path: string;
+  /** Short callout drawn on the screenshot. */
+  note: string;
+  expected: string;
+  actual: string;
+  steps: string[];
+  evidence: string[];
+  /** Best-effort source position, "src/x.tsx:61", or null. */
+  where: string | null;
+  viewport: { w: number; h: number };
+  screenshot: string | null;
+  box: Box | null;
+  /** Starts with a 'goto'. Every check must hold. Masked values are stored as "[masked]". */
+  repro: { actions: ReplayAction[]; checks: BugCheck[] };
+  /** Why it is not verified, for people. */
+  verificationNote: string | null;
+  mapNodeId: string | null;
+  createdAt: number;
+}
+
+// ---------- map ----------
+export interface MapNode {
+  id: string;
+  /** 'page' = square corners and a route; 'state' = rounded. */
+  kind: 'page' | 'state';
+  name: string;
+  path: string;
+  status: 'tested' | 'unexplored' | 'failed';
+  description: string;
+  findingIds: string[];
+  /** Layout is computed by the engine so it is stable: node box is 150 x 46. */
+  x: number;
+  y: number;
+}
+export interface MapEdge { from: string; to: string; kind: 'link' | 'action' }
+export interface Journey { name: string; nodeIds: string[] }
+export interface ExplorationMap {
+  nodes: MapNode[];
+  edges: MapEdge[];
+  journeys: Journey[];
+  coverage: { pagesTested: number; pagesKnown: number };
+}
+
+// ---------- settings ----------
+export interface Settings {
+  harness: HarnessId | null;
+  modelRef: string | null;
+  fixAgent: FixAgentInfo['id'];
+  testers: 1 | 3 | 5;
+  budgetUsd: 2 | 5 | 10;
+  verifyReplays: 1 | 3 | 5;
+  localOnly: boolean;
+  notifyCritical: boolean;
+  recordingsDir: string;
+  keepRecordings: '7 days' | '30 days' | 'Forever';
+  recordVideo: boolean;
+  saveBodies: boolean;
+  maskSecrets: boolean;
+  theme: 'dark' | 'light';
+  /** Manual binary locations, when a harness is not on PATH. */
+  harnessPaths: Partial<Record<HarnessId, string>>;
+}
+
+export type ExportFormat = 'Markdown' | 'JSON' | 'Playwright stub';
+
+// ---------- rpc ----------
+export interface RpcMethods {
+  'app.bootstrap': { params: {}; result: { version: string; projects: Project[]; sessions: SessionSummary[]; settings: Settings; storageBytes: number } };
+  /** Detection can take seconds; the UI calls it after bootstrap. `refresh` re-probes. */
+  'harness.list': { params: { refresh?: boolean }; result: { harnesses: HarnessInfo[]; fixAgents: FixAgentInfo[] } };
+  'project.create': { params: { name: string; path: string | null; startCommand: string | null; url: string }; result: Project };
+  'project.update': { params: { id: string; patch: Partial<Pick<Project, 'name' | 'path' | 'startCommand' | 'url'>> }; result: Project };
+  'project.remove': { params: { id: string }; result: null };
+  'session.plan': { params: LaunchInput; result: LaunchPlan };
+  'session.launch': { params: LaunchInput; result: SessionSummary };
+  'session.get': { params: { id: string }; result: SessionDetail };
+  /** Frame recording of one tester: JPEGs concatenated in `file`; frame i covers [t[i], t[i+1]) on the tester clock. */
+  'session.frames': { params: { id: string; testerId: string }; result: { file: string | null; frames: Array<{ t: number; offset: number; length: number }> } };
+  'session.remove': { params: { id: string }; result: null };
+  /** testerId omitted = every tester. */
+  'session.pause': { params: { id: string; testerId?: string }; result: null };
+  'session.resume': { params: { id: string; testerId?: string }; result: null };
+  'session.stop': { params: { id: string; testerId?: string }; result: null };
+  'session.steer': { params: { id: string; testerId: string; text: string }; result: SteerNote };
+  'finding.triage': { params: { id: string; triage: Triage }; result: Finding };
+  /**
+   * Replays the finding. With `url`, replays against another deployment and returns the outcome WITHOUT saving it.
+   * `values` supplies masked inputs in order. Resolves when the replays finish.
+   */
+  'finding.verify': { params: { id: string; url?: string; values?: string[] }; result: Finding };
+  'finding.export': { params: { ids: string[]; format: ExportFormat }; result: { text: string } };
+  /** The prompt offered for editing before sending. */
+  'finding.agentPrompt': { params: { id: string }; result: { text: string } };
+  /** Opens an interactive terminal session of the agent in the project folder. */
+  'finding.send': { params: { id: string; agent: FixAgentInfo['id']; prompt: string }; result: Finding };
+  'storage.stats': { params: {}; result: { recordingsDir: string; bytes: number } };
+  'settings.update': { params: { patch: Partial<Settings> }; result: Settings };
+}
+export type RpcMethod = keyof RpcMethods;
+export type RpcParams<M extends RpcMethod> = RpcMethods[M]['params'];
+export type RpcResult<M extends RpcMethod> = RpcMethods[M]['result'];
+export type RpcResponse<M extends RpcMethod = RpcMethod> = { ok: true; result: RpcResult<M> } | { ok: false; error: { code: string; message: string } };
+
+// ---------- push ----------
+export type ServerMessage =
+  | { type: 'session'; session: SessionSummary } // created or changed; replaces the summary by id
+  | { type: 'session.removed'; id: string }
+  | { type: 'event'; sessionId: string; event: ProbeEvent } // insert, or replace by id
+  | { type: 'console'; sessionId: string; entry: ConsoleEntry }
+  | { type: 'network'; sessionId: string; entry: NetworkEntry }
+  | { type: 'steer'; sessionId: string; note: SteerNote }
+  | { type: 'finding'; sessionId: string; finding: Finding; isNew: boolean }
+  | { type: 'map'; sessionId: string; map: ExplorationMap }
+  | { type: 'settings'; settings: Settings }
+  | { type: 'projects'; projects: Project[] };
+
+/** Client to server on /ws. Preview frames are sent only for subscribed testers. */
+export type ClientMessage = { type: 'preview'; testerIds: string[] };
+
+/**
+ * Binary /ws frame: 36 ASCII bytes of tester id (a UUID) followed by a JPEG of that tester's viewport.
+ */
+export const FRAME_HEADER_BYTES = 36;

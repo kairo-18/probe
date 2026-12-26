@@ -1,0 +1,43 @@
+[
+  {
+    "run": 1,
+    "model": "pi:openai-codex/gpt-6-luna",
+    "clean": true,
+    "endReason": "completed",
+    "testers": [
+      {
+        "name": "Wren",
+        "strategy": "exploratory",
+        "status": "done",
+        "reason": null,
+        "steps": 47
+      },
+      {
+        "name": "Otis",
+        "strategy": "edge-cases",
+        "status": "done",
+        "reason": null,
+        "steps": 78
+      },
+      {
+        "name": "Juno",
+        "strategy": "responsive",
+        "status": "done",
+        "reason": null,
+        "steps": 43
+      }
+    ],
+    "seconds": 100,
+    "steps": 168,
+    "toolErrorRate": 0,
+    "tokens": {
+      "input": 1092641,
+      "output": 5193
+    },
+    "coverage": 1,
+    "recall": null,
+    "found": [],
+    "precision": null,
+    "findings": []
+  }
+]

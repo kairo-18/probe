@@ -1,0 +1,80 @@
+[
+  {
+    "run": 1,
+    "model": "pi:openai-codex/gpt-6-luna",
+    "clean": true,
+    "endReason": "completed",
+    "testers": [
+      {
+        "name": "Wren",
+        "strategy": "exploratory",
+        "status": "done",
+        "reason": null,
+        "steps": 58
+      },
+      {
+        "name": "Otis",
+        "strategy": "edge-cases",
+        "status": "done",
+        "reason": null,
+        "steps": 63
+      },
+      {
+        "name": "Juno",
+        "strategy": "responsive",
+        "status": "done",
+        "reason": null,
+        "steps": 51
+      }
+    ],
+    "seconds": 86,
+    "steps": 172,
+    "toolErrorRate": 0.006,
+    "tokens": {
+      "input": 1053638,
+      "output": 5400
+    },
+    "coverage": 1,
+    "recall": null,
+    "found": [],
+    "precision": null,
+    "findings": [
+      {
+        "label": "F1",
+        "title": "Infant count exceeds published one-per-paying-adult limit",
+        "severity": "Medium",
+        "verification": "Not verified",
+        "runs": "0 of 3 replays",
+        "note": "The final checks did not hold.",
+        "checks": [
+          {
+            "type": "elementText",
+            "target": {
+              "role": "status",
+              "name": "Infants count"
+            },
+            "equals": "2"
+          },
+          {
+            "type": "textAbsent",
+            "text": "one infant per paying adult"
+          }
+        ],
+        "actions": [
+          {
+            "do": "goto",
+            "path": "/book/passengers"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Add\\ infant\"]",
+              "role": "button",
+              "name": "Add infant"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

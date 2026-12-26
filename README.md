@@ -1,0 +1,36 @@
+# Probe
+
+Autonomous AI testers for web apps, on your own machine. Testers explore your app in real browsers, report bugs with evidence, and Probe verifies each one by replaying it. It uses the AI plan you already have through [OpenCode](https://opencode.ai) or [PI](https://pi.dev); there is no Probe account and no extra AI bill.
+
+## Set up
+
+Needs macOS, Node 24+, pnpm, and OpenCode 2.x or PI 1.11+ signed in to at least one model provider.
+
+```sh
+pnpm install
+npx playwright-core@1.66.1 install chromium   # skipped if Google Chrome is installed
+pnpm dev                                       # the desktop app
+pnpm skerry                                    # optional: a sample app with six bugs on http://localhost:3000
+```
+
+Build the Mac app: `pnpm --filter @probe/desktop package`, then open `apps/desktop/release/mac-arm64/Probe.app`. It is signed for this computer only, not notarized.
+
+## Command line
+
+```sh
+pnpm probe models
+pnpm probe run http://localhost:3000 --model pi:openai-codex/gpt-6-luna --testers 3 --instructions "Book a crossing, then try to break it"
+pnpm probe findings
+pnpm probe verify F1        # exits 1 while the bug still reproduces
+```
+
+## Good to know
+
+- Testers stay on the target site and, by default, on local addresses. They have no access to your shell or files.
+- After a run, "What limited this run" under Findings says where testers got stuck or did not look. No bugs does not mean no problems.
+- Runs on a plan stop at a token limit (10 million by default, cached input included; `--max-tokens` in the CLI).
+- Models billed per use are never preselected and stop at your budget. When a plan's limit is reached the tester stops; Probe never switches model.
+- Some provider terms restrict automated use of a subscription. Probe blocks routes that are clearly forbidden and warns on unclear ones; see `docs/RESEARCH.md` section 3.
+- "Verified" means the behaviour reliably happens again in a clean browser. Whether it is unwanted is your decision.
+
+Contributors and coding agents: start with [AGENTS.md](AGENTS.md).

@@ -1,0 +1,75 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Probe prototype (press Play)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "New.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "New QA session",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Replay.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Session replay",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Findings.dc.html",
+      "x": 0,
+      "y": 1020,
+      "w": 1440,
+      "h": 900,
+      "title": "Findings",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Map.dc.html",
+      "x": 1520,
+      "y": 1020,
+      "w": 1440,
+      "h": 900,
+      "title": "Exploration map",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Settings.dc.html",
+      "x": 3040,
+      "y": 1020,
+      "w": 1440,
+      "h": 900,
+      "title": "Settings",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "SkerryPage.dc.html",
+      "x": 0,
+      "y": 2040,
+      "w": 1280,
+      "h": 800,
+      "title": "Sample app under test"
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  }
+}

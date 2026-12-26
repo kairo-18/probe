@@ -1,0 +1,70 @@
+{
+  "name": "@probe/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "out/main.cjs",
+  "scripts": {
+    "dev:web": "vite",
+    "build:web": "vite build",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test 'test/**/*.test.ts'",
+    "dev": "node scripts/dev.mjs",
+    "bundle": "node scripts/bundle.mjs",
+    "build": "vite build && node scripts/bundle.mjs",
+    "start": "electron .",
+    "package": "pnpm build && electron-builder --mac dir"
+  },
+  "dependencies": {
+    "playwright-core": "1.66.1"
+  },
+  "devDependencies": {
+    "@fontsource/ibm-plex-mono": "^5",
+    "@fontsource/ibm-plex-sans": "^5",
+    "@probe/contract": "workspace:*",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "45.8.2",
+    "electron-builder": "^26",
+    "esbuild": "^0.28.2",
+    "react": "^19",
+    "react-dom": "^19",
+    "typescript": "^7.1.2",
+    "vite": "^8"
+  },
+  "productName": "Probe",
+  "description": "Autonomous AI testers for web apps, on your own machine",
+  "build": {
+    "appId": "dev.probe.desktop",
+    "productName": "Probe",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "out/**",
+      "dist/**",
+      "!**/*.map"
+    ],
+    "asarUnpack": [
+      "node_modules/playwright-core/**"
+    ],
+    "protocols": [
+      {
+        "name": "Probe",
+        "schemes": [
+          "probe"
+        ]
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "identity": "-",
+      "target": [
+        "dir"
+      ]
+    }
+  }
+}

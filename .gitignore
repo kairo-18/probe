@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build and test output
+dist/
+out/
+release/
+coverage/
+*.tsbuildinfo
+.vite/
+
+# Probe data and evaluation runs (eval/baselines is kept)
+/.probe-dev/
+/eval/results/
+*.db
+*.db-shm
+*.db-wal
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+.claude/settings.local.json
+.impeccable/
+
+# System and editor
+*.log
+.DS_Store
+.idea/
+.vscode/

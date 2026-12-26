@@ -1,0 +1,189 @@
+[
+  {
+    "run": 1,
+    "model": "pi:openai-codex/gpt-6-luna",
+    "clean": false,
+    "endReason": "completed",
+    "testers": [
+      {
+        "name": "Wren",
+        "strategy": "exploratory",
+        "status": "done",
+        "reason": null,
+        "steps": 32
+      },
+      {
+        "name": "Otis",
+        "strategy": "edge-cases",
+        "status": "done",
+        "reason": null,
+        "steps": 53
+      },
+      {
+        "name": "Juno",
+        "strategy": "responsive",
+        "status": "done",
+        "reason": null,
+        "steps": 50
+      }
+    ],
+    "seconds": 115,
+    "steps": 135,
+    "toolErrorRate": 0.03,
+    "tokens": {
+      "input": 669218,
+      "output": 4581
+    },
+    "coverage": 1,
+    "recall": 0.5,
+    "found": [
+      "F2",
+      "F3",
+      "F4"
+    ],
+    "precision": 1,
+    "findings": [
+      {
+        "label": "F1",
+        "title": "Nonexistent booking lookup crashes to blank page",
+        "severity": "High",
+        "verification": "Verified",
+        "runs": "3 of 3 replays",
+        "note": null,
+        "bug": "F4",
+        "checks": [
+          {
+            "type": "urlMatches",
+            "pattern": "/manage/NOT-A-BOOKING"
+          },
+          {
+            "type": "blankPage"
+          }
+        ],
+        "actions": [
+          {
+            "do": "goto",
+            "path": "/manage"
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"ref\"]",
+              "role": "textbox",
+              "name": "Booking reference"
+            },
+            "value": "NOT-A-BOOKING"
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"sur\"]",
+              "role": "textbox",
+              "name": "Surname"
+            },
+            "value": "Nobody"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > main:nth-child(2) > form:nth-child(2) > button:nth-child(4)",
+              "role": "button",
+              "name": "Find booking"
+            }
+          }
+        ]
+      },
+      {
+        "label": "F2",
+        "title": "Passenger Continue control is blocked on phone",
+        "severity": "High",
+        "verification": "Verified",
+        "runs": "3 of 3 replays",
+        "note": null,
+        "bug": "F3",
+        "checks": [
+          {
+            "type": "elementCovered",
+            "target": {
+              "role": "button",
+              "name": "Continue"
+            }
+          }
+        ],
+        "actions": [
+          {
+            "do": "goto",
+            "path": "/"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > form:nth-child(3) > button:nth-child(6)",
+              "role": "button",
+              "name": "Find sailings"
+            }
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "button[aria-label=\"Select\\ 09\\:40\"]",
+              "role": "button",
+              "name": "Select 09:40"
+            }
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"name\"]",
+              "role": "textbox",
+              "name": "Lead passenger"
+            },
+            "value": "Alex Example"
+          }
+        ]
+      },
+      {
+        "label": "F3",
+        "title": "Search accepts return date before departure",
+        "severity": "Medium",
+        "verification": "Verified",
+        "runs": "3 of 3 replays",
+        "note": null,
+        "bug": "F2",
+        "checks": [
+          {
+            "type": "urlMatches",
+            "pattern": "/sailings"
+          },
+          {
+            "type": "textVisible",
+            "text": "Return Fri, 15 Jan 2027"
+          }
+        ],
+        "actions": [
+          {
+            "do": "goto",
+            "path": "/"
+          },
+          {
+            "do": "fill",
+            "target": {
+              "css": "input[name=\"ret\"]",
+              "role": "textbox",
+              "name": "Return"
+            },
+            "value": "2027-01-15"
+          },
+          {
+            "do": "click",
+            "target": {
+              "css": "#app > form:nth-child(3) > button:nth-child(6)",
+              "role": "button",
+              "name": "Find sailings"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

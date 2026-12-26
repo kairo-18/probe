@@ -1,0 +1,855 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Probe</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+.pb{--bg:#18191B;--side:#131415;--well:#0E0F10;--raise:#232528;--line:#292B2F;--line2:#3D4046;--tx:#ECECE9;--tx2:#B3B5BA;--tx3:#8F9299;--live:#74C7E5;--bug:#FF8160;--warn:#E3B45C;--btn:#ECECE9;--btx:#18191B;--mono:'IBM Plex Mono',ui-monospace,Menlo,monospace}
+.pb[data-theme=light]{--bg:#FAFAF9;--side:#F1F1EF;--well:#E3E3E0;--raise:#E6E6E3;--line:#DEDEDA;--line2:#BFBFBA;--tx:#1A1B1D;--tx2:#4A4D53;--tx3:#5F6269;--live:#0A6786;--bug:#B23A18;--warn:#7D5407;--btn:#1E1F22;--btx:#FAFAF9}
+.pb *{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.pb button,.pb input,.pb textarea,.pb select{font:inherit;color:inherit}
+.pb button{background:none;border:0;padding:0;text-align:left;cursor:pointer;border-radius:5px}
+.pb button:disabled{opacity:.45;cursor:default}
+.pb button:focus-visible,.pb input:focus-visible,.pb textarea:focus-visible,.pb select:focus-visible{outline:1.5px solid var(--live);outline-offset:-1px}
+.pb .b{height:28px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line2);white-space:nowrap;font-weight:500}
+.pb .b:hover,.pb .g:hover,.pb .r:hover{background:var(--raise)}
+.pb .g{height:28px;min-width:28px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;gap:6px;color:var(--tx2);white-space:nowrap}
+.pb .p{background:var(--btn);color:var(--btx);border-color:var(--btn)}.pb .p:hover{background:var(--btn);opacity:.88}
+.pb .on{background:var(--raise);color:var(--tx)}
+.pb .i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.pb .m{font-family:var(--mono);font-size:11.5px;letter-spacing:-.01em}
+.pb .e{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.pb .in{height:32px;border:1px solid var(--line2);border-radius:5px;background:var(--side);padding:0 10px;width:100%}
+.pb .hx{cursor:col-resize;width:7px;margin:0 -3px;z-index:3;border-radius:0;flex:none}.pb .hy{cursor:row-resize;height:7px;margin:-3px 0;z-index:3;border-radius:0;flex:none;width:100%}.pb .hx:hover,.pb .hy:hover{background:var(--line2)}
+.pb table{border-collapse:separate;border-spacing:0;width:100%}.pb th{font-weight:500;color:var(--tx3);text-align:left;position:sticky;top:0;background:var(--bg)}.pb th,.pb td{padding:4px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+.pb .fs{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 20px}.pb legend{float:left;width:104px;padding:6px 0 0;font-weight:600}.pb .fb{flex:1 1 340px;min-width:0;display:flex;flex-direction:column;gap:12px}
+.pb .seg{display:flex;flex-wrap:wrap;gap:2px}.pb .lb{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--tx2)}.pb .lb .in{color:var(--tx)}.pb .h3{margin:0 0 7px;font-size:13px;font-weight:600}
+.pb .ck{width:16px;height:16px;border:1px solid;border-radius:4px;display:flex;align-items:center;justify-content:center;flex:none;overflow:hidden}.pb .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+</style>
+</helmet>
+<div class="pb" data-theme="{{theme}}" ref="{{rootRef}}" tabindex="-1" onKeyDown="{{onKey}}" onPointerDown="{{wake}}" style="height: 100vh; min-height: 480px; display: flex; position: relative; overflow: hidden; outline: none; background: var(--bg); color: var(--tx); font: 13px/1.45 'IBM Plex Sans', 'Segoe UI', sans-serif">
+
+<sc-if value="{{side}}" hint-placeholder-val="{{ true }}">
+<nav aria-label="Projects and sessions" style="width: {{sideW}}px; flex: none; background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0">
+<div style="height: 44px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 8px 0 14px">
+<sc-if value="{{mac}}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="display: flex; gap: 7px"><i style="width: 11px; height: 11px; border-radius: 50%; background: var(--line2)"></i><i style="width: 11px; height: 11px; border-radius: 50%; background: var(--line2)"></i><i style="width: 11px; height: 11px; border-radius: 50%; background: var(--line2)"></i></span></sc-if>
+<span role="img" aria-label="Probe" style="display: inline-flex; align-items: center; font-weight: 600; font-size: 15.500px; letter-spacing: -0.01em; flex: 1"><span aria-hidden="true">Pr</span><svg aria-hidden="true" width="13" height="19" viewBox="0 0 13 19" style="margin: 0 0.500px"><circle cx="6.500" cy="10.600" r="4.300" fill="none" stroke="currentColor" stroke-width="1.900"></circle><path d="M6.500 1v9.600" stroke="var(--bug)" stroke-width="1.900" stroke-linecap="round"></path></svg><span aria-hidden="true">be</span></span>
+<button class="g" aria-label="Hide sidebar" title="Hide sidebar  [" onClick="{{toggleSide}}"><svg class="i" viewBox="0 0 16 16"><path d="M2 3h12v10H2zM6 3v10"></path></svg></button>
+</div>
+<div style="padding: 4px 8px 8px; display: flex; flex-direction: column; gap: 2px">
+<button class="r" onClick="{{openPalette}}" style="height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 6px; color: var(--tx2)"><svg class="i" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.200"></circle><path d="M10.200 10.200L14 14"></path></svg><span style="flex: 1">Search or run</span><span class="m" style="color: var(--tx3)">{{mod}}K</span></button>
+<button class="r {{newCls}}" onClick="{{goNew}}" style="height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 6px; color: var(--tx2)"><svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"></path></svg><span style="flex: 1">New session</span><span class="m" style="color: var(--tx3)">N</span></button>
+</div>
+<div style="flex: 1; overflow: auto; padding: 4px 8px 12px; min-height: 0">
+<sc-for list="{{projects}}" as="p" hint-placeholder-count="2">
+<div style="margin-top: 8px">
+<button class="r" onClick="{{p.toggle}}" aria-expanded="{{p.open}}" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 6px; font-weight: 600"><svg class="i" viewBox="0 0 16 16" style="width: 12px; height: 12px; transform: rotate({{p.rot}}); color: var(--tx3)"><path d="M6 3l5 5-5 5"></path></svg><span class="e" style="flex: 1">{{p.name}}</span><span class="m" style="color: var(--tx3); font-weight: 400">{{p.port}}</span></button>
+<sc-if value="{{p.open}}" hint-placeholder-val="{{ true }}">
+<sc-for list="{{p.sessions}}" as="s" hint-placeholder-count="3">
+<button class="r {{s.cls}}" onClick="{{s.pick}}" style="width: 100%; display: block; padding: 7px 8px 8px 24px; margin-top: 1px">
+<span style="display: flex; gap: 8px; align-items: baseline"><span class="e" style="flex: 1; font-weight: 500">{{s.name}}</span><span class="m" style="color: {{s.ac}}">{{s.age}}</span></span>
+<span aria-hidden="true" style="display: block; position: relative; height: 12px; margin: 4px 0 3px; border-bottom: 1px solid var(--line2)"><sc-for list="{{s.ticks}}" as="k" hint-placeholder-count="12"><i style="position: absolute; bottom: 0; left: {{k.x}}; width: 1.500px; height: {{k.h}}; background: {{k.c}}"></i></sc-for></span>
+<span class="e" style="display: block; font-size: 12px; color: var(--tx3)">{{s.sub}}</span>
+</button>
+</sc-for>
+<sc-if value="{{p.empty}}" hint-placeholder-val="{{ false }}"><div style="padding: 6px 8px 6px 24px; color: var(--tx3); font-size: 12px">No sessions yet.</div></sc-if>
+</sc-if>
+</div>
+</sc-for>
+</div>
+<div style="border-top: 1px solid var(--line); padding: 6px 8px; display: flex; flex-direction: column">
+<button class="r {{setCls}}" onClick="{{goSettings}}" style="height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 6px; color: var(--tx2)"><svg class="i" viewBox="0 0 16 16"><path d="M2 5h7M13 5h1M2 11h1M7 11h7"></path><circle cx="11" cy="5" r="1.800"></circle><circle cx="5" cy="11" r="1.800"></circle></svg><span style="flex: 1">Settings</span><span class="m" style="color: var(--tx3)">,</span></button>
+</div>
+</nav>
+<button class="hx" aria-label="Resize sidebar, arrow keys" onPointerDown="{{dragSide}}" onKeyDown="{{keySide}}"></button>
+</sc-if>
+
+<main style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<header style="height: 44px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden">
+<sc-if value="{{noSide}}" hint-placeholder-val="{{ false }}"><button class="g" aria-label="Show sidebar" onClick="{{toggleSide}}"><svg class="i" viewBox="0 0 16 16"><path d="M2 3h12v10H2zM6 3v10"></path></svg></button></sc-if>
+<div style="display: flex; gap: 7px; min-width: 120px; flex: 1 1 0"><span class="e" style="color: var(--tx3); flex: none">{{crumbA}}</span><span style="color: var(--line2)">/</span><h1 class="e" style="margin: 0; font-size: 13px; font-weight: 600">{{crumbB}}</h1></div>
+<sc-if value="{{inSession}}" hint-placeholder-val="{{ true }}">
+<div role="tablist" aria-label="Session views" style="display: flex; gap: 2px; flex: none"><sc-for list="{{tabs}}" as="t" hint-placeholder-count="4"><button role="tab" aria-selected="{{t.sel}}" class="g {{t.cls}}" onClick="{{t.go}}" title="{{t.tip}}" style="padding: 0 10px; font-weight: 500">{{t.n}}<sc-if value="{{t.count}}" hint-placeholder-val="{{ false }}"><span class="m" style="color: {{t.cc}}">{{t.count}}</span></sc-if></button></sc-for></div>
+<div style="flex: 1 1 0; display: flex; justify-content: flex-end; align-items: center; gap: 6px; min-width: max-content">
+<span class="m" title="Session time and model spend" style="color: var(--tx3); margin-right: 6px">{{elapsed}} &nbsp;{{spend}}</span>
+<sc-if value="{{canRun}}" hint-placeholder-val="{{ true }}">
+<button class="b" onClick="{{togglePause}}" title="Space"><svg class="i" viewBox="0 0 16 16"><path d="{{pauseIcon}}"></path></svg>{{pauseLabel}}</button>
+<button class="b" onClick="{{stopAll}}"><svg class="i" viewBox="0 0 16 16"><path d="M4 4h8v8H4z"></path></svg>Stop all</button>
+</sc-if>
+<sc-if value="{{isLive}}" hint-placeholder-val="{{ true }}"><button class="g {{dockCls}}" aria-label="Toggle console and network panel" title="Bottom panel  ]" onClick="{{toggleDock}}"><svg class="i" viewBox="0 0 16 16"><path d="M2 3h12v10H2zM2 9.500h12"></path></svg></button><button class="g {{rightCls}}" aria-label="Toggle timeline panel" title="Timeline panel  \" onClick="{{toggleRight}}"><svg class="i" viewBox="0 0 16 16"><path d="M2 3h12v10H2zM10 3v10"></path></svg></button></sc-if>
+</div>
+</sc-if>
+<sc-if value="{{win}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="display: flex; gap: 18px; padding: 0 8px 0 12px; color: var(--tx2)"><svg class="i" viewBox="0 0 16 16"><path d="M3 8h10"></path></svg><svg class="i" viewBox="0 0 16 16"><path d="M3.500 3.500h9v9h-9z"></path></svg><svg class="i" viewBox="0 0 16 16"><path d="M3.500 3.500l9 9M12.500 3.500l-9 9"></path></svg></span></sc-if>
+</header>
+
+<!-- LIVE -->
+<sc-if value="{{isLive}}" hint-placeholder-val="{{ true }}">
+<div style="flex: 1; min-height: 0; display: flex">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<div role="tablist" aria-label="Testers" style="display: flex; flex: none; border-bottom: 1px solid var(--line); overflow-x: auto">
+<sc-for list="{{testers}}" as="t" hint-placeholder-count="3">
+<button role="tab" aria-selected="{{t.sel}}" class="r" onClick="{{t.pick}}" style="flex: 1 1 150px; min-width: 150px; padding: 9px 14px 0; border-right: 1px solid var(--line); border-radius: 0; background: {{t.bg}}; box-shadow: inset 0 2px 0 {{t.edge}}">
+<span style="display: flex; align-items: center; gap: 7px"><i style="width: 7px; height: 7px; border-radius: 50%; border: 1.500px solid {{t.sc}}; background: {{t.fill}}; flex: none"></i><b style="font-weight: 600">{{t.name}}</b><span class="e" style="color: var(--tx3); flex: 1">{{t.role}}</span><span style="font-size: 12px; color: {{t.sc}}">{{t.status}}</span></span>
+<span class="e" style="display: block; font-size: 12px; color: var(--tx2); margin-top: 3px">{{t.now}}</span>
+<span aria-hidden="true" style="display: block; position: relative; height: 16px; margin-top: 5px"><sc-for list="{{t.ticks}}" as="k" hint-placeholder-count="14"><i style="position: absolute; bottom: 0; left: {{k.x}}; width: 1.500px; height: {{k.h}}; background: {{k.c}}"></i></sc-for></span>
+</button>
+</sc-for>
+</div>
+<div style="height: 38px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--line)">
+<svg class="i" viewBox="0 0 16 16" style="color: var(--tx3)"><circle cx="8" cy="8" r="5.500"></circle><path d="M2.500 8h11M8 2.500c4 3.500 4 7.500 0 11M8 2.500c-4 3.500-4 7.500 0 11"></path></svg>
+<span class="m e" style="flex: 1; color: var(--tx2)"><span style="color: var(--tx3)">{{cur.host}}</span>{{cur.path}}</span>
+<sc-if value="{{pinned}}" hint-placeholder-val="{{ false }}"><button class="b" onClick="{{unpin}}" style="height: 24px; color: var(--warn); border-color: var(--warn)">Viewing {{cur.time}}. Back to live</button></sc-if>
+<span class="m" style="color: var(--tx3)">{{cur.size}}</span>
+<button class="g {{gridCls}}" onClick="{{toggleGrid}}" title="G"><svg class="i" viewBox="0 0 16 16"><path d="M2.500 2.500h4.500v4.500H2.500zM9 2.500h4.500v4.500H9zM2.500 9h4.500v4.500H2.500zM9 9h4.500v4.500H9z"></path></svg>All testers</button>
+<sc-if value="{{cur.canRun}}" hint-placeholder-val="{{ true }}"><button class="g" onClick="{{cur.toggle}}"><svg class="i" viewBox="0 0 16 16"><path d="{{cur.icon}}"></path></svg>{{cur.toggleLabel}}</button><button class="g" onClick="{{cur.stop}}"><svg class="i" viewBox="0 0 16 16"><path d="M4 4h8v8H4z"></path></svg>Stop</button></sc-if>
+</div>
+<div style="flex: 1; min-height: 160px; background: var(--well); padding: 14px; display: flex; gap: 12px; position: relative">
+<sc-if value="{{single}}" hint-placeholder-val="{{ true }}"><div style="flex: 1; min-width: 0"><dc-import name="SkerryPage" page="{{cur.page}}" v="{{cur.v}}" vw="{{cur.w}}" vh="{{cur.h}}" target="{{cur.dt}}" tag="{{cur.tag}}" bug="{{cur.bug}}" hint-size="100%,100%" style="display: block; width: 100%; height: 100%"></dc-import></div></sc-if>
+<sc-if value="{{grid}}" hint-placeholder-val="{{ false }}"><sc-for list="{{testers}}" as="t" hint-placeholder-count="3"><button onClick="{{t.open}}" aria-label="Focus {{t.name}}" style="flex: {{t.w}} 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px"><span class="e"><b style="font-weight: 600">{{t.name}}</b> <span style="color: var(--tx2)">{{t.now}}</span></span><span style="flex: 1; min-height: 0; display: block; width: 100%"><dc-import name="SkerryPage" page="{{t.ev.page}}" v="{{t.ev.v}}" vw="{{t.w}}" vh="{{t.h}}" target="{{t.ev.dt}}" bug="{{t.ev.bug}}" top="{{ true }}" hint-size="100%,100%" style="display: block; width: 100%; height: 100%"></dc-import></span></button></sc-for></sc-if>
+</div>
+<sc-if value="{{dock}}" hint-placeholder-val="{{ true }}">
+<button class="hy" aria-label="Resize bottom panel, arrow keys" onPointerDown="{{dragDock}}" onKeyDown="{{keyDock}}"></button>
+<div style="height: {{dockH}}px; flex: none; border-top: 1px solid var(--line); display: flex; flex-direction: column">
+<div role="tablist" aria-label="Inspection" style="display: flex; align-items: center; gap: 2px; padding: 5px 8px; flex: none"><sc-for list="{{dockTabs}}" as="t" hint-placeholder-count="2"><button role="tab" aria-selected="{{t.sel}}" class="g {{t.cls}}" onClick="{{t.go}}" style="height: 24px; padding: 0 9px">{{t.n}}<span class="m" style="color: {{t.cc}}">{{t.count}}</span></button></sc-for><span style="flex: 1"></span><span style="font-size: 12px; color: var(--tx3); padding-right: 6px">{{cur.name}}'s browser</span></div>
+<div style="flex: 1; overflow: auto; min-height: 0" ref="{{dockRef}}">
+<sc-if value="{{isConsole}}" hint-placeholder-val="{{ true }}"><sc-for list="{{conRows}}" as="c" hint-placeholder-count="4"><div class="m" style="display: flex; gap: 14px; padding: 4px 14px; border-bottom: 1px solid var(--line); color: {{c.c}}"><span style="color: var(--tx3); width: 36px; flex: none">{{c.time}}</span><span style="width: 38px; flex: none">{{c.lv}}</span><span style="flex: 1; min-width: 0; overflow-wrap: anywhere">{{c.msg}}</span><span class="e" style="color: var(--tx3)">{{c.src}}</span></div></sc-for></sc-if>
+<sc-if value="{{isNet}}" hint-placeholder-val="{{ false }}"><table class="m"><thead><tr><th scope="col" style="width: 8%">Time</th><th scope="col" style="width: 10%">Method</th><th scope="col" style="width: 50%">Path</th><th scope="col" style="width: 10%">Status</th><th scope="col" style="width: 12%">Type</th><th scope="col" style="width: 10%">Duration</th></tr></thead><tbody><sc-for list="{{netRows}}" as="n" hint-placeholder-count="4"><tr><td style="color: var(--tx3)">{{n.time}}</td><td>{{n.m}}</td><td>{{n.p}}</td><td style="color: {{n.c}}">{{n.s}}</td><td style="color: var(--tx3)">{{n.ty}}</td><td>{{n.d}}</td></tr></sc-for></tbody></table></sc-if>
+</div>
+</div>
+</sc-if>
+</div>
+<sc-if value="{{right}}" hint-placeholder-val="{{ true }}">
+<button class="hx" aria-label="Resize timeline, arrow keys" onPointerDown="{{dragRight}}" onKeyDown="{{keyRight}}"></button>
+<aside aria-label="Action timeline" style="width: {{rightW}}px; flex: none; border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0">
+<div style="height: 38px; flex: none; display: flex; align-items: center; gap: 2px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--line)"><b style="font-weight: 600; flex: 1">Timeline</b><sc-for list="{{tlTabs}}" as="t" hint-placeholder-count="3"><button class="g {{t.cls}}" aria-pressed="{{t.sel}}" onClick="{{t.go}}" style="height: 24px; font-size: 12px; padding: 0 7px">{{t.n}}</button></sc-for></div>
+<div ref="{{tlRef}}" style="flex: 1; overflow: auto; padding: 6px 0; min-height: 0">
+<sc-for list="{{timeline}}" as="e" hint-placeholder-count="10">
+<button class="r" onClick="{{e.pick}}" style="width: 100%; display: flex; gap: 10px; padding: 5px 12px 5px 14px; border-radius: 0; background: {{e.bg}}"><span class="m" style="width: 32px; flex: none; color: var(--tx3); line-height: 19px">{{e.time}}</span><span style="flex: 1; min-width: 0; color: {{e.c}}; overflow-wrap: anywhere"><sc-if value="{{e.act}}" hint-placeholder-val="{{ true }}"><span style="color: var(--tx3)">{{e.verb}}</span> <span style="font-weight: 500">{{e.target}}</span> <span class="m" style="color: var(--tx2)">{{e.detail}}</span></sc-if><sc-if value="{{e.obs}}" hint-placeholder-val="{{ false }}">{{e.text}}</sc-if></span></button>
+<sc-if value="{{e.f}}" hint-placeholder-val="{{ false }}"><button class="r" onClick="{{e.f.open}}" style="width: 100%; display: flex; gap: 10px; padding: 7px 12px 7px 14px; border-radius: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line)"><span aria-hidden="true" style="width: 32px; flex: none; display: flex; justify-content: center"><i style="width: 2px; height: 34px; background: {{e.f.c}}"></i></span><span style="flex: 1; min-width: 0"><span style="display: block; font-size: 12px; color: {{e.f.c}}">{{e.f.sev}} bug, {{e.f.ver}}</span><span style="display: block; font-weight: 600">{{e.f.title}}</span></span></button></sc-if>
+<sc-for list="{{e.notes}}" as="n" hint-placeholder-count="0"><div style="display: flex; gap: 10px; padding: 6px 12px 6px 14px"><span style="width: 32px; flex: none; font-size: 12px; color: var(--live)">You</span><span style="flex: 1">{{n}}</span></div></sc-for>
+</sc-for>
+<sc-if value="{{cur.working}}" hint-placeholder-val="{{ true }}"><div style="display: flex; gap: 10px; padding: 6px 12px 6px 14px; color: var(--live)"><span class="m" style="width: 32px; flex: none">{{cur.clock}}</span><span>{{cur.next}}</span></div></sc-if>
+</div>
+<form onSubmit="{{sendSteer}}" style="border-top: 1px solid var(--line); padding: 10px; display: flex; gap: 6px; flex: none"><label style="flex: 1; min-width: 0"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Message {{cur.name}}</span><input class="in" value="{{steer}}" onChange="{{setSteer}}" placeholder="Tell {{cur.name}} what to try next" disabled="{{cur.ended}}"></label><button class="b" type="submit" style="height: 32px" disabled="{{cur.ended}}">Send</button></form>
+</aside>
+</sc-if>
+</div>
+</sc-if>
+<!-- /LIVE -->
+<!-- NEW SESSION -->
+<sc-if value="{{isNew}}" hint-placeholder-val="{{ false }}">
+<form onSubmit="{{launch}}" onKeyDown="{{formKey}}" style="flex: 1; min-height: 0; overflow: auto; display: flex; flex-wrap: wrap; align-items: stretch">
+<div style="flex: 999 1 520px; min-width: 0; padding: 34px 40px 48px; display: flex; flex-direction: column; align-items: center"><div style="width: 100%; max-width: 760px; display: flex; flex-direction: column; gap: 26px">
+<h2 style="margin: 0; font-size: 26px; line-height: 1.2; font-weight: 600; letter-spacing: -0.02em">Find what breaks.</h2>
+<fieldset class="fs"><legend>Target</legend><div class="fb">
+<div class="seg"><sc-for list="{{f.modes}}" as="o" hint-placeholder-count="3"><button type="button" class="g {{o.cls}}" aria-pressed="{{o.sel}}" onClick="{{o.go}}">{{o.n}}</button></sc-for></div>
+<sc-if value="{{f.isProject}}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-direction: column; border: 1px solid var(--line2); border-radius: 6px; overflow: hidden"><sc-for list="{{f.projects}}" as="p" hint-placeholder-count="2"><button type="button" class="r {{p.cls}}" aria-pressed="{{p.sel}}" onClick="{{p.go}}" style="border-radius: 0; display: flex; gap: 12px; padding: 9px 12px; align-items: center"><i aria-hidden="true" style="width: 9px; height: 9px; border-radius: 50%; border: 1.500px solid var(--tx2); background: {{p.dot}}"></i><b style="font-weight: 600">{{p.n}}</b><span class="m e" style="flex: 1; color: var(--tx3)">{{p.path}}</span><span class="m" style="color: var(--tx2)">{{p.url}}</span></button></sc-for></div></sc-if>
+<sc-if value="{{f.isCreate}}" hint-placeholder-val="{{ false }}"><div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 12px"><label class="lb">Project name<input class="in" value="{{f.newName}}" onChange="{{f.setName}}" placeholder="skerry-kiosk"></label><label class="lb">Folder<input class="in m" value="{{f.newPath}}" onChange="{{f.setPath}}" placeholder="~/code/skerry-kiosk"></label><label class="lb">Start command<input class="in m" value="{{f.newCmd}}" onChange="{{f.setCmd}}"></label><label class="lb">App URL<input class="in m" value="{{f.url}}" onChange="{{f.setUrl}}"></label></div></sc-if>
+<sc-if value="{{f.isUrl}}" hint-placeholder-val="{{ false }}"><label class="lb">Application URL<input class="in m" value="{{f.url}}" onChange="{{f.setUrl}}"></label></sc-if>
+</div></fieldset>
+<fieldset class="fs"><legend>Instructions</legend><div class="fb"><label><span class="sr">Testing instructions</span><textarea class="in" rows="4" value="{{f.text}}" onChange="{{f.setText}}" style="height: auto; padding: 9px 10px; resize: vertical; line-height: 1.5; display: block"></textarea></label></div></fieldset>
+<fieldset class="fs"><legend>Strategies</legend><div class="fb" style="gap: 0"><sc-for list="{{f.strats}}" as="o" hint-placeholder-count="4"><button type="button" role="checkbox" aria-checked="{{o.sel}}" class="r" onClick="{{o.go}}" style="display: flex; gap: 11px; padding: 7px 8px; margin-left: -8px; align-items: center"><span aria-hidden="true" class="ck" style="background: {{o.bg}}; border-color: {{o.bd}}"><svg class="i" viewBox="0 0 16 16" style="width: 12px; height: 12px; color: var(--btx); stroke-width: 2.200"><path d="M3 8.500l3 3 7-7.500"></path></svg></span><b style="font-weight: 600; width: 92px">{{o.n}}</b><span style="color: var(--tx2); flex: 1; min-width: 0">{{o.d}}</span></button></sc-for></div></fieldset>
+<fieldset class="fs"><legend>Viewports</legend><div class="fb"><div class="seg"><sc-for list="{{f.views}}" as="o" hint-placeholder-count="3"><button type="button" class="g {{o.cls}}" aria-pressed="{{o.sel}}" onClick="{{o.go}}">{{o.n}} <span class="m" style="color: var(--tx3)">{{o.d}}</span></button></sc-for></div></div></fieldset>
+<fieldset class="fs"><legend>Model</legend><div class="fb"><div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 6px"><sc-for list="{{f.models}}" as="o" hint-placeholder-count="4"><button type="button" class="r {{o.cls}}" aria-pressed="{{o.sel}}" onClick="{{o.go}}" style="border: 1px solid {{o.bd}}; padding: 8px 11px"><b style="font-weight: 600; display: block">{{o.n}}</b><span style="font-size: 12px; color: var(--tx2)">{{o.d}}</span></button></sc-for></div></div></fieldset>
+<fieldset class="fs"><legend>Limits</legend><div class="fb" style="gap: 12px"><sc-for list="{{f.limits}}" as="o" hint-placeholder-count="3"><label style="display: grid; grid-template-columns: 92px minmax(80px, 1fr) 78px; gap: 14px; align-items: center"><span>{{o.n}}</span><input type="range" min="{{o.min}}" max="{{o.max}}" step="{{o.step}}" value="{{o.v}}" onChange="{{o.set}}" style="width: 100%; accent-color: var(--btn)"><span class="m" style="text-align: right">{{o.t}}</span></label></sc-for></div></fieldset>
+</div></div>
+<aside aria-label="Launch plan" style="flex: 1 1 330px; border-left: 1px solid var(--line); background: var(--side); padding: 24px 20px; display: flex; flex-direction: column; gap: 14px">
+<b style="font-weight: 600">What will run</b>
+<div><sc-for list="{{f.plan}}" as="p" hint-placeholder-count="3"><div style="padding: 9px 0; border-top: 1px solid var(--line); display: flex; gap: 10px"><b style="font-weight: 600; width: 44px">{{p.name}}</b><span style="flex: 1; color: var(--tx2)">{{p.role}}</span><span class="m" style="color: var(--tx2)">{{p.size}}</span></div></sc-for></div>
+<div style="border-top: 1px solid var(--line); padding-top: 12px; color: var(--tx2)">{{f.summary}}</div>
+<div><span style="font-size: 12px; color: var(--tx3)">Same run from a terminal</span><pre class="m" style="margin: 6px 0 0; background: var(--well); border-radius: 5px; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--tx2)">{{f.cmd}}</pre></div>
+<span style="flex: 1"></span>
+<sc-if value="{{f.err}}" hint-placeholder-val="{{ false }}"><div role="alert" style="color: var(--warn)">{{f.err}}</div></sc-if>
+<button class="b p" type="submit" style="height: 36px">{{f.launchLabel}}<span class="m" style="opacity: .7">{{mod}}↵</span></button>
+</aside>
+</form>
+</sc-if>
+
+<!-- REPLAY -->
+<sc-if value="{{isReplay}}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; min-height: 0; display: flex">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<div style="flex: 1; min-height: 160px; background: var(--well); padding: 14px"><dc-import name="SkerryPage" page="{{rp.ev.page}}" v="{{rp.ev.v}}" vw="{{rp.w}}" vh="{{rp.h}}" target="{{rp.ev.dt}}" tag="{{rp.tag}}" bug="{{rp.bug}}" hint-size="100%,100%" style="display: block; width: 100%; height: 100%"></dc-import></div>
+<div style="height: 44px; flex: none; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 4px; padding: 0 12px; overflow-x: auto">
+<button class="g" aria-label="Previous step" title="Left arrow" onClick="{{rp.prev}}"><svg class="i" viewBox="0 0 16 16"><path d="M12 3.500L6 8l6 4.500zM4 3.500v9"></path></svg></button>
+<button class="b p" aria-label="{{rp.playLabel}}" title="Space" onClick="{{rp.toggle}}" style="width: 38px"><svg class="i" viewBox="0 0 16 16"><path d="{{rp.icon}}"></path></svg></button>
+<button class="g" aria-label="Next step" title="Right arrow" onClick="{{rp.next}}"><svg class="i" viewBox="0 0 16 16"><path d="M4 3.500L10 8l-6 4.500zM12 3.500v9"></path></svg></button>
+<span class="m" style="margin: 0 12px 0 8px"><b style="font-weight: 600">{{rp.time}}</b> <span style="color: var(--tx3)">/ {{rp.total}}</span></span>
+<div class="seg" role="group" aria-label="Playback speed"><sc-for list="{{rp.speeds}}" as="o" hint-placeholder-count="4"><button class="g m {{o.cls}}" aria-pressed="{{o.sel}}" onClick="{{o.go}}" style="height: 24px">{{o.n}}</button></sc-for></div>
+<span style="flex: 1"></span>
+<button class="b" onClick="{{rp.nextBug}}" title="B">Next bug</button>
+</div>
+<div style="flex: none; border-top: 1px solid var(--line); padding: 10px 14px 8px; display: flex">
+<div style="width: 92px; flex: none; display: flex; flex-direction: column"><sc-for list="{{rp.lanes}}" as="l" hint-placeholder-count="3"><button class="g {{l.cls}}" aria-pressed="{{l.sel}}" onClick="{{l.go}}" style="height: 38px; justify-content: flex-start; font-weight: 500; margin-right: 8px">{{l.name}}</button></sc-for></div>
+<div style="flex: 1; min-width: 0; position: relative">
+<sc-for list="{{rp.lanes}}" as="l" hint-placeholder-count="3"><div aria-hidden="true" style="height: 38px; position: relative; border-bottom: 1px solid var(--line2); opacity: {{l.op}}"><sc-for list="{{l.ticks}}" as="k" hint-placeholder-count="14"><i style="position: absolute; bottom: 0; left: {{k.x}}; width: 2px; height: {{k.h}}; background: {{k.c}}"></i></sc-for></div></sc-for>
+<div aria-hidden="true" style="position: relative; height: 20px"><sc-for list="{{rp.marks}}" as="k" hint-placeholder-count="6"><span class="m" style="position: absolute; left: {{k.x}}; top: 5px; color: var(--tx3)">{{k.n}}</span></sc-for></div>
+<div aria-hidden="true" style="position: absolute; top: -4px; bottom: 18px; left: {{rp.x}}; width: 0; border-left: 1.500px solid var(--tx)"><i style="position: absolute; top: 0; left: -5px; width: 8.500px; height: 8.500px; border-radius: 50%; background: var(--tx)"></i></div>
+<input type="range" aria-label="Playback position" min="0" max="{{rp.max}}" step="1" value="{{rp.val}}" onChange="{{rp.seek}}" onPointerDown="{{rp.scrub}}" style="position: absolute; inset: 0 0 18px; width: 100%; height: auto; margin: 0; opacity: 0; cursor: ew-resize">
+</div>
+</div>
+</div>
+<button class="hx" aria-label="Resize inspector, arrow keys" onPointerDown="{{dragRight}}" onKeyDown="{{keyRight}}"></button>
+<aside aria-label="Events and inspector" style="width: {{rightW}}px; flex: none; border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0">
+<div ref="{{evRef}}" style="flex: 1 1 45%; overflow: auto; padding: 6px 0; min-height: 0"><sc-for list="{{rp.events}}" as="e" hint-placeholder-count="12"><button class="r" data-cur="{{e.cur}}" onClick="{{e.go}}" style="width: 100%; display: flex; gap: 10px; padding: 5px 12px 5px 14px; border-radius: 0; background: {{e.bg}}; opacity: {{e.op}}"><span class="m" style="width: 32px; flex: none; color: var(--tx3); line-height: 19px">{{e.time}}</span><span style="flex: 1; min-width: 0; color: {{e.c}}; overflow-wrap: anywhere"><sc-if value="{{e.act}}" hint-placeholder-val="{{ true }}"><span style="color: var(--tx3)">{{e.verb}}</span> <span style="font-weight: 500">{{e.target}}</span> <span class="m" style="color: var(--tx2)">{{e.detail}}</span></sc-if><sc-if value="{{e.obs}}" hint-placeholder-val="{{ false }}">{{e.text}}</sc-if><sc-if value="{{e.fl}}" hint-placeholder-val="{{ false }}"><span style="display: block; color: {{e.fc}}; font-size: 12px">{{e.fl}}</span></sc-if></span></button></sc-for></div>
+<div style="flex: 1 1 55%; min-height: 0; border-top: 1px solid var(--line); display: flex; flex-direction: column">
+<div role="tablist" aria-label="Step inspector" style="display: flex; gap: 1px; padding: 5px 8px; flex: none"><sc-for list="{{rp.tabs}}" as="t" hint-placeholder-count="4"><button role="tab" aria-selected="{{t.sel}}" class="g {{t.cls}}" onClick="{{t.go}}" style="height: 24px; padding: 0 8px">{{t.n}}</button></sc-for></div>
+<div style="flex: 1; overflow: auto; min-height: 0">
+<sc-if value="{{rp.tShot}}" hint-placeholder-val="{{ true }}"><div style="padding: 6px 14px 14px; display: flex; flex-direction: column; gap: 12px"><div><div style="font-size: 12px; color: var(--tx3); margin-bottom: 5px">Before</div><div style="height: {{rp.sh}}px; background: var(--well)"><dc-import name="SkerryPage" page="{{rp.pv.page}}" v="{{rp.pv.v}}" vw="{{rp.w}}" vh="{{rp.h}}" hint-size="100%,100%" style="display: block; width: 100%; height: 100%"></dc-import></div></div><div><div style="font-size: 12px; color: var(--tx3); margin-bottom: 5px">After</div><div style="height: {{rp.sh}}px; background: var(--well)"><dc-import name="SkerryPage" page="{{rp.ev.page}}" v="{{rp.ev.v}}" vw="{{rp.w}}" vh="{{rp.h}}" hint-size="100%,100%" style="display: block; width: 100%; height: 100%"></dc-import></div></div></div></sc-if>
+<sc-if value="{{rp.tCall}}" hint-placeholder-val="{{ false }}"><pre class="m" style="margin: 0; padding: 8px 14px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; color: var(--tx2)">{{rp.call}}</pre></sc-if>
+<sc-if value="{{rp.tCon}}" hint-placeholder-val="{{ false }}"><sc-for list="{{rp.con}}" as="c" hint-placeholder-count="3"><button class="r m" onClick="{{c.go}}" style="display: block; width: 100%; border-radius: 0; padding: 7px 14px; border-bottom: 1px solid var(--line); color: {{c.c}}; overflow-wrap: anywhere"><span style="color: var(--tx3)">{{c.time}} {{c.src}}</span><br>{{c.msg}}</button></sc-for></sc-if>
+<sc-if value="{{rp.tNet}}" hint-placeholder-val="{{ false }}"><sc-for list="{{rp.net}}" as="n" hint-placeholder-count="3"><button class="r m" onClick="{{n.go}}" style="display: flex; gap: 10px; width: 100%; border-radius: 0; padding: 6px 14px; border-bottom: 1px solid var(--line)"><span style="color: var(--tx3); width: 30px">{{n.time}}</span><span style="width: 38px">{{n.m}}</span><span class="e" style="flex: 1">{{n.p}}</span><span style="color: {{n.c}}">{{n.s}}</span></button></sc-for></sc-if>
+</div></div>
+</aside>
+</div>
+</sc-if>
+
+<!-- FINDINGS -->
+<sc-if value="{{isFind}}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; min-height: 0; display: flex; flex-wrap: wrap; overflow: auto">
+<section aria-label="Bugs" style="flex: 1 1 300px; max-width: 100%; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; max-height: 100%">
+<div style="height: 44px; flex: none; display: flex; align-items: center; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--line)"><sc-for list="{{fd.filters}}" as="o" hint-placeholder-count="3"><button class="g {{o.cls}}" aria-pressed="{{o.sel}}" onClick="{{o.go}}" style="height: 26px; padding: 0 8px">{{o.n}} <span class="m" style="color: var(--tx3)">{{o.c}}</span></button></sc-for><span style="flex: 1"></span><button class="b" onClick="{{fd.exportAll}}" style="height: 26px">Export all</button></div>
+<div style="flex: 1; overflow: auto; min-height: 0"><sc-for list="{{fd.list}}" as="b" hint-placeholder-count="6"><button class="r {{b.cls}}" onClick="{{b.go}}" style="display: flex; gap: 11px; width: 100%; padding: 10px 14px 11px; border-radius: 0; border-bottom: 1px solid var(--line)"><i aria-hidden="true" style="width: 2px; align-self: flex-end; height: {{b.h}}; background: {{b.c}}; flex: none"></i><span style="flex: 1; min-width: 0"><span style="display: flex; gap: 8px; font-size: 12px"><span style="color: {{b.c}}; font-weight: 500">{{b.sev}}</span><span style="color: var(--tx3); flex: 1">{{b.ver}}</span><span style="color: var(--tx2)">{{b.st}}</span></span><span style="display: block; font-weight: 600; margin: 2px 0">{{b.title}}</span><span class="m" style="color: var(--tx3)">{{b.path}}</span></span></button></sc-for>
+<sc-if value="{{fd.none}}" hint-placeholder-val="{{ false }}"><div style="padding: 18px 14px; color: var(--tx2)">{{fd.noneText}}</div></sc-if></div>
+</section>
+<sc-if value="{{fd.has}}" hint-placeholder-val="{{ true }}">
+<article style="flex: 999 1 540px; min-width: 0; max-height: 100%; overflow: auto; display: flex; flex-direction: column">
+<div style="padding: 20px 28px 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.500px; color: var(--tx2)"><span style="color: {{fd.c}}; font-weight: 600">{{fd.sev}}</span><span>{{fd.ver}}, {{fd.runs}}</span><span>Found by {{fd.by}} at {{fd.time}}</span><span class="m">{{fd.path}}</span></div>
+<h2 style="margin: 0; font-size: 21px; line-height: 1.25; font-weight: 600; letter-spacing: -0.015em; text-wrap: balance">{{fd.title}}</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 6px"><button class="b {{fd.accCls}}" onClick="{{fd.accept}}" title="A">{{fd.accLabel}}</button><button class="b" onClick="{{fd.dismiss}}" title="D">{{fd.disLabel}}</button><button class="b" onClick="{{fd.send}}" title="S">Send to coding agent</button><button class="b" onClick="{{fd.export}}" title="E">Export</button><button class="b" onClick="{{fd.watch}}" title="Enter"><svg class="i" viewBox="0 0 16 16"><path d="M5 3.500l7 4.500-7 4.500z"></path></svg>Replay from {{fd.time}}</button></div>
+</div>
+<div style="height: {{fd.sh}}px; flex: none; background: var(--well); padding: 16px 28px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line)"><dc-import name="SkerryPage" page="{{fd.page}}" v="{{fd.v}}" vw="{{fd.w}}" vh="{{fd.vh}}" target="{{fd.dt}}" tag="{{fd.note}}" bug="{{ true }}" hint-size="100%,100%" style="display: block; width: 100%; height: 100%"></dc-import></div>
+<div style="padding: 20px 28px 32px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 24px 36px">
+<div><h3 class="h3">Expected</h3><p style="margin: 0; color: var(--tx2)">{{fd.exp}}</p></div>
+<div><h3 class="h3">Actual</h3><p style="margin: 0">{{fd.act}}</p></div>
+<div><h3 class="h3">Steps to reproduce</h3><ol style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px"><sc-for list="{{fd.steps}}" as="s" hint-placeholder-count="4"><li>{{s}}</li></sc-for></ol></div>
+<div><h3 class="h3">Evidence</h3><div class="m" style="display: flex; flex-direction: column; gap: 6px; color: var(--tx2)"><sc-for list="{{fd.ev}}" as="s" hint-placeholder-count="3"><span style="overflow-wrap: anywhere">{{s}}</span></sc-for></div><div style="margin-top: 12px; color: var(--tx2)">Likely source <span class="m" style="color: var(--tx)">{{fd.where}}</span></div></div>
+</div>
+</article>
+</sc-if>
+</div>
+</sc-if>
+
+<!-- MAP -->
+<sc-if value="{{isMap}}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; min-height: 0; display: flex">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<div style="min-height: 44px; flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 12px; border-bottom: 1px solid var(--line)"><span style="color: var(--tx3); margin-right: 4px">Journeys</span><sc-for list="{{mp.journeys}}" as="o" hint-placeholder-count="3"><button class="g {{o.cls}}" aria-pressed="{{o.sel}}" onClick="{{o.go}}" style="height: 26px; padding: 0 9px">{{o.n}}</button></sc-for><span style="flex: 1"></span><sc-for list="{{mp.legend}}" as="o" hint-placeholder-count="3"><button class="g" aria-pressed="{{o.sel}}" onClick="{{o.go}}" style="height: 26px; padding: 0 8px; opacity: {{o.op}}"><svg class="i" viewBox="0 0 16 16" style="width: 13px; height: 13px; color: {{o.c}}"><path d="{{o.d}}"></path></svg>{{o.n}} <span class="m">{{o.count}}</span></button></sc-for></div>
+<div ref="{{mapRef}}" onPointerDown="{{mp.pan}}" style="flex: 1; min-height: 0; background: var(--well); position: relative; overflow: hidden; cursor: grab; touch-action: none">
+<div style="position: absolute; left: {{mp.x}}px; top: {{mp.y}}px; width: 870px; height: 710px; transform: scale({{mp.k}}); transform-origin: 0 0">
+<svg aria-hidden="true" width="870" height="710" style="position: absolute; inset: 0; overflow: visible"><sc-for list="{{mp.edges}}" as="e" hint-placeholder-count="14"><path d="{{e.d}}" fill="none" stroke="{{e.c}}" stroke-width="{{e.w}}" stroke-dasharray="{{e.dash}}" opacity="{{e.op}}"></path></sc-for></svg>
+<sc-for list="{{mp.nodes}}" as="n" hint-placeholder-count="14"><button class="nd" onClick="{{n.go}}" aria-pressed="{{n.sel}}" style="position: absolute; left: {{n.x}}px; top: {{n.y}}px; width: 150px; height: 46px; padding: 0 9px; background: {{n.bg}}; border: 1px {{n.bs}} {{n.bc}}; border-radius: {{n.r}}; opacity: {{n.op}}; display: flex; align-items: center; gap: 8px; box-shadow: {{n.ring}}"><svg class="i" viewBox="0 0 16 16" style="width: 13px; height: 13px; color: {{n.ic}}" aria-hidden="true"><path d="{{n.d}}"></path></svg><span style="flex: 1; min-width: 0"><span class="e" style="display: block; font-weight: 600; font-size: 12.500px; line-height: 16px">{{n.n}}</span><span class="m e" style="display: block; font-size: 11px; line-height: 15px; color: var(--tx3)">{{n.p}}</span></span><sc-if value="{{n.who}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; right: 6px; top: -9px; background: var(--live); color: #121416; font-size: 11px; line-height: 16px; font-weight: 600; padding: 0 6px; border-radius: 3px">{{n.who}}</span></sc-if></button></sc-for>
+</div>
+<div style="position: absolute; right: 12px; bottom: 12px; display: flex; background: var(--bg); border: 1px solid var(--line2); border-radius: 6px"><button class="g" aria-label="Zoom out" onClick="{{mp.out}}"><svg class="i" viewBox="0 0 16 16"><path d="M3 8h10"></path></svg></button><button class="g m" title="Reset view" onClick="{{mp.reset}}" style="width: 46px">{{mp.pct}}</button><button class="g" aria-label="Zoom in" onClick="{{mp.inn}}"><svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"></path></svg></button></div>
+</div>
+</div>
+<aside aria-label="Selected page" style="width: 296px; flex: none; border-left: 1px solid var(--line); overflow: auto; padding: 16px 0">
+<div style="padding: 0 16px 14px"><div style="font-size: 12px; color: {{mp.n.c}}; font-weight: 500">{{mp.n.status}}</div><h2 style="margin: 2px 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em">{{mp.n.n}}</h2><div class="m" style="color: var(--tx3)">{{mp.n.p}}</div><p style="margin: 10px 0 0; color: var(--tx2)">{{mp.n.desc}}</p><button class="b" onClick="{{mp.sendHere}}" style="margin-top: 12px">Send a tester here</button></div>
+<sc-if value="{{mp.hasF}}" hint-placeholder-val="{{ false }}"><h3 class="h3" style="padding: 12px 16px 0; border-top: 1px solid var(--line)">Bugs</h3><sc-for list="{{mp.finds}}" as="b" hint-placeholder-count="2"><button class="r" onClick="{{b.go}}" style="display: flex; gap: 10px; width: 100%; border-radius: 0; padding: 6px 16px"><span style="width: 50px; font-size: 12px; line-height: 19px; color: {{b.c}}">{{b.sev}}</span><span style="flex: 1; font-weight: 500">{{b.title}}</span></button></sc-for></sc-if>
+<sc-if value="{{mp.hasA}}" hint-placeholder-val="{{ true }}"><h3 class="h3" style="padding: 12px 16px 0; margin-top: 12px; border-top: 1px solid var(--line)">What testers did here</h3><sc-for list="{{mp.acts}}" as="a" hint-placeholder-count="5"><button class="r" onClick="{{a.go}}" title="Open in replay" style="display: flex; gap: 10px; width: 100%; border-radius: 0; padding: 4px 16px"><span style="width: 50px; color: var(--tx3); font-size: 12px; line-height: 19px">{{a.who}}</span><span style="flex: 1; min-width: 0">{{a.text}}</span><span class="m" style="color: var(--tx3); line-height: 19px">{{a.time}}</span></button></sc-for></sc-if>
+</aside>
+</div>
+</sc-if>
+
+<!-- SETTINGS -->
+<sc-if value="{{isSet}}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; min-height: 0; overflow: auto; display: flex; flex-wrap: wrap; align-content: flex-start">
+<div role="tablist" aria-label="Settings sections" style="flex: 0 1 200px; padding: 22px 12px; display: flex; flex-direction: column; gap: 1px"><sc-for list="{{st.tabs}}" as="t" hint-placeholder-count="6"><button role="tab" aria-selected="{{t.sel}}" class="r {{t.cls}}" onClick="{{t.go}}" style="height: 30px; padding: 0 10px; color: {{t.c}}">{{t.n}}</button></sc-for></div>
+<div style="flex: 999 1 480px; min-width: 0; padding: 26px 40px 60px 20px"><div style="max-width: 720px">
+<h2 style="margin: 0 0 4px; font-size: 19px; font-weight: 600; letter-spacing: -0.01em">{{st.title}}</h2><p style="margin: 0 0 16px; color: var(--tx2)">{{st.intro}}</p>
+<sc-for list="{{st.rows}}" as="r" hint-placeholder-count="5"><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--line)"><div style="flex: 1 1 240px; min-width: 0"><div style="font-weight: 600">{{r.n}}</div><div style="color: var(--tx2); font-size: 12.500px; overflow-wrap: anywhere">{{r.d}}</div></div>
+<sc-if value="{{r.val}}" hint-placeholder-val="{{ false }}"><span class="m" style="color: {{r.vc}}">{{r.val}}</span></sc-if>
+<sc-if value="{{r.seg}}" hint-placeholder-val="{{ false }}"><div class="seg"><sc-for list="{{r.seg}}" as="o" hint-placeholder-count="3"><button class="g {{o.cls}}" aria-pressed="{{o.sel}}" onClick="{{o.go}}" style="height: 26px; padding: 0 9px">{{o.n}}</button></sc-for></div></sc-if>
+<sc-if value="{{r.sw}}" hint-placeholder-val="{{ false }}"><button role="switch" aria-checked="{{r.on}}" aria-label="{{r.n}}" onClick="{{r.flip}}" style="width: 34px; height: 20px; border-radius: 10px; background: {{r.track}}; border: 1px solid {{r.tb}}; position: relative"><i style="position: absolute; top: 3px; left: {{r.knob}}; width: 12px; height: 12px; border-radius: 50%; background: {{r.kc}}"></i></button></sc-if>
+<sc-if value="{{r.edit}}" hint-placeholder-val="{{ false }}"><form onSubmit="{{r.save}}" style="display: flex; gap: 6px"><label><span class="sr">{{r.n}} API key</span><input class="in m" type="password" autocomplete="off" value="{{r.kv}}" onChange="{{r.setKey}}" placeholder="Paste key" style="width: 200px; height: 28px"></label><button class="b" type="submit">Save</button></form></sc-if>
+<sc-if value="{{r.btn}}" hint-placeholder-val="{{ false }}"><button class="b" onClick="{{r.act}}">{{r.btn}}</button></sc-if></div></sc-for>
+<sc-if value="{{st.keys}}" hint-placeholder-val="{{ false }}"><sc-for list="{{st.keys}}" as="r" hint-placeholder-count="12"><div style="display: flex; padding: 7px 0; border-top: 1px solid var(--line)"><span style="flex: 1">{{r.n}}</span><span style="color: var(--tx3); width: 110px">{{r.w}}</span><span class="m" style="width: 80px; text-align: right">{{r.k}}</span></div></sc-for></sc-if>
+</div></div>
+</div>
+</sc-if>
+</main>
+
+<sc-if value="{{toast}}" hint-placeholder-val="{{ false }}"><div role="status" style="position: absolute; left: 10px; bottom: 54px; width: 226px; display: flex; gap: 10px; background: var(--raise); border: 1px solid var(--line2); border-radius: 7px; padding: 10px 6px 10px 12px; z-index: 20; box-shadow: 0 8px 24px rgba(0,0,0,.3)"><i aria-hidden="true" style="width: 2px; background: {{toast.c}}; flex: none"></i><div style="flex: 1; min-width: 0; padding-top: 3px"><div>{{toast.text}}</div><sc-if value="{{toast.act}}" hint-placeholder-val="{{ true }}"><button class="b" onClick="{{toast.go}}" style="margin-top: 8px; height: 26px">{{toast.act}}</button></sc-if></div><button class="g" aria-label="Dismiss message" onClick="{{toast.close}}" style="height: 24px; min-width: 24px; padding: 0 4px"><svg class="i" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"></path></svg></button></div></sc-if>
+<sc-if value="{{pal}}" hint-placeholder-val="{{ false }}"><div onClick="{{pal.close}}" style="position: absolute; inset: 0; background: rgba(8,9,10,.55); z-index: 30; display: flex; justify-content: center; align-items: flex-start; padding: 12vh 16px 16px"><div role="dialog" aria-modal="true" aria-label="Command palette" onClick="{{stop}}" style="width: 100%; max-width: 560px; background: var(--bg); border: 1px solid var(--line2); border-radius: 9px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,.45)"><input ref="{{focusRef}}" aria-label="Search or run a command" value="{{pal.q}}" onChange="{{pal.set}}" onKeyDown="{{pal.key}}" placeholder="Search sessions and bugs, or run a command" style="width: 100%; height: 46px; border: 0; border-bottom: 1px solid var(--line); background: none; padding: 0 16px; font-size: 14px; outline: none"><div style="max-height: 380px; overflow: auto; padding: 6px"><sc-for list="{{pal.items}}" as="c" hint-placeholder-count="8"><button class="r {{c.cls}}" onClick="{{c.go}}" style="width: 100%; display: flex; gap: 12px; padding: 7px 10px"><span class="e" style="flex: 1">{{c.n}}</span><span class="m" style="color: var(--tx3)">{{c.k}}</span></button></sc-for><sc-if value="{{pal.none}}" hint-placeholder-val="{{ false }}"><div style="padding: 10px; color: var(--tx2)">Nothing matches. Try a page name or a bug title.</div></sc-if></div></div></div></sc-if>
+<sc-if value="{{dlg}}" hint-placeholder-val="{{ false }}"><div onClick="{{dlg.close}}" style="position: absolute; inset: 0; background: rgba(8,9,10,.55); z-index: 30; display: flex; justify-content: center; align-items: center; padding: 16px"><div role="dialog" aria-modal="true" aria-label="{{dlg.title}}" onClick="{{stop}}" style="width: 100%; max-width: 640px; max-height: 100%; overflow: auto; background: var(--bg); border: 1px solid var(--line2); border-radius: 9px; padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 24px 60px rgba(0,0,0,.45)"><h2 style="margin: 0; font-size: 16px; font-weight: 600">{{dlg.title}}</h2><div class="seg"><sc-for list="{{dlg.opts}}" as="o" hint-placeholder-count="3"><button class="g {{o.cls}}" aria-pressed="{{o.sel}}" onClick="{{o.go}}" style="padding: 0 10px">{{o.n}}</button></sc-for></div><label><span class="sr">{{dlg.label}}</span><textarea ref="{{focusRef}}" class="in m" rows="15" value="{{dlg.text}}" onChange="{{dlg.set}}" style="height: auto; padding: 11px 12px; line-height: 1.6; resize: vertical; display: block"></textarea></label><div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center"><span style="flex: 1 1 200px; color: var(--tx2); font-size: 12.500px">{{dlg.hint}}</span><button class="b" onClick="{{dlg.close}}">Cancel</button><button class="b p" onClick="{{dlg.ok}}">{{dlg.okLabel}}</button></div></div></div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"platform":{"editor":"enum","options":["macOS","Windows / Linux"],"default":"macOS"},"start":{"editor":null},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":900}}'>
+const PLAY = 'M5 3.5l7 4.5-7 4.5z', PAUSE = 'M5.5 3.5v9M10.500 3.500v9';
+const HOST = 'http://localhost:3000';
+const PATHS = { home: '/', sailings: '/sailings?from=ELL&to=SUL', passengers: '/book/passengers', vehicle: '/book/vehicle', payment: '/book/payment', confirm: '/book/confirmed', manage: '/manage', blank: '/manage/ZZ-00000' };
+// Each step: seconds, verb, target, detail, page, page state change, element, extras
+const SCRIPTS = {
+explore: [
+[2, 'open', '/', '', 'home', {}, '', { net: ['GET', '/', 200, 'document', 84], con: ['info', 'hydrated in 212 ms', 'app.tsx:18'] }],
+[6, 'observe', 'The offer is clear straight away. I would start by picking a route.', '', 'home', {}, 'from'],
+[10, 'select', 'To', 'Sula Bay', 'home', {}, 'to'],
+[15, 'click', 'Find sailings', '', 'sailings', {}, 'sel0', { net: ['GET', '/api/sailings?from=ELL&to=SUL', 200, 'fetch', 142] }],
+[21, 'observe', 'Three sailings. The 09:40 is cheapest, so a first-time visitor would take it.', '', 'sailings', {}, 'sel0'],
+[26, 'click', 'Select 09:40', '', 'passengers', {}, 'name', { net: ['POST', '/api/drafts', 201, 'fetch', 96] }],
+[31, 'type', 'Lead passenger', 'Ada Lindqvist', 'passengers', { name: 'Ada Lindqvist' }, 'name'],
+[36, 'click', 'Add adult', '1 to 2', 'passengers', { adults: 2 }, 'adultsPlus', { net: ['PATCH', '/api/drafts/d_7f21', 200, 'fetch', 71] }],
+[42, 'press', 'Browser Back', '', 'sailings', {}, 'sel0'],
+[46, 'press', 'Browser Forward', '', 'passengers', { adults: 1 }, 'adults', { con: ['warn', 'draft d_7f21 not found in session cache, using defaults', 'useDraft.ts:44'], f: 'F5' }],
+[53, 'click', 'Add adult', '1 to 2', 'passengers', { adults: 2 }, 'adultsPlus', { net: ['PATCH', '/api/drafts/d_7f21', 200, 'fetch', 68] }],
+[58, 'click', 'Continue', '', 'vehicle', {}, 'cont'],
+[63, 'click', 'Car', '', 'vehicle', { car: true, height: '1.6' }, 'car', { net: ['GET', '/api/fares/vehicle?type=car', 200, 'fetch', 118] }],
+[68, 'click', 'Continue', '', 'payment', {}, 'card', { net: ['GET', '/api/payment/intent', 200, 'fetch', 231] }],
+[74, 'type', 'Card number', '4242 4242 4242 4242', 'payment', { card: '4242 4242 4242 4242' }, 'card'],
+[80, 'observe', 'Pay stays enabled after it is pressed. I will double-click, the way an impatient visitor would.', '', 'payment', {}, 'pay'],
+[84, 'double-click', 'Pay £86.40', '', 'payment', {}, 'pay', { net: ['POST', '/api/bookings', 201, 'fetch', 912], con: ['info', 'submit booking', 'PayForm.tsx:61'] }],
+[91, 'wait for', 'You\'re booked', '1.1 s', 'confirm', { two: true }, 'refs', { net: ['POST', '/api/bookings', 201, 'fetch', 934], con: ['warn', 'submit called while request pending', 'PayForm.tsx:61'], f: 'F1' }],
+[99, 'observe', 'Two references and two charges for one trip. I will check whether both can be found later.', '', 'confirm', {}, 'refs'],
+[105, 'click', 'Manage booking', '', 'manage', {}, 'ref'],
+[110, 'type', 'Booking reference', 'SKR-48214', 'manage', { ref: 'SKR-48214', sur: 'Lindqvist' }, 'ref'],
+[116, 'click', 'Find booking', '', 'confirm', {}, 'refs', { net: ['GET', '/api/bookings/SKR-48214', 200, 'fetch', 104] }]
+],
+edge: [
+[2, 'open', '/', '', 'home', {}, '', { net: ['GET', '/', 200, 'document', 79], con: ['info', 'hydrated in 198 ms', 'app.tsx:18'] }],
+[7, 'type', 'Depart', '16 Jan 2027', 'home', {}, 'depart'],
+[12, 'type', 'Return', '12 Jan 2027', 'home', { ret: 'Tue 12 Jan 2027' }, 'return'],
+[17, 'click', 'Find sailings', '', 'sailings', {}, 'retline', { net: ['GET', '/api/sailings?dep=2027-01-16&ret=2027-01-12', 200, 'fetch', 156], f: 'F2' }],
+[24, 'observe', 'Results load with no warning, and a return leg four days before departure can be bought.', '', 'sailings', {}, 'retline'],
+[29, 'open', '/book/passengers', '', 'passengers', {}, 'infants', { net: ['GET', '/book/passengers', 200, 'document', 66] }],
+[34, 'click', 'Add infant', '0 to 1', 'passengers', { infants: 1 }, 'infantsPlus'],
+[37, 'click', 'Add infant', '1 to 2', 'passengers', { infants: 2 }, 'infantsPlus'],
+[40, 'click', 'Add infant', '2 to 3', 'passengers', { infants: 3 }, 'infantsPlus'],
+[45, 'click', 'Continue', '', 'vehicle', {}, 'cont', { net: ['PATCH', '/api/drafts/d_7f3c', 200, 'fetch', 74], f: 'F6' }],
+[52, 'type', 'Height in metres', '-2.4', 'vehicle', { car: true, height: '-2.4' }, 'height'],
+[57, 'click', 'Continue', '', 'vehicle', { herr: true }, 'height', { con: ['info', 'validation: height out of range', 'VehicleForm.tsx:38'] }],
+[62, 'observe', 'Negative height is rejected with a useful message. This check passes.', '', 'vehicle', {}, 'height'],
+[67, 'open', '/manage', '', 'manage', { ref: '', sur: '' }, 'ref', { net: ['GET', '/manage', 200, 'document', 61] }],
+[73, 'type', 'Booking reference', 'ZZ-00000', 'manage', { ref: 'ZZ-00000' }, 'ref'],
+[78, 'type', 'Surname', 'O\'Néill-Þórsdóttir', 'manage', { sur: 'O\'Néill-Þórsdóttir' }, 'surname'],
+[84, 'click', 'Find booking', '', 'blank', {}, 'blank', { net: ['GET', '/api/bookings/ZZ-00000', 404, 'fetch', 58], con: ['error', 'Uncaught TypeError: Cannot read properties of null (reading \'sailing\')', 'BookingCard.tsx:22'], f: 'F4' }],
+[92, 'observe', 'The page is blank and there is no way back except the browser button.', '', 'blank', {}, 'blank'],
+[97, 'press', 'Reload', '', 'blank', {}, 'blank', { net: ['GET', '/api/bookings/ZZ-00000', 404, 'fetch', 55], con: ['error', 'Uncaught TypeError: Cannot read properties of null (reading \'sailing\')', 'BookingCard.tsx:22'] }]
+],
+responsive: [
+[2, 'open', '/', '', 'home', {}, '', { net: ['GET', '/', 200, 'document', 91], con: ['info', 'hydrated in 340 ms', 'app.tsx:18'] }],
+[8, 'observe', 'No sideways scroll at 390 px, and every field has room for its value.', '', 'home', {}, 'depart'],
+[14, 'tap', 'Find sailings', '', 'sailings', {}, 'sel0', { net: ['GET', '/api/sailings?from=ELL&to=SUL', 200, 'fetch', 188] }],
+[21, 'tap', 'Select 09:40', '', 'passengers', {}, 'name', { net: ['POST', '/api/drafts', 201, 'fetch', 102] }],
+[27, 'type', 'Lead passenger', 'Tom Achterberg', 'passengers', { name: 'Tom Achterberg' }, 'name'],
+[34, 'tap', 'Continue', 'blocked by fare bar', 'passengers', {}, 'bar', { con: ['warn', 'tap target covered: button "Continue" is under div.fare-bar', 'probe'], f: 'F3' }],
+[42, 'observe', 'The button is on screen but the fare bar sits on top. Scrolling to the end does not free it.', '', 'passengers', {}, 'bar'],
+[48, 'press', 'Tab, then Enter', 'keyboard route', 'vehicle', {}, 'noveh'],
+[54, 'tap', 'Car', '', 'vehicle', { car: true, height: '1.6' }, 'car', { net: ['GET', '/api/fares/vehicle?type=car', 200, 'fetch', 126] }],
+[60, 'scroll to', 'Continue', '', 'vehicle', {}, 'cont'],
+[66, 'tap', 'Continue', '', 'payment', {}, 'card', { net: ['GET', '/api/payment/intent', 200, 'fetch', 244] }],
+[72, 'observe', 'Card fields use the numeric keyboard. Labels stay visible while typing.', '', 'payment', {}, 'card'],
+[79, 'type', 'Card number', '4242 4242 4242 4242', 'payment', { card: '4242 4242 4242 4242' }, 'card'],
+[86, 'tap', 'Menu', '', 'manage', {}, 'ref'],
+[93, 'observe', 'The booking form fits, and the button stays above the fold.', '', 'manage', {}, 'findb']
+]
+};
+const FINDINGS = {
+F1: { title: 'Double-clicking Pay creates two bookings', sev: 'Critical', ver: 'Verified', runs: '3 of 3 replays', s: 'explore', path: '/book/payment', page: 'confirm', v: { two: true }, dt: 'refs', note: 'Two bookings, two charges',
+exp: 'One press or many, paying creates a single booking and a single charge.', act: 'Each press sends its own POST /api/bookings. Both return 201, and the card is charged £172.80 for one trip.',
+steps: ['Open /book/payment with a complete draft booking', 'Enter card number 4242 4242 4242 4242', 'Double-click Pay £86.40', 'Read the confirmation page'], ev: ['POST /api/bookings  201  912 ms  SKR-48213', 'POST /api/bookings  201  934 ms  SKR-48214', 'PayForm.tsx:61  submit called while request pending'], where: 'src/checkout/PayForm.tsx:61' },
+F2: { title: 'Return date can be earlier than departure', sev: 'High', ver: 'Verified', runs: '3 of 3 replays', s: 'edge', path: '/sailings', page: 'sailings', v: { ret: 'Tue 12 Jan 2027' }, dt: 'retline', note: 'Returns 4 days before departing',
+exp: 'The search is refused with a message beside the Return field.', act: 'The search runs and shows bookable sailings for a return four days before departure.',
+steps: ['Open the home page', 'Set Depart to 16 Jan 2027', 'Set Return to 12 Jan 2027', 'Click Find sailings'], ev: ['GET /api/sailings?dep=2027-01-16&ret=2027-01-12  200  156 ms'], where: 'src/search/SearchForm.tsx:87' },
+F3: { title: 'Continue is hidden behind the fare bar on phones', sev: 'High', ver: 'Verified', runs: '3 of 3 replays', s: 'responsive', path: '/book/passengers', page: 'passengers', v: { name: 'Tom Achterberg' }, dt: 'bar', note: 'Covers Continue', w: 390, h: 844,
+exp: 'Continue can be tapped once the form is scrolled to the end.', act: 'The fixed fare bar covers the button at widths up to 430 px, so touch users cannot leave this step.',
+steps: ['Set the viewport to 390 × 844', 'Select the 09:40 sailing', 'Enter a lead passenger name', 'Scroll to the end and tap Continue'], ev: ['elementFromPoint(195, 742)  div.fare-bar', 'button "Continue" is under div.fare-bar'], where: 'src/checkout/FareBar.css:12' },
+F4: { title: 'Unknown booking reference shows a blank page', sev: 'Medium', ver: 'Verifying', runs: '1 of 3 replays', s: 'edge', path: '/manage/ZZ-00000', page: 'blank', v: {}, dt: 'blank', note: 'Nothing rendered',
+exp: 'A message says the booking was not found and lets the visitor try again.', act: 'The API returns 404, the page throws a TypeError, and nothing is rendered.',
+steps: ['Open /manage', 'Enter booking reference ZZ-00000 and any surname', 'Click Find booking'], ev: ['GET /api/bookings/ZZ-00000  404  58 ms', 'TypeError: Cannot read properties of null (reading \'sailing\')'], where: 'src/manage/BookingCard.tsx:22' },
+F5: { title: 'Passenger count resets after browser Back', sev: 'Low', ver: 'Not verified', runs: 'seen once', s: 'explore', path: '/book/passengers', page: 'passengers', v: { name: 'Ada Lindqvist' }, dt: 'adults', note: 'Was 2 before Back',
+exp: 'The passenger step remembers 2 adults after Back and Forward.', act: 'The count returns to 1. The passenger name is kept, so the change is easy to miss.',
+steps: ['Select the 09:40 sailing', 'Add a second adult', 'Press browser Back, then Forward', 'Read the adult count'], ev: ['draft d_7f21 not found in session cache, using defaults'], where: 'src/checkout/useDraft.ts:44' },
+F6: { title: 'Infants can outnumber the adults carrying them', sev: 'Medium', ver: 'Verified', runs: '3 of 3 replays', s: 'edge', path: '/book/passengers', page: 'passengers', v: { infants: 3 }, dt: 'infants', note: '3 infants, 1 adult',
+exp: 'Skerry allows one infant per adult, so the third press is refused.', act: 'Three infants are accepted with one adult, and the booking moves on to the vehicle step.',
+steps: ['Open /book/passengers', 'Leave adults at 1', 'Press Add infant three times', 'Click Continue'], ev: ['PATCH /api/drafts/d_7f3c  200  74 ms  {"adults":1,"infants":3}'], where: 'src/checkout/PassengerForm.tsx:52' }
+};
+// Map: pages have square corners and a route, states are rounded
+const NODES = [
+{ id: 'home', n: 'Home', p: '/', x: 0, y: 330, desc: 'Search form for route, dates and passengers.' },
+{ id: 'time', n: 'Timetable', p: '/timetable', x: 180, y: 50 }, { id: 'fares', n: 'Fares', p: '/fares', x: 180, y: 120 },
+{ id: 'sailings', n: 'Sailings', p: '/sailings', x: 180, y: 330, desc: 'Results for a route and date. Three sailings on the tested day.', bugs: ['F2'] },
+{ id: 'ret', n: 'Return too early', p: '/sailings', state: true, f: 'F2', x: 180, y: 220, desc: 'Search accepted a return four days before departure.' },
+{ id: 'manage', n: 'Manage booking', p: '/manage', x: 180, y: 530, desc: 'Look up a booking by reference and surname.', bugs: ['F4'] },
+{ id: 'help', n: 'Help', p: '/help', x: 0, y: 630 },
+{ id: 'change', n: 'Change sailing', p: '/manage', state: true, x: 180, y: 630 },
+{ id: 'passengers', n: 'Passengers', p: '/book/passengers', x: 360, y: 330, desc: 'Counts for each age group and the lead passenger name.', bugs: ['F3', 'F5', 'F6'] },
+{ id: 'inf', n: '3 infants, 1 adult', p: '/book/passengers', state: true, f: 'F6', x: 360, y: 220, desc: 'The form accepted more infants than adults.' },
+{ id: 'cov', n: 'Continue covered', p: '390 px wide', state: true, f: 'F3', x: 360, y: 430, desc: 'The fare bar blocked the only way forward for touch.' },
+{ id: 'lost', n: 'Not found', p: '/manage/ZZ-00000', state: true, f: 'F4', x: 360, y: 630, desc: 'An unknown reference crashed the page.' },
+{ id: 'vehicle', n: 'Vehicle', p: '/book/vehicle', x: 540, y: 330, desc: 'Vehicle type and height, with a fare for each.' },
+{ id: 'height', n: 'Height refused', p: '/book/vehicle', state: true, x: 540, y: 220, test: (e) => !!e.v.herr && e.page === 'vehicle', desc: 'A negative height was refused with a clear message.' },
+{ id: 'payment', n: 'Payment', p: '/book/payment', x: 720, y: 330, desc: 'Card details and the Pay button.', bugs: ['F1'] },
+{ id: 'decl', n: 'Card declined', p: '/book/payment', state: true, x: 720, y: 220 },
+{ id: 'confirm', n: 'Confirmation', p: '/book/confirmed', x: 720, y: 430, desc: 'Booking reference and receipt.', bugs: ['F1'] },
+{ id: 'twice', n: 'Booked twice', p: '/book/confirmed', state: true, f: 'F1', x: 720, y: 530, desc: 'A double-click on Pay made two bookings.' }
+];
+const EDGES = [
+['home', 'time', 'M150 353H165V73H180'], ['home', 'fares', 'M150 353H165V143H180'], ['home', 'manage', 'M150 353H165V553H180'], ['home', 'help', 'M75 376V630'], ['home', 'sailings', 'M150 353H180'],
+['sailings', 'ret', 'M255 330V266'], ['sailings', 'passengers', 'M330 353H360'], ['passengers', 'inf', 'M435 330V266'], ['passengers', 'cov', 'M435 376V430'], ['passengers', 'vehicle', 'M510 353H540'],
+['vehicle', 'height', 'M615 330V266'], ['vehicle', 'payment', 'M690 353H720'], ['payment', 'decl', 'M795 330V266'], ['payment', 'confirm', 'M795 376V430'], ['confirm', 'twice', 'M795 476V530'], ['confirm', 'manage', 'M720 453H615V553H330'],
+['manage', 'change', 'M255 576V630'], ['manage', 'lost', 'M255 603H435V630']
+];
+const JOURNEYS = { 'Book a crossing': ['home', 'sailings', 'passengers', 'vehicle', 'payment', 'confirm'], 'Look up a booking': ['home', 'manage', 'lost'], 'Pay twice': ['payment', 'confirm', 'twice'] };
+const SEVC = { Critical: 'var(--bug)', High: 'var(--bug)', Medium: 'var(--warn)', Low: 'var(--tx2)' };
+const SEVN = { Critical: 0, High: 1, Medium: 2, Low: 3 };
+const PASSES = 4;
+const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+const BUILT = {};
+// Expand a script into events, several passes long, with page state carried forward
+function events(key) {
+if (BUILT[key]) return BUILT[key];
+const src = SCRIPTS[key], span = src[src.length - 1][0] + 6, out = [];
+for (let p = 0; p < PASSES; p++) {
+let v = {};
+src.forEach((s, i) => {
+if (i === 0) v = {};
+v = Object.assign({}, v, s[5]);
+const x = s[7] || {}, obs = s[1] === 'observe';
+out.push({ k: out.length, t: s[0] + p * span, verb: s[1], obs, act: !obs, target: s[2], detail: s[3], text: s[2], page: s[4], v, dt: s[6], net: x.net, con: x.con, f: x.f, first: p === 0 });
+});
+}
+return (BUILT[key] = out);
+}
+function tester(name, role, script, idx, w, h, model, status) {
+const E = events(script), i = Math.min(idx, E.length - 1);
+return { name, role, script, idx: i, clock: i < 0 ? 0 : E[i].t + 1, w, h, model, status, notes: [] };
+}
+class Component extends DCLogic {
+constructor(p) {
+super(p);
+const st = p.start || 'live', late = st !== 'live';
+this.sim = !p.start;
+this.state = {
+view: st, side: true, right: true, dock: true, sideW: 248, rightW: 344, dockH: 178, vw: 1440,
+theme: null, sid: 's1', ti: 0, pin: null, grid: false, dockTab: 'con', tl: 'all', steer: '', toast: null, openP: { 'skerry-web': true, 'skerry-admin': false },
+fstat: {}, fsel: 'F1', dlg: null, pal: null,
+sessions: [
+{ id: 's1', project: 'skerry-web', name: 'Book a crossing end to end', age: 'live', budget: 5, base: 0.31, testers: [tester('Wren', 'First-time visitor', 'explore', late ? 19 : 15, 1280, 800, 'Claude Sonnet 5.6', 'running'), tester('Otis', 'Edge cases', 'edge', late ? 17 : 12, 1280, 800, 'Claude Opus 5.6', 'running'), tester('Juno', 'Phone, 390 px', 'responsive', late ? 10 : 8, 390, 844, 'Claude Haiku 5.5', 'running')] },
+{ id: 's2', project: 'skerry-web', name: 'Phone checkout', age: '3h', budget: 2, base: 0.12, testers: [tester('Juno', 'Phone, 390 px', 'responsive', 14, 390, 844, 'Claude Haiku 5.5', 'done')] },
+{ id: 's3', project: 'skerry-web', name: 'Passenger and date limits', age: '1d', budget: 3, base: 0.2, testers: [tester('Otis', 'Edge cases', 'edge', 18, 1280, 800, 'Claude Opus 5.6', 'done')] }
+]
+};
+this.setupMore(st);
+this.rootRef = (el) => { this.root = el; };
+this.tlRef = (el) => { this.tlEl = el; };
+this.dockRef = (el) => { this.dockEl = el; };
+}
+reduced() { return window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches; }
+componentDidMount() {
+if (this.reduced()) this.sim = false;
+this.timer = setInterval(() => this.tick(), 1000);
+const el = this.root;
+if (window.ResizeObserver && el) {
+let was = 0;
+this.ro = new ResizeObserver(() => {
+const w = el.clientWidth;
+if (!w) return;
+if (w < 900 && !(was && was < 900)) this.setState({ side: false, right: false, vw: w });
+else if (w >= 900 && was && was < 900) this.setState({ side: true, right: true, vw: w });
+was = w;
+});
+this.ro.observe(el);
+}
+this.scrollLogs(true);
+}
+componentWillUnmount() { clearInterval(this.timer); clearInterval(this.player); clearTimeout(this.toastT); if (this.ro) this.ro.disconnect(); }
+scrollLogs() {
+const s = this.sess(), t = s.testers[this.state.ti] || s.testers[0], sig = [s.id, this.state.ti, t.idx, this.state.dockTab, this.state.tl, t.notes.length].join();
+if (sig === this.sig) return;
+this.sig = sig;
+[this.tlEl, this.dockEl].forEach((e) => { if (e && this.state.pin === null) e.scrollTop = e.scrollHeight; });
+}
+sess(st) { st = st || this.state; return st.sessions.find((s) => s.id === st.sid) || st.sessions[0]; }
+patchTesters(fn, sid) {
+this.setState((st) => ({ sessions: st.sessions.map((s) => s.id === (sid || st.sid) ? Object.assign({}, s, { testers: s.testers.map(fn) }) : s) }));
+}
+found(s) {
+const out = [];
+s.testers.forEach((t, ti) => events(t.script).slice(0, t.idx + 1).forEach((e) => { if (e.f && e.first && !out.some((o) => o.id === e.f)) out.push({ id: e.f, ti, t: e.t, k: e.k }); }));
+return out.sort((a, b) => SEVN[FINDINGS[a.id].sev] - SEVN[FINDINGS[b.id].sev]);
+}
+tick() {
+if (!this.sim) return;
+let fresh = null;
+const sessions = this.state.sessions.map((s) => {
+if (!s.testers.some((t) => t.status === 'running')) return s;
+const before = this.found(s).map((f) => f.id);
+const testers = s.testers.map((t) => {
+if (t.status !== 'running') return t;
+const E = events(t.script), clock = t.clock + 1, nx = E[t.idx + 1];
+if (!nx) return Object.assign({}, t, { status: 'done' });
+return Object.assign({}, t, { clock, idx: clock >= nx.t ? t.idx + 1 : t.idx });
+});
+const ns = Object.assign({}, s, { testers });
+const add = this.found(ns).find((f) => !before.includes(f.id));
+if (add) fresh = { f: add, sid: s.id };
+return ns;
+});
+this.setState({ sessions });
+if (fresh) {
+const F = FINDINGS[fresh.f.id];
+this.toast(F.sev + ' bug found: ' + F.title, 'Review', () => this.openFinding(fresh.f.id, fresh.sid), SEVC[F.sev]);
+}
+}
+toast(text, act, go, c) {
+clearTimeout(this.toastT);
+const close = () => this.setState({ toast: null });
+this.setState({ toast: { text, act: act || '', go: () => { close(); if (go) go(); }, close, c: c || 'var(--live)' } });
+this.toastT = setTimeout(close, 9000);
+}
+focusRoot() { setTimeout(() => { if (this.root && !this.root.contains(document.activeElement)) this.root.focus({ preventScroll: true }); }, 30); }
+go(view, more) { this.setState(Object.assign({ view, pin: null }, more)); this.focusRoot(); }
+openFinding(id, sid) { this.go('findings', Object.assign({ fsel: id }, sid ? { sid, ti: 0 } : {})); }
+drag(key, dir, axis, min, max) {
+return {
+down: (e) => {
+e.preventDefault();
+const p0 = axis === 'x' ? e.clientX : e.clientY, v0 = this.state[key];
+const mv = (ev) => this.setState({ [key]: Math.max(min, Math.min(max, v0 + dir * ((axis === 'x' ? ev.clientX : ev.clientY) - p0))) });
+const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
+window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+},
+key: (e) => {
+const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[e.key];
+if (!d) return;
+e.preventDefault(); e.stopPropagation();
+this.setState((s) => ({ [key]: Math.max(min, Math.min(max, s[key] + d * dir * 16)) }));
+}
+};
+}
+setRun(fn) { this.sim = true; this.patchTesters(fn); }
+togglePause() {
+const run = this.sess().testers.some((t) => t.status === 'running');
+this.setRun((t) => t.status === 'running' && run ? Object.assign({}, t, { status: 'paused' }) : t.status === 'paused' && !run ? Object.assign({}, t, { status: 'running' }) : t);
+}
+key(e) {
+const tag = (e.target.tagName || '').toLowerCase(), typing = tag === 'input' || tag === 'textarea' || tag === 'select';
+if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); this.setState({ pal: { q: '', i: 0 } }); return; }
+if (e.key === 'Escape') { if (this.state.pal || this.state.dlg || this.state.pin !== null) { e.preventDefault(); e.stopPropagation(); } if (this.state.pal || this.state.dlg) { this.setState({ pal: null, dlg: null }); this.focusRoot(); } else if (this.state.pin !== null) this.setState({ pin: null }); return; }
+if (typing || this.state.pal || this.state.dlg || e.metaKey || e.ctrlKey || e.altKey) return;
+const k = e.key, V = this.state.view, views = ['live', 'replay', 'findings', 'map'];
+if (k === ' ' && tag === 'button') return;
+const did = () => { e.preventDefault(); };
+if ('1234'.includes(k) && k.length === 1) { did(); this.go(views[k - 1]); }
+else if (k === 'n') { did(); this.go('new'); }
+else if (k === ',') { did(); this.go('settings'); }
+else if (k === '[') { did(); this.setState((s) => ({ side: !s.side })); }
+else if (V === 'live' && k === ']') { did(); this.setState((s) => ({ dock: !s.dock })); }
+else if (V === 'live' && k === '\\') { did(); this.setState((s) => ({ right: !s.right })); }
+else if (V === 'live' && k === 'g') { did(); this.setState((s) => ({ grid: !s.grid })); }
+else if (V === 'live' && k === ' ') { did(); this.togglePause(); }
+else if ((V === 'live' || V === 'replay') && k === 't') { did(); this.setState((s) => ({ ti: (s.ti + 1) % this.sess(s).testers.length, pin: null })); }
+else if (this.keyMore(V, k)) did();
+}
+ticksFor(t, total, upTo) {
+return events(t.script).slice(0, t.idx + 1).map((e) => {
+const F = e.f && e.first ? FINDINGS[e.f] : null;
+return { x: (e.t / total * 100).toFixed(2) + '%', h: F ? '100%' : e.obs ? '25%' : '50%', c: F ? SEVC[F.sev] : upTo !== undefined && e.t > upTo ? 'var(--line2)' : 'var(--tx3)' };
+});
+}
+tag(t, e) { return e.obs ? t.name + ' is reading' : t.name + ' ' + ({ press: 'pressed', click: 'clicked', tap: 'tapped', type: 'typed in', select: 'chose', 'double-click': 'double-clicked', 'wait for': 'waited for', open: 'opened', 'scroll to': 'scrolled to' }[e.verb] || e.verb) + ' ' + e.target; }
+renderVals() {
+const S = this.state, s = this.sess(), P = this.props;
+const ti = Math.min(S.ti, s.testers.length - 1), t = s.testers[ti], E = events(t.script);
+const mac = (P.platform || 'macOS') === 'macOS', V = S.view, inSession = ['live', 'replay', 'findings', 'map'].includes(V);
+const found = this.found(s), total = Math.max(150, ...s.testers.map((x) => x.clock));
+const active = s.testers.some((x) => x.status === 'running' || x.status === 'paused'), running = s.testers.some((x) => x.status === 'running');
+const spendOf = (x) => x.base + x.testers.reduce((a, b) => a + b.idx * 0.013, 0);
+const D = { side: this.drag('sideW', 1, 'x', 200, 380), right: this.drag('rightW', -1, 'x', 280, 520), dock: this.drag('dockH', -1, 'y', 90, 420) };
+const ST = { running: ['Running', 'var(--live)'], paused: ['Paused', 'var(--warn)'], done: ['Finished', 'var(--tx2)'], stopped: ['Stopped', 'var(--tx3)'] };
+const k = S.pin === null ? t.idx : Math.min(S.pin, t.idx), ev = E[Math.max(0, k)];
+const host = s.host || HOST;
+const setOne = (i, status) => this.setRun((x, j) => j === i ? Object.assign({}, x, { status }) : x);
+const seen = E.slice(0, k + 1), con = seen.filter((e) => e.con), net = seen.filter((e) => e.net);
+const errs = con.filter((e) => e.con[0] === 'error').length;
+const phrase = (x, e) => e.obs ? 'Reading the page' : e.verb[0].toUpperCase() + e.verb.slice(1) + ' ' + e.target;
+const base = {
+theme: S.theme || P.theme || 'dark', rootRef: this.rootRef, tlRef: this.tlRef, dockRef: this.dockRef, onKey: (e) => this.key(e), wake: () => { if (P.start && !this.reduced()) this.sim = true; },
+mac, win: !mac, mod: mac ? '⌘' : 'Ctrl ', side: S.side, noSide: !S.side, sideW: S.sideW, rightW: S.rightW, dockH: S.dockH, right: S.right, dock: S.dock,
+toggleSide: () => this.setState({ side: !S.side }), toggleRight: () => this.setState({ right: !S.right }), toggleDock: () => this.setState({ dock: !S.dock }),
+rightCls: S.right ? 'on' : '', dockCls: S.dock ? 'on' : '', gridCls: S.grid ? 'on' : '', newCls: V === 'new' ? 'on' : '', setCls: V === 'settings' ? 'on' : '',
+openPalette: () => this.setState({ pal: { q: '', i: 0 } }), goNew: () => this.go('new'), goSettings: () => this.go('settings'),
+dragSide: D.side.down, keySide: D.side.key, dragRight: D.right.down, keyRight: D.right.key, dragDock: D.dock.down, keyDock: D.dock.key,
+projects: Object.keys(S.openP).map((name) => {
+const list = S.sessions.filter((x) => x.project === name);
+return { name, port: S.ports && S.ports[name] || (name === 'skerry-admin' ? ':3100' : ':3000'), open: S.openP[name], rot: S.openP[name] ? '90deg' : '0deg', empty: !list.length, toggle: () => this.setState({ openP: Object.assign({}, S.openP, { [name]: !S.openP[name] }) }),
+sessions: list.map((x) => {
+const run = x.testers.some((y) => y.status === 'running'), pau = x.testers.some((y) => y.status === 'paused'), n = this.found(x).filter((f) => S.fstat[x.id + f.id] !== 'dismissed').length, tot = Math.max(60, ...x.testers.map((y) => y.clock));
+return { name: x.name, age: run ? 'live' : pau ? 'paused' : x.age === 'live' ? 'now' : x.age, ac: run ? 'var(--live)' : 'var(--tx3)', cls: inSession && x.id === s.id ? 'on' : '', sub: x.testers.length + (x.testers.length === 1 ? ' tester, ' : ' testers, ') + n + (n === 1 ? ' bug' : ' bugs'),
+ticks: x.testers.reduce((a, y) => a.concat(this.ticksFor(y, tot)), []), pick: () => this.go(run || pau ? 'live' : 'findings', { sid: x.id, ti: 0, fsel: (this.found(x)[0] || {}).id || null, rt: 0, playing: false }) };
+}) };
+}),
+crumbA: inSession ? s.project : 'Probe', crumbB: inSession ? s.name : V === 'new' ? 'New session' : 'Settings', inSession,
+tabs: [['live', 'Live'], ['replay', 'Replay'], ['findings', 'Findings'], ['map', 'Map']].map(([id, n], i) => ({ n, sel: V === id, cls: V === id ? 'on' : '', tip: 'Press ' + (i + 1), count: id === 'findings' && found.length ? String(found.length) : '', cc: 'var(--bug)', go: () => this.go(id) })),
+elapsed: mmss(Math.max(...s.testers.map((x) => x.clock))), spend: '$' + spendOf(s).toFixed(2) + ' of $' + s.budget.toFixed(2),
+canRun: active, pauseIcon: running ? PAUSE : PLAY, pauseLabel: running ? 'Pause all' : 'Resume all', togglePause: () => this.togglePause(),
+stopAll: () => { this.setRun((x) => x.status === 'running' || x.status === 'paused' ? Object.assign({}, x, { status: 'stopped' }) : x); this.toast('Session stopped. The recording is saved on this computer.', 'Review findings', () => this.go('findings')); },
+isLive: V === 'live', single: !S.grid, grid: S.grid, toggleGrid: () => this.setState({ grid: !S.grid }),
+testers: s.testers.map((x, i) => {
+const e = events(x.script)[Math.max(0, x.idx)], sel = i === ti;
+return { name: x.name, role: x.role, sel, bg: sel && !S.grid ? 'var(--raise)' : 'transparent', edge: sel && !S.grid ? 'var(--tx)' : 'transparent', status: ST[x.status][0], sc: ST[x.status][1], fill: x.status === 'running' ? 'var(--live)' : 'transparent', now: x.status === 'running' ? phrase(x, e) : x.status === 'paused' ? 'Waiting for you to resume' : 'Recording saved', ticks: this.ticksFor(x, total), w: x.w, h: x.h, ev: { page: e.page, v: e.v, dt: e.dt, bug: !!(e.f && e.first) }, pick: () => this.setState({ ti: i, pin: null }), open: () => this.setState({ ti: i, pin: null, grid: false }) };
+}),
+pinned: S.pin !== null, unpin: () => this.setState({ pin: null }),
+cur: { name: t.name, host, path: PATHS[ev.page], time: mmss(ev.t), size: t.w + ' × ' + t.h, w: t.w, h: t.h, page: ev.page, v: ev.v, dt: ev.dt, bug: !!(ev.f && ev.first), tag: ev.f && ev.first ? FINDINGS[ev.f].note : this.tag(t, ev),
+canRun: t.status === 'running' || t.status === 'paused', ended: t.status === 'done' || t.status === 'stopped', icon: t.status === 'running' ? PAUSE : PLAY, toggleLabel: t.status === 'running' ? 'Pause' : 'Resume', toggle: () => setOne(ti, t.status === 'running' ? 'paused' : 'running'), stop: () => setOne(ti, 'stopped'),
+working: t.status === 'running' && S.pin === null, clock: mmss(t.clock), next: t.name + ' is deciding what to do next' },
+dockTabs: [['con', 'Console', con.length, errs ? 'var(--bug)' : 'var(--tx3)'], ['net', 'Network', net.length, 'var(--tx3)']].map(([id, n, count, cc]) => ({ n, count, cc, sel: S.dockTab === id, cls: S.dockTab === id ? 'on' : '', go: () => this.setState({ dockTab: id }) })),
+isConsole: S.dockTab === 'con', isNet: S.dockTab === 'net',
+conRows: con.map((e) => this.conRow(e)), netRows: net.map((e) => this.netRow(e)),
+tlTabs: [['all', 'All'], ['act', 'Actions'], ['obs', 'Notes']].map(([id, n]) => ({ n, sel: S.tl === id, cls: S.tl === id ? 'on' : '', go: () => this.setState({ tl: id }) })),
+timeline: E.slice(0, t.idx + 1).filter((e) => S.tl === 'all' || (S.tl === 'obs' ? e.obs : e.act)).map((e) => {
+const F = e.f && e.first ? FINDINGS[e.f] : null;
+return Object.assign({}, e, { time: mmss(e.t), c: e.obs ? 'var(--tx2)' : 'var(--tx)', bg: S.pin === e.k ? 'var(--raise)' : 'transparent', pick: () => this.setState({ pin: S.pin === e.k ? null : e.k, grid: false }), f: F ? { title: F.title, sev: F.sev, ver: F.ver.toLowerCase(), c: SEVC[F.sev], open: () => this.openFinding(e.f) } : null, notes: t.notes.filter((n) => n.k === e.k).map((n) => n.text) });
+}),
+steer: S.steer, setSteer: (e) => this.setState({ steer: e.target.value }),
+sendSteer: (e) => { e.preventDefault(); const text = S.steer.trim(); if (!text) return; this.patchTesters((x, i) => i === ti ? Object.assign({}, x, { notes: x.notes.concat({ k: x.idx, text }) }) : x); this.setState({ steer: '', tl: 'all' }); this.toast(t.name + ' will take this into account after the current step.'); },
+toast: S.toast
+};
+return Object.assign(base, this.moreVals({ s, t, ti, E, found, total, V, host, mac, phrase }));
+}
+conRow(e) { return { time: mmss(e.t), lv: e.con[0], msg: e.con[1], src: e.con[2], c: e.con[0] === 'error' ? 'var(--bug)' : e.con[0] === 'warn' ? 'var(--warn)' : 'var(--tx2)' }; }
+netRow(e) { const n = e.net; return { time: mmss(e.t), m: n[0], p: n[1], s: n[2], ty: n[3], d: n[4] + ' ms', c: n[2] >= 400 ? 'var(--bug)' : 'var(--tx)' }; }
+setupMore(st) {
+Object.assign(this.state, { rt: st === 'replay' ? 91 : 0, playing: false, speed: 1, insp: 'shot', ff: 'open', node: 'passengers', jr: '', hide: {}, mx: 13, my: 26, mk: 1, tab: 'prov', keyEdit: '', keyVal: '', keys: { Anthropic: 'a91f', OpenAI: '7c02' }, prefs: { verify: '3', agent: 'Claude Code', keep: '30 days', bodies: true, mask: true, localOnly: true, video: true, notify: true, testers: '3', bud: '$5' }, ports: { 'skerry-web': ':3000', 'skerry-admin': ':3100' },
+form: { mode: 'project', project: 'skerry-web', url: HOST, newName: '', newPath: '', newCmd: 'npm run dev', text: 'Book a ferry crossing the way a first-time visitor would, from search to confirmation. Then try to break the passenger, date and vehicle limits, and check the whole flow on a phone.', strats: ['Exploratory', 'Edge cases', 'Responsive'], views: ['Desktop', 'Phone'], model: 'Claude Sonnet 5.6', count: 3, budget: 5, mins: 10, err: '' } });
+this.mapRef = (el) => { this.mapEl = el; if (el) setTimeout(() => this.fitMap(), 0); };
+this.evRef = (el) => { this.evEl = el; };
+this.focusRef = (el) => { if (el && this.fEl !== el) { this.fEl = el; setTimeout(() => el.focus({ preventScroll: true }), 20); } if (!el) this.fEl = null; };
+}
+componentDidUpdate(pp, ps) {
+this.scrollLogs();
+if (this.state.view === 'replay' && this.evEl) {
+const el = this.evEl.querySelector('[data-cur="yes"]'), key = this.state.sid + this.state.ti + (el ? el.offsetTop : '');
+if (el && key !== this.evKey) { this.evKey = key; const y = el.offsetTop - this.evEl.offsetTop; if (y < this.evEl.scrollTop + 20 || y > this.evEl.scrollTop + this.evEl.clientHeight - 60) this.evEl.scrollTop = y - this.evEl.clientHeight / 2; }
+} else this.evKey = '';
+if (this.state.playing && !this.player) this.player = setInterval(() => this.setState((s) => { const end = this.endOf(s), rt = s.rt + 0.1 * s.speed; return rt >= end ? { rt: end, playing: false } : { rt }; }), 100);
+if (!this.state.playing && this.player) { clearInterval(this.player); this.player = null; }
+}
+fitMap() { const el = this.mapEl; if (!el || !el.clientWidth) return; const k = Math.max(0.4, Math.min(1.15, Math.floor(Math.min((el.clientWidth - 24) / 870, (el.clientHeight - 30) / 640) * 100) / 100)); this.setState({ mk: k, mx: Math.round((el.clientWidth - 870 * k) / 2), my: Math.round((el.clientHeight - 726 * k) / 2) }); }
+endOf(st) { return Math.max(10, ...this.sess(st).testers.map((t) => t.clock)); }
+curTester() { const s = this.sess(); return s.testers[Math.min(this.state.ti, s.testers.length - 1)]; }
+jump(d) {
+const t = this.curTester(), E = events(t.script).slice(0, t.idx + 1), r = this.state.rt;
+let i = 0; E.forEach((e, j) => { if (e.t <= r + 0.01) i = j; });
+this.setState({ rt: E[Math.max(0, Math.min(E.length - 1, i + d))].t, playing: false });
+}
+nextBug() {
+const all = this.found(this.sess()).slice().sort((a, b) => a.t - b.t), n = all.find((f) => f.t > this.state.rt + 0.5) || all[0];
+if (n) this.setState({ rt: n.t, ti: n.ti, playing: false }); else this.toast('No bugs in this recording yet.');
+}
+watch(id) { const f = this.found(this.sess()).find((x) => x.id === id); if (f) this.go('replay', { ti: f.ti, rt: Math.max(0, f.t - 8), playing: !this.reduced(), speed: 1 }); }
+shownFindings() {
+const s = this.sess(), S = this.state;
+return this.found(s).filter((f) => { const x = S.fstat[s.id + f.id]; return S.ff === 'open' ? !x : S.ff === 'accepted' ? x && x !== 'dismissed' : x === 'dismissed'; });
+}
+selFinding() { const L = this.shownFindings(); return L.find((f) => f.id === this.state.fsel) || L[0]; }
+mark(val) {
+const f = this.selFinding(); if (!f) return;
+const k = this.sess().id + f.id, L = this.shownFindings(), i = L.findIndex((x) => x.id === f.id), had = this.state.fstat[k], nv = had === val || (val === 'accepted' && had && had !== 'dismissed') ? null : val, nx = L[i + 1] || L[i - 1];
+this.setState({ fstat: Object.assign({}, this.state.fstat, { [k]: nv }), fsel: nx ? nx.id : f.id });
+this.toast(nv === 'accepted' ? 'Accepted. It is ready to export or send to an agent.' : nv === 'dismissed' ? 'Dismissed. Testers will not report it again.' : 'Moved back to open.', 'Undo', () => this.setState({ fstat: Object.assign({}, this.state.fstat, { [k]: had }), fsel: f.id }));
+}
+md(id) {
+const F = FINDINGS[id], f = this.found(this.sess()).find((x) => x.id === id) || { t: 0 };
+return '## ' + F.title + '\n\nSeverity: ' + F.sev + '\nStatus: ' + F.ver + ' (' + F.runs + ')\nWhere: ' + F.path + '\n\n### Steps\n' + F.steps.map((x, i) => (i + 1) + '. ' + x).join('\n') + '\n\n### Expected\n' + F.exp + '\n\n### Actual\n' + F.act + '\n\n### Evidence\n' + F.ev.map((x) => '- `' + x + '`').join('\n') + '\n\nRecording: probe://' + this.sess().id + '?t=' + Math.round(f.t);
+}
+exportText(ids, fmt) {
+if (fmt === 'JSON') return JSON.stringify(ids.map((id) => { const F = FINDINGS[id]; return { title: F.title, severity: F.sev, status: F.ver, path: F.path, expected: F.exp, actual: F.act, steps: F.steps, evidence: F.ev, source: F.where }; }), null, 2);
+if (fmt === 'Playwright stub') return ids.map((id) => { const F = FINDINGS[id]; return 'test(' + JSON.stringify(F.title) + ', async ({ page }) => {\n  await page.goto(' + JSON.stringify(HOST + F.path) + ');\n' + F.steps.map((x) => '  // ' + x).join('\n') + '\n  // Expect: ' + F.exp + '\n});'; }).join('\n\n');
+return ids.map((id) => this.md(id)).join('\n\n---\n\n');
+}
+openExport(ids) { if (ids.length) this.setState({ dlg: { mode: 'export', ids, pick: 'Markdown', text: this.exportText(ids, 'Markdown') }, playing: false }); }
+openAgent(id) { this.setState({ dlg: { mode: 'agent', ids: [id], pick: this.state.prefs.agent, text: 'Fix this bug in ' + this.sess().project + '. Start in ' + FINDINGS[id].where + '.\nAdd a regression test, then run `probe verify ' + id + '` to replay it.\n\n' + this.md(id) } }); }
+okDialog() {
+const d = this.state.dlg, s = this.sess();
+if (d.mode === 'agent') {
+this.setState({ dlg: null, ff: 'accepted', fsel: d.ids[0], fstat: Object.assign({}, this.state.fstat, { [s.id + d.ids[0]]: 'Sent to ' + d.pick }) });
+this.toast('Sent to ' + d.pick + '. Probe will replay the bug when the fix lands.'); this.focusRoot(); return;
+}
+const done = (ok) => { this.setState({ dlg: null }); this.toast(ok ? 'Copied ' + d.pick + ' to the clipboard.' : 'The clipboard is blocked here. Select the text and copy it.'); this.focusRoot(); };
+try { navigator.clipboard.writeText(d.text).then(() => done(true), () => { if (this.fEl) this.fEl.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; } done(ok); }); } catch (e) { done(false); }
+}
+keyMore(V, k) {
+if (V === 'findings') {
+const L = this.shownFindings(), f = this.selFinding(), i = f ? L.findIndex((x) => x.id === f.id) : -1;
+if (k === 'j' || k === 'k' || k === 'ArrowDown' || k === 'ArrowUp') { const n = L[i + (k === 'j' || k === 'ArrowDown' ? 1 : -1)]; if (n) this.setState({ fsel: n.id }); return true; }
+if (!f) return false;
+if (k === 'a') { this.mark('accepted'); return true; }
+if (k === 'd') { this.mark('dismissed'); return true; }
+if (k === 's') { this.openAgent(f.id); return true; }
+if (k === 'e') { this.openExport([f.id]); return true; }
+if (k === 'r') { this.watch(f.id); return true; }
+}
+if (V === 'replay') {
+if (k === ' ') { this.play(); return true; }
+if (k === 'ArrowLeft') { this.jump(-1); return true; }
+if (k === 'ArrowRight') { this.jump(1); return true; }
+if (k === 'b') { this.nextBug(); return true; }
+}
+return false;
+}
+play() { this.setState((s) => ({ playing: !s.playing, rt: !s.playing && s.rt >= this.endOf(s) - 0.2 ? 0 : s.rt })); }
+toolCall(t, e) {
+const pick = { open: 'navigate', click: 'click', tap: 'tap', 'double-click': 'click', type: 'type', select: 'select_option', press: 'press_key', observe: 'read_page', 'wait for': 'wait_for', 'scroll to': 'scroll_into_view' }[e.verb];
+const input = e.obs ? { mode: 'accessibility_tree' } : e.verb === 'open' ? { url: HOST + e.target } : e.verb === 'press' ? { key: e.target } : Object.assign({ target: e.target }, e.detail && (e.verb === 'type' || e.verb === 'select') ? { value: e.detail } : {}, e.verb === 'double-click' ? { click_count: 2, delay_ms: 80 } : {});
+const res = Object.assign({ ok: e.f !== 'F3', url: HOST + PATHS[e.page] }, e.net ? { requests: [e.net[0] + ' ' + e.net[1] + ' ' + e.net[2]] } : {}, e.con && e.con[0] !== 'info' ? { console: e.con[1] } : {});
+return 'browser.' + pick + '\n\ninput ' + JSON.stringify(input, null, 2) + '\n\nresult ' + JSON.stringify(res, null, 2) + '\n\nmodel   ' + t.model + '\nviewport ' + t.w + ' × ' + t.h;
+}
+planOf(f) {
+const map = { Exploratory: ['explore', 'First-time visitor'], Functional: ['explore', 'Core journey'], 'Edge cases': ['edge', 'Edge cases'], Responsive: ['responsive', 'Responsive'] }, sz = { Desktop: [1280, 800], Tablet: [768, 1024], Phone: [390, 844] }, names = ['Wren', 'Otis', 'Juno', 'Pike', 'Sol', 'Mara'];
+const big = f.views.filter((v) => v !== 'Phone'), small = f.views.filter((v) => v !== 'Desktop');
+return Array.from({ length: f.count }, (_, i) => {
+const st = f.strats[i % Math.max(1, f.strats.length)] || 'Exploratory', pool = st === 'Responsive' ? (small.length ? small : f.views) : (big.length ? big : f.views), vp = pool[(st === 'Responsive' ? small.length - 1 + i * 0 : Math.floor(i / Math.max(1, f.strats.length))) % pool.length] || 'Desktop';
+return { name: names[i], role: map[st][1], script: map[st][0], w: sz[vp][0], h: sz[vp][1], size: sz[vp][0] + ' × ' + sz[vp][1] };
+});
+}
+launch(e) {
+if (e) e.preventDefault();
+const f = this.state.form, bad = (err) => this.setState({ form: Object.assign({}, f, { err }) });
+if (!f.strats.length) return bad('Choose at least one strategy.');
+if (!f.views.length) return bad('Choose at least one viewport.');
+if (!f.text.trim()) return bad('Write what the testers should do.');
+if (f.mode === 'create' && !f.newName.trim()) return bad('Name the new project.');
+let host = f.mode === 'project' ? 'http://localhost' + this.state.ports[f.project] : f.url.trim().replace(/\/$/, '');
+if (!/^https?:\/\/[^\s/]+/.test(host)) return bad('Enter a full URL, such as http://localhost:3000.');
+const short = host.replace(/^https?:\/\//, ''), project = f.mode === 'project' ? f.project : f.mode === 'create' ? f.newName.trim() : short;
+const id = 's' + Date.now(), name = f.text.trim().split(/[.,\n]/)[0].slice(0, 80);
+const testers = this.planOf(f).map((p) => tester(p.name, p.role, p.script, 0, p.w, p.h, f.model, 'running'));
+testers.forEach((t) => { t.idx = 0; t.clock = 0; });
+const ses = { id, project, name, age: 'live', budget: Number(f.budget), base: 0, host, testers };
+this.sim = true;
+this.setState((s) => ({ sessions: [ses].concat(s.sessions), sid: id, ti: 0, pin: null, grid: false, view: 'live', rt: 0, fsel: null, ff: 'open', form: Object.assign({}, f, { err: '' }), openP: Object.assign({}, s.openP, { [project]: true }), ports: Object.assign({}, s.ports, { [project]: ':' + (short.split(':')[1] || '443').split('/')[0] }) }));
+this.toast(testers.length + (testers.length === 1 ? ' tester' : ' testers') + ' launched against ' + short + '.');
+this.focusRoot();
+}
+moreVals(c) {
+const V = c.V;
+return Object.assign({ isNew: V === 'new', isReplay: V === 'replay', isFind: V === 'findings', isMap: V === 'map', isSet: V === 'settings', evRef: this.evRef, mapRef: this.mapRef, focusRef: this.focusRef, stop: (e) => e.stopPropagation(), launch: (e) => this.launch(e), formKey: (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) this.launch(e); }, f: {}, rp: { ev: {}, pv: {} }, fd: {}, mp: { n: {} }, st: {}, pal: null, dlg: null },
+V === 'new' ? { f: this.formVals() } : {}, V === 'replay' ? { rp: this.replayVals(c) } : {}, V === 'findings' ? { fd: this.findVals(c) } : {}, V === 'map' ? { mp: this.mapVals(c) } : {}, V === 'settings' ? { st: this.setVals(c) } : {}, this.overVals(c));
+}
+opts(list, cur, go) { return list.map((n) => ({ n, sel: n === cur, cls: n === cur ? 'on' : '', go: () => go(n) })); }
+formVals() {
+const f = this.state.form, set = (x) => this.setState({ form: Object.assign({}, this.state.form, { err: '' }, x) }), inp = (k) => (e) => set({ [k]: e.target.value });
+const flip = (k, n) => set({ [k]: f[k].includes(n) ? f[k].filter((x) => x !== n) : f[k].concat(n) });
+const plan = this.planOf(f), est = Math.min(f.budget, f.count * f.mins * 0.11), target = f.mode === 'project' ? f.project : f.url;
+return { modes: [['project', 'Project'], ['create', 'New project'], ['url', 'URL only']].map(([id, n]) => ({ n, sel: f.mode === id, cls: f.mode === id ? 'on' : '', go: () => set({ mode: id }) })),
+isProject: f.mode === 'project', isCreate: f.mode === 'create', isUrl: f.mode === 'url',
+projects: Object.keys(this.state.ports).filter((n) => !/[.:]/.test(n)).map((n) => ({ n, path: '~/code/' + n, url: 'localhost' + this.state.ports[n], sel: f.project === n, cls: f.project === n ? 'on' : '', dot: f.project === n ? 'var(--tx)' : 'transparent', go: () => set({ project: n }) })),
+newName: f.newName, setName: inp('newName'), newPath: f.newPath, setPath: inp('newPath'), newCmd: f.newCmd, setCmd: inp('newCmd'), url: f.url, setUrl: inp('url'), text: f.text, setText: inp('text'),
+strats: [['Exploratory', 'Wander like a new visitor and follow whatever looks interesting'], ['Functional', 'Complete the journeys you describe, step by step'], ['Edge cases', 'Enter odd values, repeat actions, go back at the wrong time'], ['Responsive', 'Repeat the journey on small screens and check reach and overlap']].map(([n, d]) => { const sel = f.strats.includes(n); return { n, d, sel, bg: sel ? 'var(--btn)' : 'transparent', bd: sel ? 'var(--btn)' : 'var(--line2)', go: () => flip('strats', n) }; }),
+views: [['Desktop', '1280 × 800'], ['Tablet', '768 × 1024'], ['Phone', '390 × 844']].map(([n, d]) => ({ n, d, sel: f.views.includes(n), cls: f.views.includes(n) ? 'on' : '', go: () => flip('views', n) })),
+models: [['Claude Sonnet 5.6', 'Anthropic, your API key'], ['Claude Code', 'Your subscription, through the CLI'], ['Codex CLI', 'Your subscription, through the CLI'], ['Ollama', 'Runs on this computer, no cost']].map(([n, d]) => ({ n, d, sel: f.model === n, cls: f.model === n ? 'on' : '', bd: f.model === n ? 'var(--tx2)' : 'var(--line2)', go: () => set({ model: n }) })),
+limits: [{ n: 'Testers', min: 1, max: 6, step: 1, v: f.count, t: String(f.count), set: (e) => set({ count: Number(e.target.value) }) }, { n: 'Budget', min: 1, max: 25, step: 1, v: f.budget, t: '$' + f.budget + '.00', set: (e) => set({ budget: Number(e.target.value) }) }, { n: 'Time limit', min: 5, max: 60, step: 5, v: f.mins, t: f.mins + ' min', set: (e) => set({ mins: Number(e.target.value) }) }],
+plan, summary: f.model === 'Ollama' ? 'Runs locally at no cost and stops after ' + f.mins + ' minutes.' : f.model.startsWith('Claude S') ? 'Likely to cost about $' + est.toFixed(2) + '. Stops at $' + f.budget + '.00 or ' + f.mins + ' minutes, whichever comes first.' : 'Counts toward your ' + f.model + ' subscription. Stops after ' + f.mins + ' minutes.',
+cmd: 'probe run ' + target + ' \\\n  --testers ' + f.count + ' --budget ' + f.budget + ' --max-minutes ' + f.mins + ' \\\n  --strategy ' + (f.strats.map((x) => x.toLowerCase().replace(' ', '-')).join(',') || 'none') + ' \\\n  --viewport ' + (f.views.map((x) => x.toLowerCase()).join(',') || 'none'),
+err: f.err, launchLabel: 'Launch ' + f.count + (f.count === 1 ? ' tester' : ' testers') };
+}
+replayVals({ s, t, ti, E }) {
+const S = this.state, L = E.slice(0, t.idx + 1), end = this.endOf(), rt = Math.min(S.rt, end);
+let i = 0; L.forEach((e, j) => { if (e.t <= rt + 0.01) i = j; });
+const ev = L[i], pv = L[Math.max(0, i - 1)], go = (x) => () => this.setState({ rt: x, playing: false }), F = ev.f && ev.first ? FINDINGS[ev.f] : null, gap = end > 240 ? 60 : end > 100 ? 15 : 10;
+const seen = L.slice(0, i + 1);
+return { ev, pv, w: t.w, h: t.h, sh: t.w < 600 ? 300 : 190, bug: !!F, tag: F ? F.note : this.tag(t, ev),
+icon: S.playing ? PAUSE : PLAY, playLabel: S.playing ? 'Pause' : 'Play', toggle: () => this.play(), prev: () => this.jump(-1), next: () => this.jump(1), nextBug: () => this.nextBug(), time: mmss(rt), total: mmss(end), x: (rt / end * 100).toFixed(3) + '%', max: Math.round(end), val: Math.round(rt),
+speeds: [0.5, 1, 2, 4].map((n) => ({ n: n + '×', sel: S.speed === n, cls: S.speed === n ? 'on' : '', go: () => this.setState({ speed: n }) })),
+lanes: s.testers.map((x, j) => ({ name: x.name, sel: j === ti, cls: j === ti ? 'on' : '', op: j === ti ? 1 : 0.55, ticks: this.ticksFor(x, end, rt), go: () => this.setState({ ti: j }) })),
+marks: Array.from({ length: Math.floor(end * 0.96 / gap) + 1 }, (_, j) => ({ x: (j * gap / end * 100) + '%', n: mmss(j * gap) })),
+seek: (e) => this.setState({ rt: Number(e.target.value), playing: false }),
+scrub: (e) => {
+e.preventDefault(); const el = e.currentTarget, r = el.getBoundingClientRect(); el.focus({ preventScroll: true });
+const lane = Math.max(0, Math.min(s.testers.length - 1, Math.floor((e.clientY - r.top) / r.height * s.testers.length)));
+const at = (x) => Math.max(0, Math.min(end, (x - r.left) / r.width * end));
+const near = events(s.testers[lane].script).slice(0, s.testers[lane].idx + 1).find((q) => Math.abs(q.t - at(e.clientX)) < end * 0.006);
+this.setState({ ti: lane, rt: near ? near.t : at(e.clientX), playing: false });
+const mv = (q) => this.setState({ rt: at(q.clientX) }), up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
+window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+},
+events: L.map((e, j) => { const X = e.f && e.first ? FINDINGS[e.f] : null; return Object.assign({}, e, { time: mmss(e.t), cur: j === i ? 'yes' : 'no', bg: j === i ? 'var(--raise)' : 'transparent', op: 1, c: j > i ? 'var(--tx3)' : e.obs ? 'var(--tx2)' : 'var(--tx)', go: go(e.t), fl: X ? X.sev + ': ' + X.title : '', fc: X ? SEVC[X.sev] : '' }); }),
+tabs: [['shot', 'Screenshots'], ['call', 'Tool call'], ['con', 'Console'], ['net', 'Network']].map(([id, n]) => ({ n, sel: S.insp === id, cls: S.insp === id ? 'on' : '', go: () => this.setState({ insp: id }) })),
+tShot: S.insp === 'shot', tCall: S.insp === 'call', tCon: S.insp === 'con', tNet: S.insp === 'net', call: this.toolCall(t, ev),
+con: seen.filter((e) => e.con).reverse().map((e) => Object.assign(this.conRow(e), { go: go(e.t) })), net: seen.filter((e) => e.net).reverse().map((e) => Object.assign(this.netRow(e), { go: go(e.t) })) };
+}
+findVals({ s, found }) {
+const S = this.state, stat = (id) => S.fstat[s.id + id], L = this.shownFindings(), f = this.selFinding(), H = { Critical: '48px', High: '34px', Medium: '20px', Low: '10px' };
+const n = { open: found.filter((x) => !stat(x.id)).length, dismissed: found.filter((x) => stat(x.id) === 'dismissed').length };
+n.accepted = found.length - n.open - n.dismissed;
+const out = { filters: [['open', 'Open'], ['accepted', 'Accepted'], ['dismissed', 'Dismissed']].map(([id, nm]) => ({ n: nm, c: n[id], sel: S.ff === id, cls: S.ff === id ? 'on' : '', go: () => this.setState({ ff: id }) })),
+exportAll: () => { const ids = found.filter((x) => stat(x.id) !== 'dismissed').map((x) => x.id); if (ids.length) this.openExport(ids); else this.toast('There are no bugs to export yet.'); },
+list: L.map((x) => { const F = FINDINGS[x.id], st = stat(x.id); return { title: F.title, sev: F.sev, ver: F.ver, path: F.path, c: SEVC[F.sev], h: H[F.sev], st: st && st.startsWith('Sent') ? st : '', cls: f && x.id === f.id ? 'on' : '', go: () => this.setState({ fsel: x.id }) }; }),
+none: !L.length, noneText: !found.length ? 'No bugs found yet. They appear here as testers confirm them.' : S.ff === 'open' ? 'Every bug has been reviewed.' : 'Nothing here yet.', has: !!f };
+if (!f) return out;
+const F = FINDINGS[f.id], st = stat(f.id), t = s.testers[f.ti], acc = st && st !== 'dismissed', phone = (F.w || 1280) < 600;
+return Object.assign(out, { sev: F.sev, c: SEVC[F.sev], ver: F.ver, runs: F.runs, by: t.name, time: mmss(f.t), path: F.path, title: F.title, exp: F.exp, act: F.act, steps: F.steps, ev: F.ev, where: F.where, note: F.note, page: F.page, v: F.v, dt: F.dt, w: F.w || 1280, vh: F.h || 800, sh: phone ? 560 : 420,
+accCls: acc ? '' : 'p', accLabel: acc ? 'Reopen' : 'Accept', disLabel: st === 'dismissed' ? 'Reopen' : 'Dismiss', accept: () => this.mark('accepted'), dismiss: () => this.mark('dismissed'), send: () => this.openAgent(f.id), export: () => this.openExport([f.id]), watch: () => this.watch(f.id) });
+}
+mapVals({ s, found }) {
+const S = this.state, all = [];
+s.testers.forEach((t, ti) => events(t.script).slice(0, t.idx + 1).forEach((e) => all.push({ t, ti, e })));
+const pageOf = { home: 'home', sailings: 'sailings', passengers: 'passengers', vehicle: 'vehicle', payment: 'payment', confirm: 'confirm', manage: 'manage', blank: 'lost' };
+const on = (n) => all.filter(({ e }) => n.test ? n.test(e) : n.f ? e.f === n.f || (n.id === 'lost' && e.page === 'blank') : pageOf[e.page] === n.id);
+const N = NODES.map((n) => { const A = on(n), hit = n.f ? found.some((x) => x.id === n.f) : A.length > 0; return Object.assign({}, n, { A, status: hit ? (n.f ? 'failed' : 'tested') : 'unexplored' }); });
+const by = {}; N.forEach((n) => { by[n.id] = n; });
+const C = { tested: 'var(--tx2)', unexplored: 'var(--tx3)', failed: 'var(--bug)' }, G = { tested: 'M3 8.5l3.200 3.200L13 4.500', unexplored: 'M8 2.500a5.500 5.500 0 1 0 .01 0', failed: 'M4 4l8 8M12 4l-8 8' };
+const J = JOURNEYS[S.jr], sel = by[S.node] || by.home;
+const op = (n) => S.hide[n.status] ? 0.12 : J && !J.includes(n.id) ? 0.35 : 1;
+const zoom = (d) => () => this.setState((q) => ({ mk: Math.max(0.4, Math.min(2, Math.round((q.mk + d) * 10) / 10)) }));
+const label = { tested: 'Tested', unexplored: 'Unexplored', failed: 'Failed path' };
+const ids = found.filter((x) => FINDINGS[x.id] && (sel.f ? sel.f === x.id : (sel.bugs || []).includes(x.id)));
+return { x: S.mx, y: S.my, k: S.mk, pct: Math.round(S.mk * 100) + '%', inn: zoom(0.1), out: zoom(-0.1), reset: () => this.fitMap(),
+pan: (e) => { if (e.target.closest('button')) return; const x0 = e.clientX - S.mx, y0 = e.clientY - S.my, mv = (q) => this.setState({ mx: q.clientX - x0, my: q.clientY - y0 }), up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); }; window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); },
+journeys: Object.keys(JOURNEYS).map((n) => ({ n, sel: S.jr === n, cls: S.jr === n ? 'on' : '', go: () => this.setState({ jr: S.jr === n ? '' : n }) })),
+legend: ['tested', 'unexplored', 'failed'].map((k) => ({ n: { tested: 'Tested', unexplored: 'Unexplored', failed: 'Failed' }[k], c: C[k], d: G[k], count: N.filter((n) => n.status === k).length, sel: !S.hide[k], op: S.hide[k] ? 0.45 : 1, go: () => this.setState({ hide: Object.assign({}, S.hide, { [k]: !S.hide[k] }) }) })),
+edges: EDGES.map(([a, b, d]) => { const A = by[a], B = by[b], st = B.status, inJ = J && J.includes(a) && J.includes(b) && Math.abs(J.indexOf(a) - J.indexOf(b)) === 1; return { d, c: inJ ? 'var(--tx)' : st === 'failed' ? 'var(--bug)' : st === 'tested' ? 'var(--tx3)' : 'var(--line2)', w: inJ ? 2.2 : 1.3, dash: st === 'unexplored' ? '4 4' : 'none', op: S.hide[st] || S.hide[A.status] ? 0.12 : J && !inJ ? 0.35 : 1 }; }),
+nodes: N.map((n) => ({ n: n.n, p: n.p, x: n.x, y: n.y, d: G[n.status], ic: C[n.status], bc: n.id === sel.id ? 'var(--tx)' : n.status === 'failed' ? 'var(--bug)' : 'var(--line2)', bs: n.status === 'unexplored' ? 'dashed' : 'solid', bg: n.id === sel.id ? 'var(--raise)' : 'var(--bg)', r: n.state ? '14px' : '4px', ring: n.id === sel.id ? '0 0 0 1px var(--tx)' : 'none', op: op(n), sel: n.id === sel.id, who: s.testers.filter((t) => { const e = events(t.script)[t.idx]; return (t.status === 'running' || t.status === 'paused') && pageOf[e.page] === n.id; }).map((t) => t.name).join(', '), go: () => this.setState({ node: n.id }) })),
+n: { n: sel.n, p: sel.p, status: label[sel.status], c: C[sel.status], desc: sel.status === 'unexplored' ? 'No tester has reached this ' + (sel.state ? 'state' : 'page') + ' in this session.' : sel.desc },
+hasF: ids.length > 0, finds: ids.map((x) => ({ title: FINDINGS[x.id].title, sev: FINDINGS[x.id].sev, c: SEVC[FINDINGS[x.id].sev], go: () => this.go('findings', { fsel: x.id, ff: 'open' }) })),
+hasA: sel.A.length > 0, acts: sel.A.slice(-9).reverse().map(({ t, ti, e }) => ({ who: t.name, text: e.obs ? 'Read the page' : e.verb[0].toUpperCase() + e.verb.slice(1) + ' ' + e.target, time: mmss(e.t), go: () => this.go('replay', { ti, rt: e.t, playing: false }) })),
+sendHere: () => this.go('new', { form: Object.assign({}, S.form, { mode: 'project', project: S.ports[s.project] ? s.project : S.form.project, count: 1, text: 'Go to ' + (sel.state ? sel.n.toLowerCase() + ' on ' + sel.p : sel.p) + ' and test it thoroughly. Report anything that blocks a visitor.' }) }) };
+}
+setVals({ mac }) {
+const S = this.state, pr = S.prefs, setP = (k, v) => this.setState({ prefs: Object.assign({}, this.state.prefs, { [k]: v }) }), mod = mac ? '⌘' : 'Ctrl ';
+const seg = (n, d, k, list) => ({ n, d, seg: this.opts(list, pr[k], (v) => setP(k, v)) });
+const sw = (n, d, k) => ({ n, d, sw: true, on: pr[k], flip: () => setP(k, !pr[k]), track: pr[k] ? 'var(--btn)' : 'transparent', tb: pr[k] ? 'var(--btn)' : 'var(--tx3)', knob: pr[k] ? '17px' : '3px', kc: pr[k] ? 'var(--btx)' : 'var(--tx2)' });
+const prov = (n, d) => { const k = S.keys[n], ed = S.keyEdit === n; return { n, d, val: k && !ed ? '•••• ' + k : '', vc: 'var(--tx2)', edit: ed, kv: S.keyVal, setKey: (e) => this.setState({ keyVal: e.target.value }), save: (e) => { e.preventDefault(); const v = S.keyVal.trim(); this.setState({ keyEdit: '', keyVal: '', keys: v ? Object.assign({}, S.keys, { [n]: v.slice(-4) }) : S.keys }); if (v) this.toast(n + ' key saved.'); }, btn: ed ? 'Cancel' : k ? 'Replace' : 'Add key', act: () => this.setState({ keyEdit: ed ? '' : n, keyVal: '' }) }; };
+const T = {
+prov: ['AI providers', 'Keys are kept in your system keychain and sent only to the provider they belong to.', [prov('Anthropic', 'Claude Opus 5.6, Sonnet 5.6 and Haiku 5.5'), prov('OpenAI', 'Any vision model on your account'), prov('Google', 'Gemini models with vision'), prov('OpenRouter', 'One key for many providers'), { n: 'Ollama', d: 'http://localhost:11434', val: 'Running, 2 vision models', vc: 'var(--live)' }]],
+cli: ['Agent CLIs', 'Probe signs in through each tool, so testers and fixes can use the subscription you already pay for.', [{ n: 'Claude Code', d: '/usr/local/bin/claude', val: 'Signed in', vc: 'var(--live)' }, { n: 'Codex CLI', d: '/usr/local/bin/codex', val: 'Signed in', vc: 'var(--live)' }, { n: 'OpenCode', d: 'Not found on your PATH', btn: 'Locate', act: () => this.toast('In the app, this opens a file picker for the opencode binary.') }, seg('Send fixes to', 'Preselected when you send a bug to a coding agent', 'agent', ['Claude Code', 'Codex CLI'])]],
+test: ['Testing defaults', 'New sessions start with these. You can change them each time.', [seg('Testers', 'How many run side by side', 'testers', ['1', '3', '5']), seg('Budget', 'Testers stop when the session reaches it', 'bud', ['$2', '$5', '$10']), seg('Replays to verify a bug', 'A bug is marked verified when every replay reproduces it', 'verify', ['1', '3', '5']), sw('Local addresses only', 'Block testers from leaving localhost and private networks', 'localOnly'), sw('Notify when a critical bug is found', 'Shows a system notification while Probe is in the background', 'notify')]],
+store: ['Storage and recording', 'Recordings stay on this computer.', [{ n: 'Recordings folder', d: '~/Probe/recordings', val: '4.2 GB used', vc: 'var(--tx2)', btn: 'Change', act: () => this.toast('In the app, this opens a folder picker.') }, seg('Keep recordings for', 'Accepted bugs keep their recording until you delete them', 'keep', ['7 days', '30 days', 'Forever']), sw('Record video', 'Screenshots are always kept for each step', 'video'), sw('Save request and response bodies', 'Needed to inspect payloads during replay', 'bodies'), sw('Hide passwords and card numbers', 'Replaced before anything is written or sent to a model', 'mask')]],
+look: ['Appearance', 'Applies to this window straight away.', [{ n: 'Theme', d: 'Dark is the default', seg: this.opts(['Dark', 'Light'], (S.theme || this.props.theme || 'dark') === 'dark' ? 'Dark' : 'Light', (v) => this.setState({ theme: v.toLowerCase() })) }, { n: 'Panel layout', d: 'Drag any divider to resize. Reset puts every panel back.', btn: 'Reset panels', act: () => { this.setState({ sideW: 248, rightW: 344, dockH: 178, side: true, right: true, dock: true }); this.toast('Panels are back to their original sizes.'); } }]],
+keys: ['Keyboard shortcuts', 'Every action in Probe can be reached from the keyboard.', []]
+};
+const cur = T[S.tab];
+return { tabs: Object.keys(T).map((id) => ({ n: T[id][0], sel: id === S.tab, cls: id === S.tab ? 'on' : '', c: id === S.tab ? 'var(--tx)' : 'var(--tx2)', go: () => this.setState({ tab: id }) })), title: cur[0], intro: cur[1], rows: cur[2],
+keys: S.tab !== 'keys' ? null : [['Search or run a command', 'Anywhere', mod + 'K'], ['Live, Replay, Findings, Map', 'Anywhere', '1 2 3 4'], ['New session', 'Anywhere', 'N'], ['Settings', 'Anywhere', ','], ['Show or hide the sidebar', 'Anywhere', '['], ['Pause or resume all testers', 'Live', 'Space'], ['Next tester', 'Live, Replay', 'T'], ['Show all testers', 'Live', 'G'], ['Console and network panel', 'Live', ']'], ['Timeline panel', 'Live', '\\'], ['Play or pause', 'Replay', 'Space'], ['Previous or next step', 'Replay', '← →'], ['Next bug', 'Replay', 'B'], ['Next or previous bug', 'Findings', 'J K'], ['Accept, dismiss', 'Findings', 'A D'], ['Send to agent, export', 'Findings', 'S E'], ['Replay the bug', 'Findings', 'R'], ['Launch session', 'New session', mod + '↵']].map(([n, w, k]) => ({ n, w, k })) };
+}
+overVals({ s, found, mac }) {
+const S = this.state, d = S.dlg, out = {};
+if (S.pal) {
+const close = () => { this.setState({ pal: null }); this.focusRoot(); };
+const all = [['New session', 'N', () => this.go('new')], ['Go to Live', '1', () => this.go('live')], ['Go to Replay', '2', () => this.go('replay')], ['Go to Findings', '3', () => this.go('findings')], ['Go to Map', '4', () => this.go('map')], ['Pause or resume all testers', 'Space', () => this.togglePause()], ['Show all testers side by side', 'G', () => this.go('live', { grid: true })], ['Export all bugs', '', () => this.openExport(found.map((f) => f.id))], ['Switch between dark and light', '', () => this.setState({ theme: (S.theme || this.props.theme || 'dark') === 'dark' ? 'light' : 'dark' })], ['Settings', ',', () => this.go('settings')], ['Keyboard shortcuts', '', () => this.go('settings', { tab: 'keys' })]]
+.concat(found.map((f) => ['Bug: ' + FINDINGS[f.id].title, '', () => this.openFinding(f.id)]), S.sessions.map((x) => ['Session: ' + x.name, '', () => this.go('live', { sid: x.id, ti: 0, rt: 0 })]));
+const q = S.pal.q.toLowerCase(), items = all.filter((c) => c[0].toLowerCase().includes(q)), i = Math.min(S.pal.i, Math.max(0, items.length - 1)), run = (c) => { close(); setTimeout(c[2], 0); };
+out.pal = { q: S.pal.q, close, none: !items.length, set: (e) => this.setState({ pal: { q: e.target.value, i: 0 } }), items: items.map((c, j) => ({ n: c[0], k: c[1], cls: i === j ? 'on' : '', go: () => run(c) })),
+key: (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); this.setState({ pal: { q: S.pal.q, i: Math.max(0, Math.min(items.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1))) } }); } else if (e.key === 'Enter' && items[i]) { e.preventDefault(); run(items[i]); } } };
+}
+if (d) {
+const ag = d.mode === 'agent', list = ag ? ['Claude Code', 'Codex CLI'] : ['Markdown', 'JSON', 'Playwright stub'];
+out.dlg = { title: ag ? 'Send to a coding agent' : d.ids.length === 1 ? 'Export bug' : 'Export ' + d.ids.length + ' bugs', label: ag ? 'Prompt for the agent' : 'Export text', opts: this.opts(list, d.pick, (n) => this.setState({ dlg: Object.assign({}, d, { pick: n, text: ag ? d.text : this.exportText(d.ids, n) }) })), text: d.text, set: (e) => this.setState({ dlg: Object.assign({}, d, { text: e.target.value }) }), hint: ag ? 'Opens a new agent session in ~/code/' + s.project + '.' : 'Links to recordings open in Probe on this computer.', okLabel: ag ? 'Send to ' + d.pick : 'Copy ' + d.pick, close: () => { this.setState({ dlg: null }); this.focusRoot(); }, ok: () => this.okDialog() };
+}
+return out;
+}
+}
+</script>
+</body>
+</html>
