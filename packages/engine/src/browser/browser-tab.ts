@@ -5,7 +5,7 @@ import { SecretMask } from '../safety/secret-mask.ts';
 import { type BrowserState, findTokens } from './browser-state.ts';
 import { type ActivityListeners, type ActivityLogs, PageActivity } from './page-activity.ts';
 import { assertActionAllowed, findActionElement, type PageActionContext, performAction } from './page-actions.ts';
-import { isRepeatedKey, pressRepeatedly } from './repeated-key.ts';
+import { isRepeatedKey, type KeyPresses, pressRepeatedly } from './repeated-key.ts';
 import { ScopeGuard } from './scope-guard.ts';
 
 const LARGEST_TOUCH_WIDTH = 768;
@@ -30,9 +30,9 @@ export interface BrowserTab {
   logs: ActivityLogs;
   /**
    * Performs one action and waits for the page to settle. Pass the element when it is already known.
-   * For a repeated key it returns the controls that had focus on the way, in order.
+   * For a repeated key it returns where that led, otherwise null.
    */
-  act: (action: ReplayAction, knownElement?: PageElement) => Promise<string[]>;
+  act: (action: ReplayAction, knownElement?: PageElement) => Promise<KeyPresses | null>;
   close: () => Promise<void>;
 }
 
@@ -62,9 +62,9 @@ export async function openTab(browser: Browser, options: OpenTabOptions): Promis
     scopeGuard.blockedNavigation = '';
     const element = knownElement ?? (await findActionElement(page, action));
     await assertActionAllowed(actionContext, action, element);
-    let focusPath: string[] = [];
+    let keyPresses: KeyPresses | null = null;
     try {
-      if (isRepeatedKey(action)) focusPath = await pressRepeatedly(actionContext, action, activity, element);
+      if (isRepeatedKey(action)) keyPresses = await pressRepeatedly(actionContext, action, activity, element);
       else {
         await performAction(actionContext, action, element);
         await activity.waitUntilSettled();
@@ -74,7 +74,7 @@ export async function openTab(browser: Browser, options: OpenTabOptions): Promis
       throw error;
     }
     scopeGuard.throwIfNavigationBlocked();
-    return focusPath;
+    return keyPresses;
   }
 
   return { page, mask, logs: activity.logs, act, close: () => context.close().catch(() => {}) };

@@ -116,7 +116,9 @@ Each tester has its own process, scratch directory and MCP token. The readiness 
 
 **Timeline notes:** every action accepts `saw`, a first-person remark that becomes its own note without an extra model turn.
 
-**Repeated keys:** `press_key` takes `until`, the name of the control to stop at, or `times` (up to 20), so moving to a control 14 stops away costs one model turn instead of 14. The page gets to react after each press, the result lists the controls that had focus on the way, and the step is stored and replayed as one action. Enter and Space cannot be repeated, because each press can activate something else. It ends early when a press changes the address.
+**Repeated keys:** `press_key` takes `until`, the full name of the control to stop at, and `times` (up to 20), so moving to a control 14 stops away costs one model turn instead of 14. With both, `times` is the limit. The page gets to react after each press, the result lists the controls that had focus on the way, and the step is stored and replayed as one action. Enter and Space cannot be repeated, because each press can activate something else. It ends early when a press changes the address.
+
+Names come from the browser's accessibility data, as in the page snapshot, also inside iframes and for the active option of a combobox (`aria-activedescendant`). They are masked before they are shortened, and field values are left out. When `until` is not reached the step fails and says so. What is recorded depends on that: a reached control is stored by its full name, and a replay that does not get there fails too. Otherwise only the number of presses is stored, which replays like that many single presses.
 
 **What a tester can click:** the compact page keeps refs for controls, canvas nodes (`group`), list options, elements with a hand cursor (marked `clickable`) and cells that hold only an icon.
 

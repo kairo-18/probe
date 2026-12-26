@@ -2,6 +2,7 @@ import type { Box, ExplorationMap, Finding, ProbeEvent, ReplayAction, SessionSum
 import type { BrowserTab } from '../browser/browser-tab.ts';
 import { findCoveringElement, locateByRef, measureBox } from '../browser/elements.ts';
 import type { ActivityLogs } from '../browser/page-activity.ts';
+import type { KeyPresses } from '../browser/repeated-key.ts';
 import { recordVisit } from '../exploration/exploration-map.ts';
 import { pagePath, routeKey } from '../exploration/page-identity.ts';
 import { wrapUntrusted } from '../safety/untrusted-content.ts';
@@ -163,17 +164,14 @@ export class StepExecutor {
   private async performBrowserAction(step: Step, outcome: StepOutcome, call: PreparedToolCall, action: ReplayAction) {
     const { tab, history } = this.options;
     const pathBefore = this.currentPath();
-    const focusPath = await tab.act(action, call.element);
-    if (focusPath.length) {
-      outcome.detail += ` × ${focusPath.length}`;
-      outcome.observed = 'Focus went to: ' + focusPath.join(' > ');
-    }
+    const keyPresses = await tab.act(action, call.element);
+    if (keyPresses) describeKeyPresses(outcome, keyPresses);
     if (outcome.box && call.element) {
       // The screenshot shows the state after the step: drop the highlight when it moved to another page.
       const isSamePage = this.currentPath() === pathBefore;
       outcome.box = (await measureBox(call.element)) ?? (isSamePage ? outcome.box : null);
     }
-    history.addAction(step.number, action);
+    history.addAction(step.number, keyPresses?.recorded ?? action);
   }
 
   private async acceptReport(step: Step, outcome: StepOutcome) {
@@ -395,4 +393,13 @@ export class StepExecutor {
   private throwIfStopped() {
     if (this.options.isStopped()) throw Error('Stopped');
   }
+}
+
+/** The step failed when it did not get where it was sent, although the keys were pressed. */
+function describeKeyPresses(outcome: StepOutcome, { focusPath, missedControl }: KeyPresses) {
+  outcome.detail += ` × ${focusPath.length}`;
+  outcome.observed = 'Focus went to: ' + focusPath.join(' > ');
+  if (missedControl === null) return;
+  outcome.ok = false;
+  outcome.advice += 'The control in until was not reached. Focus is on the last one listed. Use its full name.\n';
 }

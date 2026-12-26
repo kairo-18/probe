@@ -92,7 +92,7 @@ export const TOOLS: Record<string, ToolDefinition> = {
   },
   press_key: {
     description:
-      'Press Enter, Tab, etc., optionally on a control. To move with Tab or an arrow key, do not call again for each stop: set until to the name of the control to stop at, or times. The result lists where focus went.',
+      'Press Enter, Tab, etc., optionally on a control. To move with Tab or an arrow key, do not call again for each stop: set until to the full name of the control to stop at, or times. With both, times is the limit. The result lists where focus went.',
     input: z.object({
       ref: ref.optional(),
       key: shortText,
@@ -100,9 +100,9 @@ export const TOOLS: Record<string, ToolDefinition> = {
       until: shortText.optional(),
     }),
     verb: 'press',
-    toAction: ({ target, key, times = 1, until }) => {
-      if (until) return { do: 'press', target, key, times: MAX_KEY_REPEATS, until };
-      return { do: 'press', target, key, ...(times > 1 ? { times } : {}) };
+    toAction: ({ target, key, times, until }) => {
+      if (until) return { do: 'press', target, key, times: times ?? MAX_KEY_REPEATS, until };
+      return { do: 'press', target, key, ...(times && times > 1 ? { times } : {}) };
     },
   },
   go_back: {

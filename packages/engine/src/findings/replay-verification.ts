@@ -89,7 +89,8 @@ async function replayActions(tab: BrowserTab, { finding, actions, signal }: Repl
     signal.throwIfAborted();
     const hasEntryPageLoaded = index > 0;
     if (hasEntryPageLoaded && !wereChecksFalse) wereChecksFalse = !(await areAllChecksTrue(tab.page, checks, tab.logs));
-    await tab.act(action);
+    const keyPresses = await tab.act(action);
+    if (keyPresses?.missedControl) throw Error(`Focus did not reach "${keyPresses.missedControl}".`);
   }
   if (!wereChecksFalse) return 'Checks already held on entry and never became false.';
   return (await areAllChecksTrue(tab.page, checks, tab.logs)) ? null : 'The final checks did not hold.';

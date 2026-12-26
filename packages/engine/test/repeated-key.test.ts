@@ -56,14 +56,14 @@ test('a repeated key is one step that lists where focus went, and its bug replay
   });
   const session = await done((await rpc('session.launch', { ...input, target: { mode: 'url', url } })).id);
 
-  const path = 'link "Home" > link "Cart" > field "Email" > button "Close banner" > button "Subscribe"';
+  const path = 'link "Home" > link "Cart" > textbox "Email" > button "Close banner" > button "Subscribe"';
   assert.ok(results.tab!.includes('Focus went to: ' + path), results.tab);
   assert.ok(results.tab!.indexOf('<untrusted') < results.tab!.indexOf('Focus went to'), 'page text stays untrusted');
-  assert.match(results.back!, /Focus went to: button "Close banner" > field "Email"/);
+  assert.match(results.back!, /Focus went to: button "Close banner" > textbox "Email"/);
   for (const refused of [results.enter!, results.shiftEnter!]) assert.match(refused, /ERROR[\s\S]*cannot be repeated/);
   assert.doesNotMatch(results.once!, /Focus went to/);
 
-  assert.match(results.until!, /Focus went to: link "Home" > link "Cart" > field "Email" > button "Close banner"\n/);
+  assert.match(results.until!, /Focus went to: link "Home" > link "Cart" > textbox "Email" > button "Close banner"\n/);
   assert.equal(session.events.findLast((event) => event.tool.name === 'press_key')!.detail, 'Tab × 4');
 
   const step = session.events.find((event) => event.tool.name === 'press_key')!;

@@ -75,7 +75,8 @@ function noteTestersCutShort({ testers }: Recording): ReviewNote[] {
 
 /** Controls that testers tried more than once without success, the most tried first. */
 function noteUnusableControls({ testers, actions }: Recording): ReviewNote[] {
-  const failed = actions.filter((action) => !action.ok && !/Stale ref|Repeated action/.test(action.detail));
+  // "Tab × 20": the keys were pressed, only the control named in until was not reached.
+  const failed = actions.filter((action) => !action.ok && !/Stale ref|Repeated action| × \d+$/.test(action.detail));
   const attemptsPerControl = Map.groupBy(failed, (action) => routeKey(action.path) + ' ' + action.target);
   return [...attemptsPerControl.values()]
     .filter((attempts) => attempts.length > 1)
