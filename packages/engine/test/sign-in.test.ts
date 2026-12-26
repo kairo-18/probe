@@ -48,9 +48,11 @@ type Probe = Awaited<ReturnType<typeof setup>>;
 
 async function signInAndSave({ rpc, signInPage }: Probe, url: string) {
   await rpc('signIn.open', { target: { mode: 'url', url } });
-  await signInPage().getByLabel('Password').fill('hunter2');
-  await signInPage().getByRole('button').click();
-  await signInPage().getByText('Orders').waitFor();
+  const page = await signInPage();
+  assert.equal(await page.evaluate(() => navigator.webdriver), false); // Google refuses an automated browser
+  await page.getByLabel('Password').fill('hunter2');
+  await page.getByRole('button').click();
+  await page.getByText('Orders').waitFor();
   return rpc('signIn.save', {});
 }
 
@@ -130,12 +132,17 @@ test('the sign-in window saves only a finished sign-in', async (t) => {
   await assert.rejects(rpc('session.launch', { ...input, target, useSignIn: true }), /no saved sign-in/);
   await assert.rejects(rpc('signIn.save', {}), /window is closed/);
 
+  const { projects } = await rpc('app.bootstrap', {});
+  await rpc('settings.update', { patch: { localOnly: true } });
+  await assert.rejects(rpc('signIn.open', { target: { mode: 'url', url: 'https://1.1.1.1' } }), /Local addresses/);
+  assert.deepEqual((await rpc('app.bootstrap', {})).projects, projects);
+
   const { id: projectId } = await rpc('signIn.open', { target });
   await assert.rejects(rpc('signIn.save', {}), /still the sign-in page/);
-  await signInPage().goto('about:blank');
+  await (await signInPage()).goto('about:blank');
   await assert.rejects(rpc('signIn.save', {}), /Go back to/);
   const closed = rpc('signIn.closed', {});
-  await signInPage().close();
+  await (await signInPage()).close();
   await closed;
   await assert.rejects(rpc('signIn.save', {}), /window is closed/);
 

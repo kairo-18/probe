@@ -1,7 +1,7 @@
 import type { Browser } from 'playwright-core';
 import type { Project } from '@probe/contract';
+import type { VisibleBrowser } from '../browser/visible-browser.ts';
 import type { ProjectServers } from '../projects/project-servers.ts';
-import { assertUrlInScope } from '../safety/network-scope.ts';
 import type { Store } from '../storage/store.ts';
 import { decrypt, encrypt } from './encryption.ts';
 import type { ReadEncryptionKey } from './encryption-key.ts';
@@ -15,13 +15,21 @@ export interface SavedSignInsOptions {
   readKey: ReadEncryptionKey;
   getBrowser: () => Promise<Browser>;
   /** A browser of its own, which the user can see. */
-  launchVisibleBrowser: () => Promise<Browser>;
+  openVisibleBrowser: (url: string, signal: AbortSignal) => Promise<VisibleBrowser>;
+}
+
+interface OpenedWindow {
+  projectId: string;
+  cancellation: AbortController;
+  /** Set as soon as the browser starts. */
+  browser?: Promise<VisibleBrowser>;
+  window?: SignInWindow;
 }
 
 /** The sign-in of each project: saved from a window in which the user signs in, reused by testers and replays. */
 export class SavedSignIns {
   private readonly options: SavedSignInsOptions;
-  private current?: { projectId: string; window?: SignInWindow };
+  private current?: OpenedWindow;
 
   constructor(options: SavedSignInsOptions) {
     this.options = options;
@@ -30,20 +38,19 @@ export class SavedSignIns {
   // ---------- the window ----------
 
   async openWindow(project: Project) {
-    const { store, projectServers, shutdown, launchVisibleBrowser } = this.options;
+    const { projectServers, shutdown, openVisibleBrowser } = this.options;
     await this.cancel();
-    const opening: typeof this.current = { projectId: project.id };
+    const opening: OpenedWindow = { projectId: project.id, cancellation: new AbortController() };
     this.current = opening;
     const isCancelled = () => shutdown.aborted || this.current !== opening;
     try {
-      await assertUrlInScope(project.url, store.settings.localOnly);
       await projectServers.ensureReady(project, isCancelled);
       if (isCancelled()) throw Error('The sign-in was cancelled.');
-      const window = new SignInWindow(await launchVisibleBrowser(), project.url);
+      opening.browser = openVisibleBrowser(project.url, opening.cancellation.signal);
+      const window = new SignInWindow(await opening.browser, project.url);
       opening.window = window;
       void window.closed.then(() => this.release(opening));
       if (isCancelled()) throw Error('The sign-in was cancelled.');
-      await window.open();
     } catch (error) {
       await opening.window?.close();
       this.release(opening);
@@ -72,7 +79,9 @@ export class SavedSignIns {
   async cancel() {
     const { current } = this;
     this.current = undefined;
-    await current?.window?.close();
+    current?.cancellation.abort();
+    const browser = await current?.browser?.catch(() => null);
+    await browser?.close();
   }
 
   usesProject(projectId: string) {

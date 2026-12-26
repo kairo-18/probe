@@ -6,7 +6,7 @@ import type { VerificationQueue } from '../findings/verification-queue.ts';
 import type { HarnessRegistry } from '../harness/harness-registry.ts';
 import { assertUrlInScope } from '../safety/network-scope.ts';
 import type { CallRpc } from '../server/http-server.ts';
-import { findOrCreateProject } from '../projects/target-project.ts';
+import { findOrCreateProject, resolveTargetUrl } from '../projects/target-project.ts';
 import type { SavedSignIns } from '../sign-in/saved-sign-ins.ts';
 import type { SessionManager } from '../sessions/session-manager.ts';
 import type { Store } from '../storage/store.ts';
@@ -103,7 +103,10 @@ function createProjectHandlers({ store, signIns }: RpcServices): HandlersFor<'pr
 function createSignInHandlers({ store, signIns }: RpcServices): HandlersFor<'signIn'> {
   return {
     'signIn.open': async ({ target }) => {
-      const project = findOrCreateProject(store, sessionTargetSchema.parse(target));
+      const checkedTarget = sessionTargetSchema.parse(target);
+      // Before the project exists: a refused address must not leave an empty one behind.
+      await assertUrlInScope(resolveTargetUrl(store, checkedTarget), store.settings.localOnly);
+      const project = findOrCreateProject(store, checkedTarget);
       await signIns.openWindow(project);
       return project;
     },

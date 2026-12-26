@@ -1,8 +1,11 @@
 import type { BrowserContext, Page, Route, WebSocketRoute } from 'playwright-core';
+import { retryNetworkFailure } from '../safety/network-retry.ts';
 import { assertUrlInScope } from '../safety/network-scope.ts';
 
 const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
 const MAX_REDIRECTS = 10;
+/** Shorter than the time that a tester's navigation may take. */
+const REQUEST_TIMEOUT_MS = 8500;
 
 /** Keeps a browser context on the target origin and, with "Local addresses only", on local networks. */
 export class ScopeGuard {
@@ -42,10 +45,17 @@ export class ScopeGuard {
     const isNavigation = request.isNavigationRequest();
     const requiredOrigin = isNavigation ? this.origin : undefined;
     const requestOrigin = new URL(request.url()).origin;
+    const isRepeatable = ['GET', 'HEAD'].includes(request.method());
 
-    let destination = await assertUrlInScope(request.url(), this.localOnly, requiredOrigin);
+    let destination = new URL(request.url());
     for (let hop = 0; hop < MAX_REDIRECTS; hop++) {
-      const response = await route.fetch({ url: destination.href, maxRedirects: 0, timeout: 8500 });
+      const { href } = destination;
+      const deadline = Date.now() + REQUEST_TIMEOUT_MS;
+      const response = await retryNetworkFailure(isRepeatable, async () => {
+        // Each attempt looks the address up again, so each one needs the check.
+        await assertUrlInScope(href, this.localOnly, requiredOrigin);
+        return route.fetch({ url: href, maxRedirects: 0, timeout: Math.max(1, deadline - Date.now()) });
+      });
       const { location } = response.headers();
       if (!location || !REDIRECT_STATUSES.includes(response.status())) {
         await route.fulfill({ response });
