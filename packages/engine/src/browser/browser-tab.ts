@@ -15,6 +15,8 @@ export interface OpenTabOptions extends ActivityListeners {
   instructions: string;
   saveBodies?: boolean;
   maskSecrets?: boolean;
+  /** A value is about to be typed into a password field, or is a card number. */
+  onSecretTyped?: (secret: string) => void;
 }
 
 /** One isolated page with its own cookies, limited to the target site. */
@@ -33,7 +35,7 @@ export async function openTab(browser: Browser, options: OpenTabOptions): Promis
   const context = await createContext(browser, options.viewport);
   const page = await context.newPage();
 
-  const mask = new SecretMask(options.maskSecrets ?? true);
+  const mask = new SecretMask(options.maskSecrets ?? true, options.onSecretTyped);
   const scopeGuard = new ScopeGuard(origin, localOnly);
   await scopeGuard.install(context, page);
   const activity = new PageActivity(mask, options, options.saveBodies ?? false);

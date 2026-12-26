@@ -31,6 +31,8 @@ export interface StepExecutorOptions {
   guide: ExplorationGuide;
   recorder: ScreenRecorder;
   reporter: BugReporter;
+  /** What may be stored of user- or tester-written text. */
+  maskUserText: (text: string) => string;
   isStopped: () => boolean;
   /** A new finding was saved. Its replay can start. */
   onFinding: (report: AcceptedReport) => void;
@@ -289,6 +291,8 @@ export class StepExecutor {
     const { tester, tab } = this.options;
     const { mask, page } = tab;
     const verb = verbForTool(step.toolName);
+    const isNote = step.toolName === 'note';
+    const input = isNote ? this.maskNoteInput(step.args) : mask.maskDeep(step.args);
     return {
       id: crypto.randomUUID(),
       testerId: tester.id,
@@ -297,13 +301,14 @@ export class StepExecutor {
       kind: verb === 'observe' || verb === 'check' ? 'obs' : 'act',
       verb,
       ok,
-      ...mask.maskDeep({ target, detail, url: page.url(), path: this.currentPath() }),
+      ...mask.maskDeep({ detail, url: page.url(), path: this.currentPath() }),
+      target: isNote ? this.maskNote(target) : mask.maskText(target),
       box,
       pointer: box ? { x: box.x + box.w / 2, y: box.y + box.h / 2 } : null,
       screenshot: recorded.screenshot,
       tool: {
         name: step.toolName,
-        input: mask.maskDeep(step.args),
+        input,
         result: recorded.result,
         durationMs: Date.now() - step.startedAt,
       },
@@ -325,7 +330,7 @@ export class StepExecutor {
 
   /** A first-person remark that came with an action becomes its own timeline note, at no extra model turn. */
   private recordRemark(remark: string) {
-    const { history, tab, tester, store, session } = this.options;
+    const { history, tester, store, session } = this.options;
     const { lastEvent } = history;
     if (!lastEvent || this.isTooSoonForRemark(lastEvent)) return;
     const event: ProbeEvent = {
@@ -335,7 +340,7 @@ export class StepExecutor {
       t: elapsedMs(tester),
       kind: 'obs',
       verb: 'observe',
-      target: tab.mask.maskText(remark),
+      target: this.maskNote(remark),
       detail: '',
       ok: true,
       tool: { name: 'note', input: {}, result: null, durationMs: 0 },
@@ -343,6 +348,16 @@ export class StepExecutor {
     };
     history.events.push(event);
     store.saveEvent(session.id, event);
+  }
+
+  private maskNoteInput(args: Record<string, unknown>) {
+    return typeof args.text === 'string' ? { ...args, text: this.maskNote(args.text) } : args;
+  }
+
+  /** The tab's mask also finds its own secrets inside URLs. The session's knows what other testers typed. */
+  private maskNote(text: string) {
+    const { tab, maskUserText } = this.options;
+    return maskUserText(tab.mask.maskSecretValues(text));
   }
 
   /** Keeps the timeline readable: a remark per new page, otherwise at most every fourth step. */

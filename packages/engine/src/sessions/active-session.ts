@@ -1,6 +1,7 @@
 import type { ExplorationMap, SessionSummary, Tester } from '@probe/contract';
 import { reviewSession } from '../review/session-review.ts';
 import type { Store } from '../storage/store.ts';
+import { SessionText } from './session-text.ts';
 import { TesterRun, type TesterRunOptions } from '../tester/tester-run.ts';
 
 const LIMIT_CHECK_INTERVAL_MS = 250;
@@ -10,7 +11,7 @@ type EndReason = NonNullable<SessionSummary['endReason']>;
 /** What testers need besides what the session itself provides. */
 export type TesterEnvironment = Omit<
   TesterRunOptions,
-  'session' | 'tester' | 'store' | 'map' | 'onChange' | 'onEnd' | 'listRuns'
+  'session' | 'tester' | 'store' | 'map' | 'maskUserText' | 'onSecretTyped' | 'onChange' | 'onEnd' | 'listRuns'
 >;
 
 export interface ActiveSessionOptions {
@@ -28,6 +29,7 @@ export class ActiveSession {
   readonly session: SessionSummary;
   readonly runs: TesterRun[];
   private readonly options: ActiveSessionOptions;
+  private readonly text: SessionText;
   private readonly limitTimer: NodeJS.Timeout;
   private endedRunCount = 0;
   private endReason: EndReason = 'completed';
@@ -35,6 +37,7 @@ export class ActiveSession {
   constructor(options: ActiveSessionOptions) {
     this.options = options;
     this.session = options.session;
+    this.text = new SessionText(options.session, options.store);
     this.runs = options.session.testers.map((tester) => this.createRun(tester));
     this.limitTimer = setInterval(() => this.enforceLimits(), LIMIT_CHECK_INTERVAL_MS);
   }
@@ -51,6 +54,8 @@ export class ActiveSession {
       tester,
       store,
       map,
+      maskUserText: (text) => this.text.mask(text),
+      onSecretTyped: (secret) => this.text.forgetSecret(secret),
       onChange: () => {
         store.saveSession(session);
         this.enforceLimits();

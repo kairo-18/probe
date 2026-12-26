@@ -1,5 +1,7 @@
 import type { LaunchInput, ModelInfo, Project, SessionSummary, Tester, TesterPlan } from '@probe/contract';
-import { SecretMask } from '../safety/secret-mask.ts';
+import { maskUserText } from '../safety/user-text-secrets.ts';
+
+const MAX_NAME_LENGTH = 80;
 
 export interface NewSessionRequest {
   input: LaunchInput;
@@ -12,13 +14,12 @@ export interface NewSessionRequest {
 /** The record of a session whose testers have not started yet. */
 export function createSession({ input, project, targetUrl, model, testerPlans }: NewSessionRequest): SessionSummary {
   const createdAt = Date.now();
-  const instructions = new SecretMask().maskText(input.instructions);
-  const firstLine = instructions.split('\n')[0];
+  const instructions = maskUserText(input.instructions);
   return {
     id: crypto.randomUUID(),
     projectId: project.id,
     projectName: project.name,
-    name: firstLine?.slice(0, 80) || project.name,
+    name: nameFromInstructions(instructions) || project.name,
     targetUrl,
     instructions,
     createdAt,
@@ -35,6 +36,11 @@ export function createSession({ input, project, targetUrl, model, testerPlans }:
     bugCount: 0,
     testers: testerPlans.map((plan, index) => createTester(plan, index, model, createdAt)),
   };
+}
+
+/** Sessions are named after the first line of their instructions. */
+export function nameFromInstructions(instructions: string) {
+  return instructions.split('\n')[0]!.slice(0, MAX_NAME_LENGTH);
 }
 
 function createTester(plan: TesterPlan, index: number, model: ModelInfo, createdAt: number): Tester {

@@ -15,8 +15,14 @@ export type TesterScript = (
   toolNames: string[],
 ) => Promise<void>;
 
+export type SteerHandler = (text: string, options: SessionOptions) => void | Promise<void>;
+
 /** A harness for tests that runs a script instead of a model, through the same MCP endpoint. */
-export function createScriptedHarness(script: TesterScript, billing: Billing = 'local'): HarnessAdapter {
+export function createScriptedHarness(
+  script: TesterScript,
+  billing: Billing = 'local',
+  onSteer?: SteerHandler,
+): HarnessAdapter {
   const model = {
     ...describeModel({ harness: 'pi', providerId: 'fake', modelId: 'script', label: 'Script', vision: false }),
     billing,
@@ -26,11 +32,15 @@ export function createScriptedHarness(script: TesterScript, billing: Billing = '
     async detect() {
       return { id: 'pi', label: 'Script', path: null, version: '1', status: 'ready', detail: 'Ready', models: [model] };
     },
-    start: (options) => startScriptedSession(script, options),
+    start: (options) => startScriptedSession(script, options, onSteer),
   };
 }
 
-async function startScriptedSession(script: TesterScript, options: SessionOptions): Promise<HarnessSession> {
+async function startScriptedSession(
+  script: TesterScript,
+  options: SessionOptions,
+  onSteer?: SteerHandler,
+): Promise<HarnessSession> {
   const client = await connectClient(options);
   const toolNames = (await client.listTools()).tools.map((tool) => tool.name);
   const callTool = createToolCaller(client);
@@ -51,7 +61,9 @@ async function startScriptedSession(script: TesterScript, options: SessionOption
     async abort() {
       currentTurn++;
     },
-    async steer() {},
+    async steer(text) {
+      await onSteer?.(text, options);
+    },
     async dispose() {
       currentTurn++;
       await client.close();

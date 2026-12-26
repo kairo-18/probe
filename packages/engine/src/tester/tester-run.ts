@@ -23,6 +23,12 @@ import { elapsedMs, setTesterStatus } from './tester-clock.ts';
 const MAX_NUDGES = 3;
 const MINUTE_MS = 60_000;
 
+/** The tester gets a note as typed. The stored copy is masked. */
+interface TypedNote {
+  note: SteerNote;
+  typedText: string;
+}
+
 type EndReason = NonNullable<SessionSummary['endReason']>;
 
 export interface TesterRunOptions {
@@ -39,6 +45,10 @@ export interface TesterRunOptions {
   engineUrl: string;
   getBrowser: () => Promise<Browser>;
   publishFrame: (testerId: string, jpeg: Buffer) => void;
+  /** What may be stored of something the user wrote. */
+  maskUserText: (text: string) => string;
+  /** The tester is about to type a password or card number. */
+  onSecretTyped: (secret: string) => void;
   /** The tester changed. */
   onChange: () => void;
   onEnd: (reason: EndReason) => void;
@@ -57,7 +67,7 @@ export class TesterRun {
   private readonly lifetime = new AbortController();
   private readonly history = new StepHistory();
   private readonly guide: ExplorationGuide;
-  private readonly queuedNotes: SteerNote[] = [];
+  private readonly queuedNotes: TypedNote[] = [];
 
   private tab?: BrowserTab;
   private harness?: HarnessSession;
@@ -174,6 +184,7 @@ export class TesterRun {
       instructions: session.instructions,
       saveBodies: settings.saveBodies,
       maskSecrets: settings.maskSecrets,
+      onSecretTyped: this.options.onSecretTyped,
       onRequest: (request) => {
         if (isRecording()) store.saveNetworkEntry(session.id, { ...request, ...this.timelinePosition() });
       },
@@ -215,6 +226,7 @@ export class TesterRun {
       guide,
       recorder: this.recorder,
       reporter,
+      maskUserText: this.options.maskUserText,
       isStopped,
       onFinding: (report) => this.verifyInBackground(report),
       onStepDone: (activity) => this.setStatus('running', activity),
@@ -307,26 +319,33 @@ export class TesterRun {
     if (this.hasEnded()) throw Error('Tester has stopped');
     const note: SteerNote = {
       ...this.timelinePosition(),
-      text: this.tab?.mask.maskText(text) ?? text,
+      text: this.options.maskUserText(text),
       status: 'queued',
     };
-    if (this.isPaused || !this.harness) this.queuedNotes.push(note);
+    const typedNote = { note, typedText: text };
+    if (this.isPaused || !this.harness) this.queuedNotes.push(typedNote);
     else {
-      await this.harness.steer(note.text);
+      await this.harness.steer(text);
       note.status = 'applied';
     }
-    this.options.store.saveSteerNote(this.session.id, note);
+    this.saveNote(typedNote);
     return note;
+  }
+
+  /** Masks again: a tester may have typed the password since the note was written. */
+  private saveNote({ note, typedText }: TypedNote) {
+    note.text = this.options.maskUserText(typedText);
+    this.options.store.saveSteerNote(this.session.id, note);
   }
 
   /** The notes that waited for the next prompt, now marked as applied. */
   private takeQueuedNotes() {
     const notes = this.queuedNotes.splice(0);
-    for (const note of notes) {
-      note.status = 'applied';
-      this.options.store.saveSteerNote(this.session.id, note);
+    for (const typedNote of notes) {
+      typedNote.note.status = 'applied';
+      this.saveNote(typedNote);
     }
-    return notes.map((note) => note.text).join('\n');
+    return notes.map(({ typedText }) => typedText).join('\n');
   }
 
   // ---------- helpers ----------

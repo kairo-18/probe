@@ -106,7 +106,7 @@ async function navigate({ page, origin, localOnly }: PageActionContext, path: st
 
 async function fillField({ mask }: PageActionContext, element: PageElement, value: string) {
   const isPasswordField = await element.evaluate((node) => node.matches('input[type=password]'));
-  if (isPasswordField || isSecretCardNumber(value)) mask.secretValues.add(value);
+  if (isPasswordField || isSecretCardNumber(value)) mask.addSecret(value);
   await element.fill(value);
 }
 
