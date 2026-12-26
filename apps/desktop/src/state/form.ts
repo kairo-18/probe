@@ -88,18 +88,17 @@ export function toLaunchInput(formState: FormState): LaunchInput {
     testers: formState.testerCount ?? settings.testers,
     budgetUsd: formState.budgetUsd ?? settings.budgetUsd,
     maxMinutes: formState.maxMinutes,
-    maxTokens: budgetApplies(model?.billing ?? null) ? null : formState.maxMillionTokens * 1e6,
+    maxTokens: budgetApplies(model?.billing ?? null) ? null : Math.round(formState.maxMillionTokens * 1e6),
   };
 }
 
 export function prepareRetry(session: SessionSummary): void {
-  const { projects, harnesses } = data.get();
+  const { projects, harnesses, harnessState } = data.get();
+  if (harnessState === 'loading') return showToast('Still checking models. Try again when detection finishes.');
   const model = findModel(harnesses, session.modelRef);
-  if (
-    !model ||
-    model.policy === 'blocked' ||
-    !harnesses.some((harness) => harness.id === model.harness && harness.status === 'ready')
-  ) {
+  if (model?.policy === 'blocked')
+    return showToast('The original model is blocked by policy. This run cannot be repeated.');
+  if (!model || !harnesses.some((harness) => harness.id === model.harness && harness.status === 'ready')) {
     showToast('Reconnect the original model in Settings before rerunning.');
     showView('settings', { settingsTab: 'agentClis' });
     return;
@@ -114,20 +113,21 @@ export function prepareRetry(session: SessionSummary): void {
     modelFilter: '',
     strategies: session.strategies,
     viewports: session.viewports,
-    testerCount: session.testers.length,
-    budgetUsd: session.budgetUsd,
-    maxMinutes: session.maxMinutes,
-    maxMillionTokens: (session.maxTokens ?? 10e6) / 1e6,
+    testerCount: Math.max(1, Math.min(6, session.testers.length)),
+    budgetUsd: Math.max(1, Math.min(25, session.budgetUsd)),
+    maxMinutes: Math.max(5, Math.min(60, session.maxMinutes)),
+    maxMillionTokens: Math.max(0.1, Math.min(100, (session.maxTokens ?? 10e6) / 1e6)),
   });
   showView('new');
 }
 
 export async function launchSession(): Promise<void> {
   const formState = form.get();
-  if (formState.launching) return;
+  const model = selectedModel(formState);
+  if (formState.launching || !model) return;
   const { projects } = data.get();
   const mode = effectiveTargetMode(formState, projects);
-  const error = formError({ ...formState, mode }, !!selectedModel(formState), !!selectedProject(formState, projects));
+  const error = formError({ ...formState, mode }, !!model, !!selectedProject(formState, projects));
   if (error) {
     form.set({ error });
     return;

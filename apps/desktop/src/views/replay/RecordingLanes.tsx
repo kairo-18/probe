@@ -7,7 +7,7 @@ import { stepIndexAt } from '../../lib/select.ts';
 import { buildTicks, type TickSource, timeMarks, toTickSources } from '../../lib/ticks.ts';
 import { player, seek } from '../../state/player.ts';
 import { useStore } from '../../state/store.ts';
-import { isRightPanelOpen, ui, type UiState } from '../../state/ui.ts';
+import { ui, type UiState } from '../../state/ui.ts';
 
 const NONE: never[] = [];
 /** Tester names, and the padding around the lanes. */
@@ -15,9 +15,14 @@ const SPACE_BESIDE_LANES = 120;
 /** A click this close to a step, relative to the recording's length, goes to the step. */
 const SNAP_DISTANCE = 0.006;
 
+const timeAt = (area: DOMRect, clientX: number, end: number) =>
+  Math.max(0, Math.min(end, ((clientX - area.left) / area.width) * end));
+const laneAt = (area: DOMRect, clientY: number, count: number) =>
+  Math.max(0, Math.min(count - 1, Math.floor(((clientY - area.top) / area.height) * count)));
+
 function estimateLaneWidth(state: UiState): number {
   const isSidebarBeside = state.showSidebar && !state.isNarrow;
-  const isInspectorBeside = !state.isNarrow || isRightPanelOpen(state);
+  const isInspectorBeside = !state.isNarrow;
   const sidebarWidth = isSidebarBeside ? state.sidebarWidth : 0;
   const inspectorWidth = isInspectorBeside ? state.rightPanelWidth : 0;
   return state.windowWidth - sidebarWidth - inspectorWidth - SPACE_BESIDE_LANES;
@@ -48,8 +53,8 @@ export function RecordingLanes({ testers, selectedIndex, stepsByTester, findings
         const target = event.target;
         if (!(target instanceof HTMLInputElement)) return;
         const area = target.getBoundingClientRect();
-        const time = ((event.clientX - area.left) / area.width) * end;
-        const index = onlySelected ? selectedIndex : Math.floor((event.clientY - area.top) / 38);
+        const time = timeAt(area, event.clientX, end);
+        const index = onlySelected ? selectedIndex : laneAt(area, event.clientY, testers.length);
         const steps = stepsByTester[testers[index]?.id ?? ''] ?? NONE;
         const step = steps[stepIndexAt(steps, time)];
         target.title = step && time >= step.t ? formatClock(step.t) + ' · ' + stepText(step) : formatClock(time);
@@ -81,7 +86,7 @@ export function RecordingLanes({ testers, selectedIndex, stepsByTester, findings
         {testers.length > 1 && (
           <button
             className="g"
-            style={{ height: 20, fontSize: 12 }}
+            style={{ height: 24, fontSize: 12, justifyContent: 'flex-start', marginRight: 8 }}
             aria-pressed={onlySelected}
             onClick={() => setFocused(!focused)}
           >
@@ -137,7 +142,7 @@ const Lane = memo(function Lane({
         opacity: isSelected ? 1 : 0.55,
       }}
     >
-      <Ticks ticks={ticks} width={2} />
+      <Ticks markBugs ticks={ticks} width={2} />
     </div>
   );
 });
@@ -181,15 +186,12 @@ function Scrubber({ end, lanes, solo }: { solo: number | null; end: number; lane
     event.preventDefault();
     event.currentTarget.focus({ preventScroll: true });
     const area = event.currentTarget.getBoundingClientRect();
-    const timeAt = (clientX: number) => Math.max(0, Math.min(end, ((clientX - area.left) / area.width) * end));
-
-    const laneUnderPointer = Math.floor(((event.clientY - area.top) / area.height) * lanes.length);
-    const laneIndex = solo ?? Math.max(0, Math.min(lanes.length - 1, laneUnderPointer));
-    const time = timeAt(event.clientX);
+    const laneIndex = solo ?? laneAt(area, event.clientY, lanes.length);
+    const time = timeAt(area, event.clientX, end);
     const nearbyStep = lanes[laneIndex]?.find((step) => Math.abs(step.t - time) < end * SNAP_DISTANCE);
     ui.set({ testerIndex: laneIndex });
     seek(nearbyStep?.t ?? time);
-    trackPointer((pointer) => seek(timeAt(pointer.clientX)));
+    trackPointer((pointer) => seek(timeAt(area, pointer.clientX, end)));
   };
 
   return (
@@ -205,7 +207,7 @@ function Scrubber({ end, lanes, solo }: { solo: number | null; end: number; lane
       onPointerDown={startScrubbing}
       style={{
         position: 'absolute',
-        inset: '0 0 18px',
+        inset: '0 0 20px',
         width: '100%',
         height: 'auto',
         margin: 0,

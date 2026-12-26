@@ -5,7 +5,7 @@ import { useTabs } from '../../components/useTabs.ts';
 import { indexById, isRunning, sessionClock } from '../../lib/select.ts';
 import { data } from '../../state/data-store.ts';
 import { useStore } from '../../state/store.ts';
-import { isRightPanelOpen, ui } from '../../state/ui.ts';
+import { isDockOpen, isRightPanelOpen, ui } from '../../state/ui.ts';
 import { ActivityDock } from './ActivityDock.tsx';
 import { AllTestersStage } from './AllTestersStage.tsx';
 import { LiveToolbar } from './LiveToolbar.tsx';
@@ -23,7 +23,7 @@ export function LiveView({ session }: { session: SessionSummary }) {
     testerIndex: Math.min(state.testerIndex, session.testers.length - 1),
     pinnedStep: state.pinnedStep,
     showAllTesters: state.showAllTesters,
-    showDock: state.showDock,
+    showDock: isDockOpen(state),
     showTimeline: isRightPanelOpen(state),
   }));
   const now = useNow(isRunning(session));

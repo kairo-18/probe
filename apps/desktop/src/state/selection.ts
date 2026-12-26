@@ -3,7 +3,7 @@ import { bySeverity, filterFindings, sessionClock } from '../lib/select.ts';
 import type { SessionData } from './data.ts';
 import { data, engineNow } from './data-store.ts';
 import { setRecordingEnd } from './player.ts';
-import { ui } from './ui.ts';
+import { ui, type UiState } from './ui.ts';
 
 const SHORTEST_RECORDING_MS = 10_000;
 
@@ -34,6 +34,9 @@ export const testerIndexOf = (session: SessionSummary, testerId: string): number
     session.testers.findIndex((tester) => tester.id === testerId),
   );
 
+export const isCompactFindings = (state: UiState) =>
+  state.isNarrow || state.windowWidth - (state.showSidebar ? state.sidebarWidth : 0) < 824;
+
 /** Findings under the current filter, most severe first. */
 export const visibleFindings = (): Finding[] =>
   filterFindings(bySeverity(currentDetail()?.findings ?? []), ui.get().findingFilter).filter(
@@ -41,7 +44,10 @@ export const visibleFindings = (): Finding[] =>
   );
 export const selectedFinding = (): Finding | undefined => {
   const findings = visibleFindings();
-  return findings.find((finding) => finding.id === ui.get().selectedFindingId) ?? findings[0];
+  return (
+    findings.find((finding) => finding.id === ui.get().selectedFindingId) ??
+    (isCompactFindings(ui.get()) ? undefined : findings[0])
+  );
 };
 
 export const recordingEnd = (session: SessionSummary | undefined): number =>

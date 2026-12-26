@@ -26,10 +26,14 @@ function applyPendingMessages(): void {
   pendingMessages = [];
   const previous = data.get().details;
   data.set((state) => batch.reduce(applyMessage, state));
-  const { view, sessionId, showDock, pinnedStep } = ui.get();
+  const { view, sessionId, showDock, pinnedStep, showAllTesters, autoDockSession, dismissedDocks } = ui.get();
   if (
     view === 'live' &&
+    sessionId &&
+    !showAllTesters &&
     !showDock &&
+    autoDockSession !== sessionId &&
+    !dismissedDocks.has(sessionId) &&
     pinnedStep === null &&
     batch.some(
       (message) =>
@@ -39,7 +43,7 @@ function applyPendingMessages(): void {
         message.entry.testerId === currentTester()?.id,
     )
   ) {
-    ui.set({ showDock: true, dockTab: 'console' });
+    ui.set({ autoDockSession: sessionId, dockTab: 'console' });
   }
   for (const message of batch)
     if (message.type === 'finding') {

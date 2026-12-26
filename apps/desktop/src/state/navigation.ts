@@ -11,7 +11,7 @@ export function showView(view: ViewId, changes: Partial<UiState> = {}): void {
   ui.set((state) => ({
     view,
     pinnedStep: null,
-    ...(state.isNarrow ? { showRightPanelWhenNarrow: false } : {}),
+    ...(state.isNarrow ? { showSidebarWhenNarrow: false, showRightPanelWhenNarrow: false } : {}),
     ...changes,
   }));
 }

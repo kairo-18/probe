@@ -7,6 +7,7 @@ import { data } from '../../state/data-store.ts';
 import { editForm } from '../../state/form.ts';
 import { openFinding, showView } from '../../state/navigation.ts';
 import { replayStep } from '../../state/replay.ts';
+import { toggleRightPanel } from '../../state/ui.ts';
 import { STATUS_LABELS } from './NodeStatus.tsx';
 
 const MAX_STEPS_LISTED = 9;
@@ -38,6 +39,11 @@ export function NodeInspector({ session, map, node, stepsByTester, findings }: N
       }}
     >
       <div style={{ padding: '0 16px 14px', overflowWrap: 'anywhere' }}>
+        {overContentStyle && (
+          <button className="g" style={{ float: 'right' }} onClick={toggleRightPanel}>
+            Close inspector
+          </button>
+        )}
         <div style={{ fontSize: 12, color: STATUS_COLOR[node.status], fontWeight: 500 }}>
           {node.kind === 'page' ? 'Page' : 'Scenario'} · {STATUS_LABELS[node.status]}
         </div>
@@ -47,7 +53,7 @@ export function NodeInspector({ session, map, node, stepsByTester, findings }: N
         </div>
         <p style={{ margin: '10px 0 0', color: 'var(--tx2)' }}>
           {node.status === 'unexplored'
-            ? 'No tester has reached this ' + node.kind + ' in this session.'
+            ? 'No tester has reached this ' + (node.kind === 'page' ? 'page' : 'scenario') + ' in this session.'
             : node.description}
         </p>
         <button

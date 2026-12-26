@@ -10,11 +10,12 @@ interface LaunchPanelProps {
   model: ModelInfo | null;
   plan: LaunchPlan | null;
   testers: TesterPlan[];
+  loading: boolean;
   targetName: string;
 }
 
 /** What will run, what it will use, and the button that starts it. */
-export function LaunchPanel({ formState, input, model, plan, testers, targetName }: LaunchPanelProps) {
+export function LaunchPanel({ formState, input, model, plan, testers, targetName, loading }: LaunchPanelProps) {
   const { launching, error, maxMinutes } = formState;
   return (
     <aside
@@ -33,7 +34,7 @@ export function LaunchPanel({ formState, input, model, plan, testers, targetName
     >
       <b style={{ fontWeight: 600 }}>What will run</b>
       <span style={{ overflowWrap: 'anywhere' }}>
-        {targetName} · Up to {maxMinutes} min
+        {targetName.trim() && targetName + ' · '}Up to {maxMinutes} min
       </span>
       <div>
         {testers.map((tester) => (
@@ -83,10 +84,18 @@ export function LaunchPanel({ formState, input, model, plan, testers, targetName
         </div>
       )}
       <button className="b p" type="submit" disabled={launching || !model} style={{ height: 36, flex: 'none' }}>
-        {!model ? 'Choose a model first' : launching ? 'Launching' : 'Launch ' + plural(input.testers, 'tester')}
-        <span className="m" style={{ opacity: 0.7 }}>
-          {mod}↵
-        </span>
+        {!model
+          ? loading
+            ? 'Checking models…'
+            : 'Choose a model first'
+          : launching
+            ? 'Launching'
+            : 'Launch ' + plural(input.testers, 'tester')}
+        {model && (
+          <span className="m" style={{ opacity: 0.7 }}>
+            {mod}↵
+          </span>
+        )}
       </button>
     </aside>
   );

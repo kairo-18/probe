@@ -1,7 +1,7 @@
 import { memo, useMemo } from 'react';
 import type { Finding, ProbeEvent, Tester } from '@probe/contract';
 import { Ticks } from '../../components/Ticks.tsx';
-import { reasonText, TESTER_STATUS, testerLine } from '../../lib/format.ts';
+import { plural, reasonText, TESTER_STATUS, testerLine } from '../../lib/format.ts';
 import { buildTicks, toTickSources } from '../../lib/ticks.ts';
 
 interface TesterTabProps {
@@ -60,7 +60,9 @@ export const TesterTab = memo(function TesterTab(props: TesterTabProps) {
         }}
       >
         {tester.status === 'running' && steps.length
-          ? steps.length + ' steps · ' + (tester.now.startsWith('observe') ? steps.at(-1)?.path : testerLine(tester))
+          ? plural(steps.length, 'step') +
+            ' · ' +
+            (tester.now.startsWith('observe') ? steps.at(-1)?.path || testerLine(tester) : testerLine(tester))
           : testerLine(tester)}
       </span>
       <span aria-hidden="true" style={{ display: 'block', position: 'relative', height: 16, marginTop: 5 }}>

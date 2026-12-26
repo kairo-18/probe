@@ -28,7 +28,8 @@ export function FindingDetail({ finding }: { finding: Finding }) {
       ref={articleRef}
       aria-label="Bug"
       style={{
-        flex: '999 1 540px',
+        flex: '1 1 0',
+        minHeight: 0,
         minWidth: 0,
         maxHeight: '100%',
         overflow: 'auto',
@@ -152,12 +153,6 @@ function FindingActions({ finding }: { finding: Finding }) {
       <button className="b" onClick={() => openAgentDialog(finding)} title="S">
         Send to coding agent
       </button>
-      <details className="more">
-        <summary className="b">More</summary>
-        <button className="b" onClick={() => openExportDialog([finding.id])} title="E">
-          Export
-        </button>
-      </details>
       <button className="b jump" onClick={() => replayFinding(finding)} title="R">
         <Icon name="play" />
         Replay from {formatClock(finding.t)}
@@ -167,6 +162,20 @@ function FindingActions({ finding }: { finding: Finding }) {
           Verify again
         </button>
       )}
+      <button className="b" popoverTarget="finding-more">
+        More
+      </button>
+      <div key={finding.id} id="finding-more" popover="auto">
+        <button
+          className="b"
+          popoverTarget="finding-more"
+          popoverTargetAction="hide"
+          onClick={() => openExportDialog([finding.id])}
+          title="E"
+        >
+          Export
+        </button>
+      </div>
     </div>
   );
 }

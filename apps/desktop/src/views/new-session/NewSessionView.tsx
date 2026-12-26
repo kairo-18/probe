@@ -20,7 +20,12 @@ import { useLaunchPlan } from './useLaunchPlan.ts';
 export function NewSessionView() {
   const formState = useStore(form, wholeForm);
   // Settings and harnesses are selected only to render again: selectedModel and toLaunchInput read them from the store.
-  const { projects } = useStore(data, ({ settings, projects, harnesses }) => ({ settings, projects, harnesses }));
+  const { projects, harnessState } = useStore(data, ({ settings, projects, harnesses, harnessState }) => ({
+    settings,
+    projects,
+    harnesses,
+    harnessState,
+  }));
   const model = selectedModel(formState);
   const input = toLaunchInput(formState);
   const plan = useLaunchPlan(input);
@@ -56,7 +61,7 @@ export function NewSessionView() {
           <h2 style={{ margin: 0, fontSize: 26, lineHeight: 1.2, fontWeight: 600, letterSpacing: '-0.02em' }}>
             Find what breaks.
           </h2>
-          {!model && (
+          {!model && harnessState !== 'loading' && (
             <strong style={{ color: 'var(--warn)' }}>
               Choose an available model in OpenCode or PI to start testing.
             </strong>
@@ -77,6 +82,7 @@ export function NewSessionView() {
       <LaunchPanel
         formState={formState}
         input={input}
+        loading={harnessState === 'loading'}
         model={model}
         plan={plan}
         testers={testers}

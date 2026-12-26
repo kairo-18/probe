@@ -112,7 +112,7 @@ export function sampleSessions(scripts: Scripts, { scenario, isLate, passes, now
     {
       id: 's1',
       name: 'Read the timetable',
-      budgetUsd: 5,
+      budgetUsd: 2.5,
       baseCostUsd: 0.1,
       testers: [createTester('s1-0', WREN, 6, 'done')],
     },

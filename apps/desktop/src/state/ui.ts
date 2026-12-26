@@ -66,6 +66,8 @@ export interface UiState {
   showSidebar: boolean;
   showRightPanel: boolean;
   showDock: boolean;
+  autoDockSession: string | null;
+  dismissedDocks: Set<string>;
   isNarrow: boolean;
   showSidebarWhenNarrow: boolean;
   showRightPanelWhenNarrow: boolean;
@@ -114,6 +116,8 @@ export const ui = createStore<UiState>({
   view: 'live',
   showSidebar: savedLayout.side ?? true,
   showRightPanel: savedLayout.right ?? true,
+  autoDockSession: null,
+  dismissedDocks: new Set<string>(),
   showDock: savedLayout.dock ?? false,
   isNarrow: false,
   showSidebarWhenNarrow: false,
@@ -178,6 +182,17 @@ export const isSidebarOpen = (state: UiState): boolean =>
 export const isRightPanelOpen = (state: UiState): boolean =>
   state.isNarrow ? state.showRightPanelWhenNarrow : state.showRightPanel;
 
+export const isDockOpen = (state: UiState) =>
+  state.showDock || (!!state.sessionId && state.autoDockSession === state.sessionId && !state.showAllTesters);
+export function toggleDock() {
+  ui.set((state) => {
+    const showDock = !isDockOpen(state);
+    const dismissedDocks = new Set(state.dismissedDocks);
+    if (!showDock && state.sessionId) dismissedDocks.add(state.sessionId);
+    return { showDock, autoDockSession: null, dismissedDocks };
+  });
+}
+
 export const toggleSidebar = (): void =>
   ui.set((state) =>
     state.isNarrow ? { showSidebarWhenNarrow: !state.showSidebarWhenNarrow } : { showSidebar: !state.showSidebar },
@@ -191,7 +206,13 @@ export const toggleRightPanel = (): void =>
   });
 
 export const resetPanels = (): void =>
-  ui.set({ ...DEFAULT_PANELS, showSidebarWhenNarrow: true, showRightPanelWhenNarrow: true });
+  ui.set({
+    ...DEFAULT_PANELS,
+    autoDockSession: null,
+    dismissedDocks: new Set<string>(),
+    showSidebarWhenNarrow: true,
+    showRightPanelWhenNarrow: true,
+  });
 
 export const setWindowWidth = (windowWidth: number): void =>
   ui.set((state) => {

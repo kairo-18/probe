@@ -4,7 +4,7 @@ import { plural } from '../../lib/format.ts';
 import { countFindings, type FindingFilter, isActive } from '../../lib/select.ts';
 import { prepareRetry } from '../../state/form.ts';
 import { showView } from '../../state/navigation.ts';
-import { visibleFindings } from '../../state/selection.ts';
+import { isCompactFindings, visibleFindings } from '../../state/selection.ts';
 import { data } from '../../state/data-store.ts';
 import { exportAll } from '../../state/finding-dialogs.ts';
 import { useStore } from '../../state/store.ts';
@@ -24,17 +24,15 @@ export function FindingsView({ session }: { session: SessionSummary }) {
   const filter = useStore(ui, (state) => state.findingFilter);
   const selectedId = useStore(ui, (state) => state.selectedFindingId);
   const verification = useStore(ui, (state) => state.verificationFilter);
-  const narrow = useStore(
-    ui,
-    (state) => state.isNarrow || state.windowWidth - (state.showSidebar ? state.sidebarWidth : 0) < 824,
-  );
+  const narrow = useStore(ui, isCompactFindings);
   const shownFindings = visibleFindings();
-  const selected = shownFindings.find((finding) => finding.id === selectedId) ?? shownFindings[0];
-  const counts = countFindings(allFindings);
+  const selected =
+    shownFindings.find((finding) => finding.id === selectedId) ?? (narrow ? undefined : shownFindings[0]);
+  const counts = countFindings(allFindings.filter((finding) => !verification || finding.verification === verification));
   const reviewNotes = isActive(session) ? [] : (session.review ?? []);
 
   const [outcome, color] = runOutcome(session);
-  const detailOnly = narrow && selected && selectedId === selected.id;
+  const detailOnly = narrow && selected;
   const emptyText = () => {
     if (verification) return 'No matching findings.';
     if (allFindings.length) return filter === 'open' ? 'Every bug has been reviewed.' : 'Nothing here yet.';
@@ -138,10 +136,29 @@ export function FindingsView({ session }: { session: SessionSummary }) {
           </div>
         </section>
       )}
-      {selected && (!narrow || detailOnly) && (
-        <div style={{ flex: '999 1 480px', minWidth: 0, display: 'flex', flexDirection: 'column', maxHeight: '100%' }}>
+      {selected && (
+        <div
+          style={{
+            flex: '999 1 480px',
+            minHeight: 0,
+            minWidth: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            maxHeight: '100%',
+          }}
+        >
           {narrow && (
-            <button className="g" onClick={() => ui.set({ selectedFindingId: null })}>
+            <button
+              className="g"
+              style={{
+                flex: 'none',
+                justifyContent: 'flex-start',
+                height: 36,
+                paddingLeft: 16,
+                borderBottom: '1px solid var(--line)',
+              }}
+              onClick={() => ui.set({ selectedFindingId: null })}
+            >
               ← Back to findings
             </button>
           )}

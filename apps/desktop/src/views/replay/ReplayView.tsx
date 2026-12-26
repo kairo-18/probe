@@ -45,7 +45,7 @@ export function ReplayView({ session }: { session: SessionSummary }) {
           </strong>
           <button
             className="b"
-            disabled={!steps[stepIndex - 1]?.screenshot || !step?.screenshot}
+            disabled={!compare && (!steps[stepIndex - 1]?.screenshot || !step?.screenshot)}
             aria-pressed={compare}
             onClick={() => setCompare(!compare)}
           >
@@ -58,7 +58,15 @@ export function ReplayView({ session }: { session: SessionSummary }) {
               <div key={frame.id}>
                 <b>{index ? 'After' : 'Before'}</b>
                 <div style={{ flex: 1, minHeight: 0 }}>
-                  <PageStage w={tester.w} h={tester.h} alt={frame.path}>
+                  <PageStage
+                    w={tester.w}
+                    h={tester.h}
+                    alt={(index ? 'After: ' : 'Before: ') + frame.path}
+                    box={index ? (frame.box ?? finding?.box ?? null) : null}
+                    pointer={index ? frame.pointer : null}
+                    isBug={!!index && !!finding}
+                    tag={index ? description : ''}
+                  >
                     <Screenshot sessionId={session.id} file={frame.screenshot} />
                   </PageStage>
                 </div>
