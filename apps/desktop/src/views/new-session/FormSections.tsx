@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import type { Billing, LaunchInput, Strategy, ViewportName } from '@probe/contract';
 import { SegmentedControl } from '../../components/controls.tsx';
 import { Icon } from '../../components/icons.tsx';
+import { formatMoney } from '../../lib/format.ts';
 import { budgetApplies } from '../../lib/plan.ts';
 import { editForm, type FormState } from '../../state/form.ts';
 import { FormSection } from './FormSection.tsx';
@@ -121,6 +123,8 @@ export function LimitFields({
   billing: Billing | null;
 }) {
   const { maxMillionTokens, maxMinutes } = formState;
+  // A CLI rerun can start outside the desktop range. Keep that value reachable throughout editing.
+  const [initialLimit] = useState(maxMillionTokens);
   const { testers, budgetUsd } = input;
   return (
     <FormSection title="Limits" gap={12}>
@@ -139,28 +143,30 @@ export function LimitFields({
           min={1}
           max={25}
           value={budgetUsd}
-          text={`$${budgetUsd}.00`}
-          onChange={(newBudget) => editForm({ budgetUsd: newBudget })}
+          step={Number.isInteger(budgetUsd) ? 1 : 'any'}
+          text={formatMoney(budgetUsd)}
+          onChange={(newBudget) => editForm({ budgetUsd: Number(newBudget.toFixed(2)) })}
         />
       ) : (
         <Slider
           key="Token limit"
           name="Token limit"
-          min={1}
-          max={50}
+          min={Math.min(1, initialLimit)}
+          max={Math.max(50, initialLimit)}
+          step={Number.isInteger(initialLimit) ? 1 : 'any'}
           value={maxMillionTokens}
           text={maxMillionTokens + 'M'}
-          onChange={(newLimit) => editForm({ maxMillionTokens: newLimit })}
+          onChange={(newLimit) => editForm({ maxMillionTokens: Number(newLimit.toFixed(2)) })}
         />
       )}
       <Slider
         name="Time limit"
         min={5}
         max={60}
-        step={5}
+        step={maxMinutes % 5 === 0 ? 5 : 'any'}
         value={maxMinutes}
         text={maxMinutes + ' min'}
-        onChange={(newLimit) => editForm({ maxMinutes: newLimit })}
+        onChange={(newLimit) => editForm({ maxMinutes: Math.round(newLimit) })}
       />
     </FormSection>
   );
@@ -170,7 +176,7 @@ interface SliderProps {
   name: string;
   min: number;
   max: number;
-  step?: number;
+  step?: number | 'any';
   value: number;
   /** The value with its unit. */
   text: string;

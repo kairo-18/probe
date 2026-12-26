@@ -4,7 +4,7 @@ import type { MapViewport } from '../lib/mapview.ts';
 import { pushToast, type Toast } from '../lib/toasts.ts';
 import { createStore } from './store.ts';
 
-const NARROW_WINDOW_WIDTH = 900;
+const NARROW_WINDOW_WIDTH = 1024;
 const SAVE_DELAY_MS = 200;
 /** localStorage key. The names inside are short for historical reasons: changing them would reset people's layout. */
 const STORAGE_KEY = 'probe.ui';
@@ -29,7 +29,7 @@ const DEFAULT_PANELS = {
   dockHeight: 178,
   showSidebar: true,
   showRightPanel: true,
-  showDock: true,
+  showDock: false,
 };
 
 /** What is remembered between visits, as stored. */
@@ -66,6 +66,8 @@ export interface UiState {
   showSidebar: boolean;
   showRightPanel: boolean;
   showDock: boolean;
+  autoDockSession: string | null;
+  dismissedDocks: Set<string>;
   isNarrow: boolean;
   showSidebarWhenNarrow: boolean;
   showRightPanelWhenNarrow: boolean;
@@ -93,6 +95,7 @@ export interface UiState {
   inspectorTab: 'screenshots' | 'toolCall' | 'console' | 'network';
 
   // Findings
+  verificationFilter: string;
   findingFilter: FindingFilter;
 
   // Map
@@ -113,7 +116,9 @@ export const ui = createStore<UiState>({
   view: 'live',
   showSidebar: savedLayout.side ?? true,
   showRightPanel: savedLayout.right ?? true,
-  showDock: savedLayout.dock ?? true,
+  autoDockSession: null,
+  dismissedDocks: new Set<string>(),
+  showDock: savedLayout.dock ?? false,
   isNarrow: false,
   showSidebarWhenNarrow: false,
   showRightPanelWhenNarrow: false,
@@ -131,6 +136,7 @@ export const ui = createStore<UiState>({
   timelineFilter: 'all',
   steerText: '',
   inspectorTab: 'screenshots',
+  verificationFilter: '',
   findingFilter: 'open',
   selectedNodeId: null,
   selectedJourney: '',
@@ -176,6 +182,17 @@ export const isSidebarOpen = (state: UiState): boolean =>
 export const isRightPanelOpen = (state: UiState): boolean =>
   state.isNarrow ? state.showRightPanelWhenNarrow : state.showRightPanel;
 
+export const isDockOpen = (state: UiState) =>
+  state.showDock || (!!state.sessionId && state.autoDockSession === state.sessionId && !state.showAllTesters);
+export function toggleDock() {
+  ui.set((state) => {
+    const showDock = !isDockOpen(state);
+    const dismissedDocks = new Set(state.dismissedDocks);
+    if (!showDock && state.sessionId) dismissedDocks.add(state.sessionId);
+    return { showDock, autoDockSession: null, dismissedDocks };
+  });
+}
+
 export const toggleSidebar = (): void =>
   ui.set((state) =>
     state.isNarrow ? { showSidebarWhenNarrow: !state.showSidebarWhenNarrow } : { showSidebar: !state.showSidebar },
@@ -189,7 +206,13 @@ export const toggleRightPanel = (): void =>
   });
 
 export const resetPanels = (): void =>
-  ui.set({ ...DEFAULT_PANELS, showSidebarWhenNarrow: true, showRightPanelWhenNarrow: true });
+  ui.set({
+    ...DEFAULT_PANELS,
+    autoDockSession: null,
+    dismissedDocks: new Set<string>(),
+    showSidebarWhenNarrow: true,
+    showRightPanelWhenNarrow: true,
+  });
 
 export const setWindowWidth = (windowWidth: number): void =>
   ui.set((state) => {

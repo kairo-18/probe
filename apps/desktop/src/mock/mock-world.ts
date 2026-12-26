@@ -42,6 +42,7 @@ export interface MockSession {
   endReason: SessionSummary['endReason'];
   budgetUsd: number;
   maxMinutes: number;
+  maxTokens: number | null;
   /** Cost before the first step. */
   baseCostUsd: number;
   billing: Billing;

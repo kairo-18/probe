@@ -37,7 +37,9 @@ export const FindingRow = memo(function FindingRow({ finding, isSelected }: { fi
       <span style={{ flex: 1, minWidth: 0 }}>
         <span style={{ display: 'flex', gap: 8, fontSize: 12 }}>
           <span style={{ color, fontWeight: 500 }}>{finding.severity}</span>
-          <span style={{ color: 'var(--tx3)', flex: 1 }}>{finding.verification}</span>
+          <span className={finding.verification === 'Verified' ? 'verified' : ''} style={{ flex: 1 }}>
+            {finding.verification}
+          </span>
           <span style={{ color: 'var(--tx2)' }}>{finding.triage === 'accepted' ? sentToText(finding) : ''}</span>
         </span>
         <span style={{ display: 'block', fontWeight: 600, margin: '2px 0', overflowWrap: 'anywhere' }}>

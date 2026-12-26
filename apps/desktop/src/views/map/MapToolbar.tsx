@@ -42,6 +42,10 @@ export function MapToolbar({ map }: { map: ExplorationMap }) {
         );
       })}
       <span style={{ flex: 1 }} />
+      <span style={{ color: 'var(--tx2)' }}>
+        {map.nodes.filter((node) => node.kind === 'page' && node.status !== 'unexplored').length} of{' '}
+        {map.nodes.filter((node) => node.kind === 'page').length} known pages reached
+      </span>
       {LEGEND.map(({ status, label }) => {
         const isHidden = !!hiddenStatuses[status];
         return (

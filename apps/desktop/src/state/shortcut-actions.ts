@@ -8,7 +8,7 @@ import { togglePlay } from './player.ts';
 import { moveBySteps, replayFinding, seekToNextBug } from './replay.ts';
 import { currentSession, selectedFinding, visibleFindings } from './selection.ts';
 import { togglePauseAll } from './testers.ts';
-import { toggleRightPanel, toggleSidebar, ui } from './ui.ts';
+import { toggleDock, toggleRightPanel, toggleSidebar, ui } from './ui.ts';
 
 const PAN_DISTANCE = 60;
 const ZOOM_STEP = 0.1;
@@ -28,7 +28,7 @@ const ACTIONS: Record<Action, () => boolean | void> = {
 
   sidebar: toggleSidebar,
   panel: toggleRightPanel,
-  dock: () => ui.set((state) => ({ showDock: !state.showDock })),
+  dock: toggleDock,
   grid: () => ui.set((state) => ({ showAllTesters: !state.showAllTesters, pinnedStep: null })),
 
   pauseAll: togglePauseAll,
@@ -60,8 +60,10 @@ const ACTIONS: Record<Action, () => boolean | void> = {
 export const performAction = (action: Action): boolean => ACTIONS[action]() !== false;
 
 function closeTopmost(): boolean {
-  const { palette, dialog, pinnedStep } = ui.get();
+  const { palette, dialog, pinnedStep, isNarrow, showSidebarWhenNarrow, showRightPanelWhenNarrow } = ui.get();
   if (palette || dialog) ui.set({ palette: null, dialog: null });
+  else if (isNarrow && showSidebarWhenNarrow) toggleSidebar();
+  else if (isNarrow && showRightPanelWhenNarrow) toggleRightPanel();
   else if (pinnedStep !== null) ui.set({ pinnedStep: null });
   else return false;
   return true;

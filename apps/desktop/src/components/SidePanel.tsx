@@ -3,8 +3,6 @@ import { useStore } from '../state/store.ts';
 import { ui } from '../state/ui.ts';
 import { Resizer } from './Resizer.tsx';
 
-const VERY_NARROW_WINDOW_WIDTH = 700;
-
 /** In a very narrow window side panels lie over the content instead of squeezing it. */
 const OVER_CONTENT = {
   position: 'absolute',
@@ -16,8 +14,7 @@ const OVER_CONTENT = {
   maxWidth: '100%',
 } as const;
 
-export const useOverContentStyle = () =>
-  useStore(ui, (state) => state.windowWidth < VERY_NARROW_WINDOW_WIDTH) ? OVER_CONTENT : undefined;
+export const useOverContentStyle = () => (useStore(ui, (state) => state.isNarrow) ? OVER_CONTENT : undefined);
 
 /** The resizable panel on the right of a view. */
 export function SidePanel({

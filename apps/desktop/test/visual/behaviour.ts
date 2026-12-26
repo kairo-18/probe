@@ -73,6 +73,112 @@ const checks: Record<string, () => Promise<void>> = {
     assert.match((await view(p))!, /Replay/);
     assert.match((await p.locator('aside [aria-current=step]').textContent()) ?? '', /0:10/);
   },
+  async 'launch shortcut respects missing model'() {
+    const page = await open('&state=empty');
+    await page.getByRole('button', { name: 'Choose a model first' }).waitFor();
+    await page.keyboard.press('Meta+Enter');
+    assert.equal(await page.getByRole('alert').count(), 0);
+  },
+  async 'temporary console reveal respects the grid, dismissal and saved layout'() {
+    const page = await open();
+    const dock = page.getByRole('button', { name: 'Toggle console and network panel' });
+    await page.keyboard.press('g');
+    await mock(page, 'consoleError()');
+    await page.waitForTimeout(150);
+    assert.equal(await dock.getAttribute('aria-pressed'), 'false');
+    await page.keyboard.press('g');
+    await mock(page, 'consoleError()');
+    await page.getByRole('tab', { name: /Console/ }).waitFor();
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('probe.ui') ?? '{}').dock), false);
+    await dock.click();
+    await mock(page, 'consoleError()');
+    await page.waitForTimeout(150);
+    assert.equal(await dock.getAttribute('aria-pressed'), 'false');
+  },
+  async 'a rerun keeps its original token range when the limit changes'() {
+    const page = await open('&state=subscription');
+    await page.getByRole('button', { name: /Phone checkout/ }).click();
+    await page.getByRole('button', { name: 'Set up rerun' }).click();
+    await page.getByText('Advanced settings').click();
+    const limit = page.getByLabel('Token limit');
+    assert.equal(await limit.inputValue(), '0.25');
+    await limit.fill('2');
+    await limit.press('Home');
+    assert.equal(await limit.inputValue(), '0.25');
+  },
+  async 'More follows replay and dismisses on escape and export after a wide layout reset'() {
+    const page = await open('&late');
+    await page.keyboard.press(',');
+    await page.getByRole('tab', { name: 'Appearance' }).click();
+    await page.getByRole('button', { name: 'Reset panels' }).click();
+    await page.keyboard.press('3');
+    await page.getByRole('button', { name: /Replay from/ }).focus();
+    await page.keyboard.press('Tab');
+    assert.equal(await active(page), 'More');
+    const more = page.getByRole('button', { name: 'More', exact: true });
+    await more.click();
+    const action = page.getByRole('button', { name: 'Export', exact: true });
+    await action.waitFor();
+    await page.keyboard.press('Escape');
+    await action.waitFor({ state: 'hidden' });
+    assert.ok(await page.getByRole('navigation').isVisible());
+    await more.click();
+    await action.click();
+    await page.getByRole('dialog').waitFor();
+    await page.keyboard.press('Escape');
+    await action.waitFor({ state: 'hidden' });
+  },
+  async 'compact map inspector closes and title remains accessible'() {
+    const page = await open('&late', 480);
+    await page.keyboard.press('4');
+    await page.getByRole('heading', { level: 1 }).waitFor();
+    await page
+      .getByRole('button', { name: /^Payment/ })
+      .first()
+      .click();
+    const close = page.getByRole('button', { name: 'Close inspector' });
+    await close.waitFor();
+    await page.keyboard.press('Escape');
+    await close.waitFor({ state: 'hidden' });
+  },
+  async 'verification and narrow detail navigation'() {
+    const page = await open('&late', 820);
+    await page.keyboard.press('3');
+    await page.getByLabel('Verification', { exact: true }).waitFor();
+    await page.keyboard.press('d');
+    assert.equal(await page.locator('article').count(), 0);
+    assert.equal(await page.locator('[aria-label=Bugs] [aria-current=true]').count(), 0);
+    await page.getByLabel('Verification', { exact: true }).selectOption('Verified');
+    assert.equal(await page.getByRole('button', { name: /Not verified/ }).count(), 0);
+    await page
+      .getByRole('button', { name: /Critical.*Verified/ })
+      .first()
+      .click();
+    await page.getByRole('button', { name: 'Back to findings' }).click();
+    await page.getByLabel('Verification', { exact: true }).waitFor();
+  },
+  async 'replay comparison and solo track'() {
+    const page = await open('&late');
+    await page.evaluate("window.probeMock.open('probe://s1?t=91')");
+    await page.getByRole('button', { name: 'Compare before / after' }).click();
+    assert.equal(await page.locator('.comparison [role=img]').count(), 2);
+    await page.getByRole('img', { name: /^Before:/ }).waitFor();
+    await page.getByRole('img', { name: /^After:/ }).waitFor();
+    await page.getByRole('slider', { name: 'Playback position' }).press('Home');
+    await page.getByRole('button', { name: 'Compare before / after' }).click();
+    await page.getByRole('button', { name: 'Solo track' }).click();
+    await page.getByRole('button', { name: 'All tracks' }).click();
+  },
+  async 'incomplete session opens a reviewable rerun'() {
+    const page = await open('&state=zero');
+    await page.getByRole('button', { name: 'Set up rerun' }).click();
+    await page.getByRole('button', { name: /Launch 1 tester/ }).waitFor();
+    assert.ok(await page.getByLabel('Testing instructions').inputValue());
+    await page.getByText('Advanced settings').click();
+    assert.equal(await page.getByLabel('Budget').inputValue(), '2.5');
+    await page.getByText('$2.50', { exact: true }).first().waitFor();
+  },
   async 'panel sizes persist, narrow windows keep the choice'() {
     const p = await open();
     const s = p.getByRole('separator', { name: 'Resize sidebar' });
@@ -84,7 +190,7 @@ const checks: Record<string, () => Promise<void>> = {
     await p.reload();
     await p.locator('nav').waitFor();
     assert.equal(Math.round((await p.locator('nav').boundingBox())!.width), 264);
-    assert.equal(await p.getByText("Wren's browser").count(), 0);
+    assert.equal(await p.getByText("Wren's browser").count(), 1);
     await p.keyboard.press('\\');
     await p.setViewportSize({ width: 800, height: 900 });
     await p.locator('nav').waitFor({ state: 'detached' });

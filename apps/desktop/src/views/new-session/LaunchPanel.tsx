@@ -10,11 +10,12 @@ interface LaunchPanelProps {
   model: ModelInfo | null;
   plan: LaunchPlan | null;
   testers: TesterPlan[];
+  loading: boolean;
   targetName: string;
 }
 
 /** What will run, what it will use, and the button that starts it. */
-export function LaunchPanel({ formState, input, model, plan, testers, targetName }: LaunchPanelProps) {
+export function LaunchPanel({ formState, input, model, plan, testers, targetName, loading }: LaunchPanelProps) {
   const { launching, error, maxMinutes } = formState;
   return (
     <aside
@@ -32,6 +33,9 @@ export function LaunchPanel({ formState, input, model, plan, testers, targetName
       }}
     >
       <b style={{ fontWeight: 600 }}>What will run</b>
+      <span style={{ overflowWrap: 'anywhere' }}>
+        {targetName.trim() && targetName + ' · '}Up to {maxMinutes} min
+      </span>
       <div>
         {testers.map((tester) => (
           <div
@@ -56,8 +60,8 @@ export function LaunchPanel({ formState, input, model, plan, testers, targetName
           maxTokens: input.maxTokens,
         })}
       </div>
-      <div>
-        <span style={{ fontSize: 12, color: 'var(--tx3)' }}>Same run from a terminal</span>
+      <details>
+        <summary>Same run from a terminal</summary>
         <pre
           className="m"
           style={{
@@ -72,18 +76,26 @@ export function LaunchPanel({ formState, input, model, plan, testers, targetName
         >
           {plan?.command ?? planCommand(input, targetName, input.modelRef)}
         </pre>
-      </div>
+      </details>
       <span style={{ flex: 1 }} />
       {error && (
         <div role="alert" style={{ color: 'var(--warn)', overflowWrap: 'anywhere' }}>
           {error}
         </div>
       )}
-      <button className="b p" type="submit" disabled={launching} style={{ height: 36, flex: 'none' }}>
-        {launching ? 'Launching' : 'Launch ' + plural(input.testers, 'tester')}
-        <span className="m" style={{ opacity: 0.7 }}>
-          {mod}↵
-        </span>
+      <button className="b p" type="submit" disabled={launching || !model} style={{ height: 36, flex: 'none' }}>
+        {!model
+          ? loading
+            ? 'Checking models…'
+            : 'Choose a model first'
+          : launching
+            ? 'Launching'
+            : 'Launch ' + plural(input.testers, 'tester')}
+        {model && (
+          <span className="m" style={{ opacity: 0.7 }}>
+            {mod}↵
+          </span>
+        )}
       </button>
     </aside>
   );

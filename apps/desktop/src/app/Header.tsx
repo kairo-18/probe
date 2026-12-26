@@ -10,7 +10,15 @@ import { countOpenBugs } from '../state/data.ts';
 import { data } from '../state/data-store.ts';
 import { stopAll, togglePauseAll } from '../state/testers.ts';
 import { useStore } from '../state/store.ts';
-import { isRightPanelOpen, isSidebarOpen, toggleRightPanel, toggleSidebar, ui } from '../state/ui.ts';
+import {
+  isDockOpen,
+  toggleDock,
+  isRightPanelOpen,
+  isSidebarOpen,
+  toggleRightPanel,
+  toggleSidebar,
+  ui,
+} from '../state/ui.ts';
 import { WindowButtons } from './WindowButtons.tsx';
 
 export const SESSION_VIEWS = ['live', 'replay', 'findings', 'map'] as const satisfies readonly ViewId[];
@@ -38,7 +46,7 @@ export function Header({
 }) {
   const { view, showDock, isNarrow, isSidebarShown, isRightPanelShown } = useStore(ui, (state) => ({
     view: state.view,
-    showDock: state.showDock,
+    showDock: isDockOpen(state),
     isNarrow: state.isNarrow,
     isSidebarShown: isSidebarOpen(state),
     isRightPanelShown: isRightPanelOpen(state),
@@ -53,7 +61,7 @@ export function Header({
   const areTestersRunning = !!session && isRunning(session);
   return (
     <header
-      className="drag"
+      className={isInSession ? 'drag session-header' : 'drag'}
       style={{
         height: 44,
         flex: 'none',
@@ -72,7 +80,7 @@ export function Header({
           <Icon name="sidebar" />
         </button>
       )}
-      <div style={{ display: 'flex', gap: 7, minWidth: 120, flex: '1 1 0' }}>
+      <div className="session-title" style={{ display: 'flex', gap: 7, minWidth: 120, flex: '1 1 0' }}>
         <span className="e" style={{ color: 'var(--tx3)', flex: 'none', maxWidth: 220 }}>
           {isInSession ? (session?.projectName ?? 'Probe') : 'Probe'}
         </span>
@@ -94,7 +102,10 @@ export function Header({
                 {...tabs.tab(id)}
                 className={'g' + (view === id ? ' on' : '')}
                 title={'Press ' + (index + 1)}
-                style={{ padding: '0 10px', fontWeight: 500 }}
+                style={{
+                  padding: '0 10px',
+                  fontWeight: 500,
+                }}
               >
                 {VIEW_NAMES[id]}
                 {id === 'findings' && bugCount > 0 && (
@@ -106,6 +117,7 @@ export function Header({
             ))}
           </div>
           <div
+            className="session-controls"
             style={{
               flex: '1 1 0',
               display: 'flex',
@@ -134,7 +146,7 @@ export function Header({
                 aria-label="Toggle console and network panel"
                 aria-pressed={showDock}
                 title="Bottom panel  ]"
-                onClick={() => ui.set({ showDock: !showDock })}
+                onClick={toggleDock}
               >
                 <Icon name="dock" />
               </button>

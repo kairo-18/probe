@@ -93,6 +93,7 @@ try {
   await page.getByRole('button', { name: 'URL only' }).click();
   await page.getByLabel('Application URL').fill('https://example.com');
   await page.getByLabel('Testing instructions').fill('Look up a booking. Try odd references.');
+  await page.getByText('Advanced settings').click();
   await page.getByLabel('Testers').fill('2');
   await page.keyboard.press('Meta+Enter');
   await page.getByRole('alert').waitFor();

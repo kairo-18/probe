@@ -28,7 +28,8 @@ export function FindingDetail({ finding }: { finding: Finding }) {
       ref={articleRef}
       aria-label="Bug"
       style={{
-        flex: '999 1 540px',
+        flex: '1 1 0',
+        minHeight: 0,
         minWidth: 0,
         maxHeight: '100%',
         overflow: 'auto',
@@ -39,7 +40,7 @@ export function FindingDetail({ finding }: { finding: Finding }) {
       <div style={{ padding: '20px 28px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', fontSize: 12.5, color: 'var(--tx2)' }}>
           <span style={{ color: SEVERITY_COLOR[finding.severity], fontWeight: 600 }}>{finding.severity}</span>
-          <span>
+          <span className={verification === 'Verified' ? 'verified' : ''}>
             {verification}, {finding.runsText}
           </span>
           <span>
@@ -152,10 +153,7 @@ function FindingActions({ finding }: { finding: Finding }) {
       <button className="b" onClick={() => openAgentDialog(finding)} title="S">
         Send to coding agent
       </button>
-      <button className="b" onClick={() => openExportDialog([finding.id])} title="E">
-        Export
-      </button>
-      <button className="b" onClick={() => replayFinding(finding)} title="R">
+      <button className="b jump" onClick={() => replayFinding(finding)} title="R">
         <Icon name="play" />
         Replay from {formatClock(finding.t)}
       </button>
@@ -164,6 +162,20 @@ function FindingActions({ finding }: { finding: Finding }) {
           Verify again
         </button>
       )}
+      <button className="b" popoverTarget="finding-more">
+        More
+      </button>
+      <div key={finding.id} id="finding-more" popover="auto">
+        <button
+          className="b"
+          popoverTarget="finding-more"
+          popoverTargetAction="hide"
+          onClick={() => openExportDialog([finding.id])}
+          title="E"
+        >
+          Export
+        </button>
+      </div>
     </div>
   );
 }

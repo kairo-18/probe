@@ -11,7 +11,7 @@ export function showView(view: ViewId, changes: Partial<UiState> = {}): void {
   ui.set((state) => ({
     view,
     pinnedStep: null,
-    ...(state.isNarrow ? { showRightPanelWhenNarrow: false } : {}),
+    ...(state.isNarrow ? { showSidebarWhenNarrow: false, showRightPanelWhenNarrow: false } : {}),
     ...changes,
   }));
 }
@@ -21,6 +21,7 @@ export function selectSession(sessionId: string, view: ViewId, changes: Partial<
   showView(view, {
     sessionId,
     testerIndex: 0,
+    verificationFilter: '',
     mapView: null,
     selectedNodeId: null,
     selectedJourney: '',
@@ -67,7 +68,11 @@ export async function openFinding(findingId: string, sessionId = knownSessionOf(
   if (owner !== ui.get().sessionId) selectSession(owner, 'findings');
   await loadSessionDetail(owner);
   const finding = data.get().details[owner]?.findings.find((candidate) => candidate.id === findingId);
-  showView('findings', { selectedFindingId: findingId, findingFilter: finding?.triage ?? 'open' });
+  showView('findings', {
+    verificationFilter: '',
+    selectedFindingId: findingId,
+    findingFilter: finding?.triage ?? 'open',
+  });
 }
 
 async function searchSessionOf(findingId: string): Promise<string | undefined> {

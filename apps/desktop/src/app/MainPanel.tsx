@@ -93,5 +93,5 @@ function SessionContent({ session, view }: { session: SessionSummary; view: Sess
     );
   if (!isLoaded) return <EmptyState>Loading the recording</EmptyState>;
   const View = VIEW_COMPONENTS[view];
-  return <View session={session} />;
+  return <View key={session.id} session={session} />;
 }

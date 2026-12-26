@@ -14,6 +14,7 @@ import { useKeyboard } from './useKeyboard.ts';
 export function App() {
   const appRef = useRef<HTMLDivElement>(null);
   const theme = useStore(data, (state) => state.settings.theme);
+  const narrow = useStore(ui, (state) => state.isNarrow);
   const showSidebar = useStore(ui, isSidebarOpen);
   const isPaletteOpen = useStore(ui, (state) => !!state.palette);
   const isDialogOpen = useStore(ui, (state) => !!state.dialog);
@@ -42,7 +43,7 @@ export function App() {
         {showSidebar && (
           <>
             <Sidebar />
-            <Resizer size="sidebarWidth" label="Resize sidebar" />
+            {!narrow && <Resizer size="sidebarWidth" label="Resize sidebar" />}
           </>
         )}
         <MainPanel />

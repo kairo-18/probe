@@ -105,6 +105,22 @@ function addFindingsSoFar(world: MockWorld): void {
 function createPlayer(world: MockWorld, speed: number) {
   let timer: ReturnType<typeof setInterval> | undefined;
   return {
+    consoleError: () => {
+      const session = world.sessions[0]!;
+      world.push({
+        type: 'console',
+        sessionId: session.id,
+        entry: {
+          id: crypto.randomUUID(),
+          testerId: session.testers[0]!.id,
+          k: 0,
+          t: 0,
+          level: 'error',
+          message: 'Test error',
+          source: 'test',
+        },
+      });
+    },
     advance: (seconds: number) => {
       for (let second = 0; second < seconds; second++) advanceOneSecond(world);
     },
