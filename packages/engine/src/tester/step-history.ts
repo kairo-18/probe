@@ -3,7 +3,7 @@ import type { ProbeEvent, ReplayAction } from '@probe/contract';
 /** What a tester has done so far. A step's number is its position in `events`. */
 export class StepHistory {
   readonly events: ProbeEvent[] = [];
-  /** Successful browser actions by step number: what a replay repeats. Holds values as typed, unmasked. */
+  /** What was done to the page, by step number: what a replay repeats. Holds values as typed, unmasked. */
   private readonly actions = new Map<number, ReplayAction>();
 
   get nextStepNumber() {

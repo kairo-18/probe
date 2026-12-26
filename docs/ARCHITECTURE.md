@@ -118,7 +118,13 @@ Each tester has its own process, scratch directory and MCP token. The readiness 
 
 **What a tester can click:** the compact page keeps refs for controls, canvas nodes (`group`), list options, elements with a hand cursor (marked `clickable`) and cells that hold only an icon.
 
-**Dropdowns:** `select_option` works on a `<select>` and on a custom dropdown (role `combobox` or `listbox`, or `aria-haspopup="listbox"`), which it opens before it clicks the option. A replay does the same. Nothing else is clicked open, because another button could submit or navigate. When the option is missing or disabled the tester hears so within half a second, with the options that exist, instead of a timeout; only a list with nothing to choose from yet gets 2 s to load.
+**Dropdowns:** `select_option` works on a `<select>` and on a custom dropdown (role `combobox` or `listbox`, or `aria-haspopup="listbox"`), which it opens before it clicks the option. Nothing else is clicked open, because another button could submit or navigate. It refuses rather than guesses:
+
+- Options come only from the list the control names (`aria-controls` or `aria-owns`), in the control's own frame. Without a name they must have appeared with the click, in one single list.
+- A `<select>` option must still have the same position, value and label at the moment it is chosen. Labels go before values.
+- An option passes the same address, destructive and sign-out checks as a click on it.
+
+When the option is missing or disabled the tester hears so within about half a second, with the names that exist. A list with nothing to choose from yet gets 2 s, and so does every list in a replay, where the option is known to have existed. When a choice fails after the dropdown was opened, the opening click is recorded, so that what the tester does next in the open list can be replayed.
 
 **Spreading out:** `coverage` and nudges say where the other testers are. After 40 steps on one page, and every 25 after that, Probe suggests moving on if others are there too or known pages are unopened.
 

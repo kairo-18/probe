@@ -8,6 +8,8 @@ import type { SecretMask } from '../safety/secret-mask.ts';
 import { chooseOption } from './choose-option.ts';
 import { locate } from './elements.ts';
 
+type SelectAction = Extract<ReplayAction, { do: 'select' }>;
+
 export interface PageActionContext {
   page: Page;
   mask: SecretMask;
@@ -17,6 +19,8 @@ export interface PageActionContext {
   instructions: string;
   /** The page uses the saved sign-in, which other testers and later replays need. */
   mayNotSignOut: boolean;
+  /** Repeats recorded actions, without anybody who could try again. */
+  isReplay: boolean;
 }
 
 /** Finds the element of a recorded action, falling back to CSS when its role and name no longer match. */
@@ -100,12 +104,7 @@ export async function performAction(context: PageActionContext, action: ReplayAc
       await (element ? element.press(action.key) : page.keyboard.press(action.key));
       break;
     case 'select':
-      await chooseOption({
-        page,
-        element: element!,
-        option: action.value,
-        assertAllowed: (optionName) => assertControlAllowed(optionName, context),
-      });
+      await selectOption(context, action, element!);
       break;
     case 'waitFor':
       await page.getByText(action.text).first().waitFor({ state: 'visible' });
@@ -119,6 +118,23 @@ export async function performAction(context: PageActionContext, action: ReplayAc
 async function navigate({ page, origin, localOnly }: PageActionContext, path: string) {
   const destination = await assertUrlInScope(new URL(path, origin).href, localOnly, origin);
   await page.goto(destination.href, { waitUntil: 'domcontentloaded' });
+}
+
+async function selectOption(context: PageActionContext, action: SelectAction, element: PageElement) {
+  const { mask, isReplay } = context;
+  const { target, value } = action;
+  await chooseOption({
+    element,
+    target,
+    option: value,
+    isReplay,
+    // Choosing from a custom list clicks the option, which can be a link too.
+    assertAllowed: async (optionElement) => {
+      assertControlAllowed(value, context);
+      await assertActionAllowed(context, { do: 'click', target }, optionElement);
+    },
+    maskText: (text) => mask.maskText(text),
+  });
 }
 
 async function fillField({ mask }: PageActionContext, element: PageElement, value: string) {

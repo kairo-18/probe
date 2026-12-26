@@ -1,5 +1,6 @@
 import type { Box, ExplorationMap, Finding, ProbeEvent, ReplayAction, SessionSummary, Tester } from '@probe/contract';
 import type { BrowserTab } from '../browser/browser-tab.ts';
+import { DropdownLeftOpenError } from '../browser/choose-option.ts';
 import { findCoveringElement, locateByRef, measureBox } from '../browser/elements.ts';
 import type { ActivityLogs } from '../browser/page-activity.ts';
 import { recordVisit } from '../exploration/exploration-map.ts';
@@ -130,6 +131,7 @@ export class StepExecutor {
     } catch (error) {
       outcome.ok = false;
       outcome.detail = await this.describeFailure(step, error);
+      if (error instanceof DropdownLeftOpenError) this.options.history.addAction(step.number, error.openingClick);
     }
     return outcome;
   }
