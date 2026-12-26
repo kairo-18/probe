@@ -1,6 +1,5 @@
 import { lookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
-import { retryNetworkFailure } from './network-retry.ts';
 
 export const LEAVES_ORIGIN = 'Blocked outside target origin';
 
@@ -38,7 +37,7 @@ export async function assertUrlInScope(rawUrl: string, localOnly: boolean, requi
 async function resolveAddresses(hostname: string) {
   const host = hostname.replace(/^\[|\]$/g, '');
   if (isIP(host)) return [host];
-  const records = await retryNetworkFailure(true, () => lookup(host, { all: true }));
+  const records = await lookup(host, { all: true });
   return records.map((record) => record.address);
 }
 

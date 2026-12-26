@@ -45,24 +45,18 @@ export class ScopeGuard {
     const isNavigation = request.isNavigationRequest();
     const requiredOrigin = isNavigation ? this.origin : undefined;
     const requestOrigin = new URL(request.url()).origin;
-    const isRepeatable = ['GET', 'HEAD'].includes(request.method());
 
     let destination = new URL(request.url());
     for (let hop = 0; hop < MAX_REDIRECTS; hop++) {
-      const { href } = destination;
-      const deadline = Date.now() + REQUEST_TIMEOUT_MS;
-      const response = await retryNetworkFailure(isRepeatable, async () => {
-        // Each attempt looks the address up again, so each one needs the check.
-        await assertUrlInScope(href, this.localOnly, requiredOrigin);
-        return route.fetch({ url: href, maxRedirects: 0, timeout: Math.max(1, deadline - Date.now()) });
-      });
+      const response = await this.fetchWithinScope(route, destination.href, requiredOrigin);
       const { location } = response.headers();
       if (!location || !REDIRECT_STATUSES.includes(response.status())) {
         await route.fulfill({ response });
         return;
       }
-      destination = await assertUrlInScope(new URL(location, destination).href, this.localOnly, requiredOrigin);
+      destination = new URL(location, destination);
       if (isNavigation) {
+        await this.assertInScope(destination.href, requiredOrigin);
         await route.fulfill({ contentType: 'text/html', body: clientSideRedirect(destination) });
         return;
       }
@@ -71,9 +65,24 @@ export class ScopeGuard {
     throw Error('Redirect blocked');
   }
 
+  private fetchWithinScope(route: Route, url: string, requiredOrigin?: string) {
+    const isRepeatable = ['GET', 'HEAD'].includes(route.request().method());
+    const deadline = Date.now() + REQUEST_TIMEOUT_MS;
+    const attempt = async () => {
+      // Each attempt looks the address up again, so each one needs the check.
+      await assertUrlInScope(url, this.localOnly, requiredOrigin);
+      return route.fetch({ url, maxRedirects: 0, timeout: Math.max(1, deadline - Date.now()) });
+    };
+    return retryNetworkFailure(isRepeatable, attempt, deadline);
+  }
+
+  private assertInScope(url: string, requiredOrigin?: string) {
+    return retryNetworkFailure(true, () => assertUrlInScope(url, this.localOnly, requiredOrigin));
+  }
+
   private async handleWebSocket(socket: WebSocketRoute) {
     try {
-      await assertUrlInScope(socket.url().replace(/^ws/, 'http'), this.localOnly);
+      await this.assertInScope(socket.url().replace(/^ws/, 'http'));
       socket.connectToServer();
     } catch {
       await socket.close().catch(() => {});

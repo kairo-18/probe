@@ -30,6 +30,8 @@ interface OpenedWindow {
 export class SavedSignIns {
   private readonly options: SavedSignInsOptions;
   private current?: OpenedWindow;
+  /** Settles when every window that was cancelled or replaced is gone. */
+  private closing: Promise<unknown> = Promise.resolve();
 
   constructor(options: SavedSignInsOptions) {
     this.options = options;
@@ -39,11 +41,14 @@ export class SavedSignIns {
 
   async openWindow(project: Project) {
     const { projectServers, shutdown, openVisibleBrowser } = this.options;
-    await this.cancel();
+    const previous = this.current;
     const opening: OpenedWindow = { projectId: project.id, cancellation: new AbortController() };
+    // Before waiting for anything, so that a cancel from now on reaches this window.
     this.current = opening;
     const isCancelled = () => shutdown.aborted || this.current !== opening;
     try {
+      await this.closeWindow(previous);
+      if (isCancelled()) throw Error('The sign-in was cancelled.');
       await projectServers.ensureReady(project, isCancelled);
       if (isCancelled()) throw Error('The sign-in was cancelled.');
       opening.browser = openVisibleBrowser(project.url, opening.cancellation.signal);
@@ -79,9 +84,17 @@ export class SavedSignIns {
   async cancel() {
     const { current } = this;
     this.current = undefined;
-    current?.cancellation.abort();
-    const browser = await current?.browser?.catch(() => null);
-    await browser?.close();
+    await this.closeWindow(current);
+  }
+
+  private async closeWindow(opened?: OpenedWindow) {
+    opened?.cancellation.abort();
+    const closeBrowser = opened?.browser?.then(
+      (browser) => browser.close(),
+      () => {},
+    );
+    this.closing = Promise.all([this.closing, closeBrowser]);
+    await this.closing;
   }
 
   usesProject(projectId: string) {

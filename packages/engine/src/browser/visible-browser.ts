@@ -41,10 +41,10 @@ export class VisibleBrowser {
     const profileDir = createTemporaryProfile();
     const settings = [`--user-data-dir=${profileDir}`, `--remote-debugging-port=${port}`];
     const quietStart = ['--no-first-run', '--no-default-browser-check'];
-    const child = spawn(executable, [...settings, ...quietStart, ...extraArguments, url], {
-      stdio: ['ignore', 'ignore', 'pipe'],
-    });
-    const browser = new VisibleBrowser(child, profileDir);
+    const browser = new VisibleBrowser(
+      startProcess(executable, [...settings, ...quietStart, ...extraArguments, url], profileDir),
+      profileDir,
+    );
     await browser.waitUntilOpen(signal);
     void browser.closeAfterLastPage();
     return browser;
@@ -86,7 +86,7 @@ export class VisibleBrowser {
   private async waitUntilOpen(signal: AbortSignal) {
     const deadline = Date.now() + START_TIMEOUT_MS;
     try {
-      while (!(await this.countPages())) {
+      while (!(await this.countPages(signal))) {
         if (this.isGone() || Date.now() > deadline) throw Error('The browser window could not be opened.');
         await sleep(POLL_INTERVAL_MS, undefined, { signal });
       }
@@ -110,16 +110,27 @@ export class VisibleBrowser {
   }
 
   /** Null when the browser does not answer. Listing the pages does not connect to them. */
-  private async countPages(): Promise<number | null> {
+  private async countPages(cancelled?: AbortSignal): Promise<number | null> {
     if (!this.endpoint) return null;
     try {
       const listUrl = `http://${new URL(this.endpoint).host}/json/list`;
-      const response = await fetch(listUrl, { signal: AbortSignal.timeout(POLL_TIMEOUT_MS) });
+      const timeout = AbortSignal.timeout(POLL_TIMEOUT_MS);
+      const signal = cancelled ? AbortSignal.any([cancelled, timeout]) : timeout;
+      const response = await fetch(listUrl, { signal });
       const targets = (await response.json()) as { type: string }[];
       return targets.filter((target) => target.type === 'page').length;
     } catch {
       return null;
     }
+  }
+}
+
+function startProcess(executable: string, processArguments: string[], profileDir: string) {
+  try {
+    return spawn(executable, processArguments, { stdio: ['ignore', 'ignore', 'pipe'] });
+  } catch (error) {
+    removeTemporaryProfile(profileDir);
+    throw error;
   }
 }
 

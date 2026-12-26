@@ -51,6 +51,9 @@ test('failed lookups are repeated, refusals are not', async () => {
   await assert.rejects(retryNetworkFailure(true, failWith('getaddrinfo ENOTFOUND app.test', 9)), /ENOTFOUND/);
   assert.equal(attempts, 3);
   attempts = 0;
+  await assert.rejects(retryNetworkFailure(true, failWith('socket hang up', 9), Date.now() + 50), /hang up/);
+  assert.equal(attempts, 1);
+  attempts = 0;
   const lostForm = 'socket hang up\nCall log:\n  - POST http://app.test/getaddrinfo ENOTFOUND';
   await assert.rejects(retryNetworkFailure(false, failWith(lostForm, 9)), /hang up/);
   assert.equal(attempts, 1);
