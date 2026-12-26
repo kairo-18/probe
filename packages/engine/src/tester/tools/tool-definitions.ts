@@ -80,7 +80,7 @@ export const TOOLS: Record<string, ToolDefinition> = {
     toAction: ({ target, value }) => ({ do: 'fill', target: required(target), value }),
   },
   select_option: {
-    description: 'Choose option label or value.',
+    description: 'Choose an option by label or value, in a native select or a custom dropdown.',
     input: z.object({ ref, value: shortText }),
     verb: 'select',
     toAction: ({ target, value }) => ({ do: 'select', target: required(target), value }),

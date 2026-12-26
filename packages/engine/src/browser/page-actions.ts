@@ -5,6 +5,7 @@ import { isForbiddenDestructiveControl } from '../safety/destructive-controls.ts
 import { isSignOut } from '../safety/sign-out-controls.ts';
 import { assertUrlInScope } from '../safety/network-scope.ts';
 import type { SecretMask } from '../safety/secret-mask.ts';
+import { chooseOption } from './choose-option.ts';
 import { locate } from './elements.ts';
 
 export interface PageActionContext {
@@ -99,7 +100,12 @@ export async function performAction(context: PageActionContext, action: ReplayAc
       await (element ? element.press(action.key) : page.keyboard.press(action.key));
       break;
     case 'select':
-      await selectByValueOrLabel(element!, action.value);
+      await chooseOption({
+        page,
+        element: element!,
+        option: action.value,
+        assertAllowed: (optionName) => assertControlAllowed(optionName, context),
+      });
       break;
     case 'waitFor':
       await page.getByText(action.text).first().waitFor({ state: 'visible' });
@@ -119,8 +125,4 @@ async function fillField({ mask }: PageActionContext, element: PageElement, valu
   const isPasswordField = await element.evaluate((node) => node.matches('input[type=password]'));
   if (isPasswordField || isSecretCardNumber(value)) mask.addSecret(value);
   await element.fill(value);
-}
-
-async function selectByValueOrLabel(element: PageElement, option: string) {
-  await element.selectOption(option, { timeout: 500 }).catch(() => element.selectOption({ label: option }));
 }
