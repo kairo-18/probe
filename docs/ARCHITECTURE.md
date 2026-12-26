@@ -116,6 +116,8 @@ Each tester has its own process, scratch directory and MCP token. The readiness 
 
 **Timeline notes:** every action accepts `saw`, a first-person remark that becomes its own note without an extra model turn.
 
+**Repeated keys:** `press_key` takes `times` (up to 20) for Tab, arrows and the like, so moving six stops costs one model turn instead of six. The page gets to react after each press, the result lists the controls that had focus on the way, and the step is stored and replayed as one action. Enter and Space cannot be repeated, because each press can activate something else. It ends early when a press changes the address.
+
 **What a tester can click:** the compact page keeps refs for controls, canvas nodes (`group`), list options, elements with a hand cursor (marked `clickable`) and cells that hold only an icon.
 
 **Spreading out:** `coverage` and nudges say where the other testers are. After 40 steps on one page, and every 25 after that, Probe suggests moving on if others are there too or known pages are unopened.

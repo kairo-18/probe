@@ -292,7 +292,8 @@ export type ReplayAction =
   | { do: 'click' | 'dblclick' | 'tap'; target: Locator }
   | { do: 'fill'; target: Locator; value: string }
   | { do: 'select'; target: Locator; value: string }
-  | { do: 'press'; key: string; target?: Locator }
+  /** `times` repeats the key, 1 when absent. It ends early when a press changes the address. */
+  | { do: 'press'; key: string; target?: Locator; times?: number }
   | { do: 'back' | 'forward' | 'reload' }
   | { do: 'waitFor'; text: string }
   | { do: 'scrollTo'; target: Locator };

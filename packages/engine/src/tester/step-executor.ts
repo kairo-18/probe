@@ -56,6 +56,8 @@ interface StepOutcome {
   target: string;
   detail: string;
   box: Box | null;
+  /** What the page did during the call, beyond the change in its snapshot. Page text: untrusted. */
+  observed: string;
   /** Probe's own advice to the tester, outside the untrusted block. */
   advice: string;
   report?: AcceptedReport;
@@ -124,7 +126,7 @@ export class StepExecutor {
 
   /** Never throws: a failed call is a step too, and its outcome keeps what was known before the failure. */
   private async performTool(step: Step): Promise<StepOutcome> {
-    const outcome: StepOutcome = { ok: true, target: step.toolName, detail: '', box: null, advice: '' };
+    const outcome: StepOutcome = { ok: true, target: step.toolName, detail: '', box: null, observed: '', advice: '' };
     try {
       await this.runTool(step, outcome);
     } catch (error) {
@@ -161,7 +163,8 @@ export class StepExecutor {
   private async performBrowserAction(step: Step, outcome: StepOutcome, call: PreparedToolCall, action: ReplayAction) {
     const { tab, history } = this.options;
     const pathBefore = this.currentPath();
-    await tab.act(action, call.element);
+    const focusPath = await tab.act(action, call.element);
+    if (focusPath.length) outcome.observed = 'Focus went to: ' + focusPath.join(' > ');
     if (outcome.box && call.element) {
       // The screenshot shows the state after the step: drop the highlight when it moved to another page.
       const isSamePage = this.currentPath() === pathBefore;
@@ -276,7 +279,9 @@ export class StepExecutor {
     const status = outcome.ok ? 'OK' : 'ERROR';
     const entryStep = history.findLastEntryStep() ?? 'none';
     const verdicts = this.verdicts.splice(0).join('\n');
-    const pageContent = [this.currentPath(), outcome.detail, ...requests, ...messages, page].filter(Boolean).join('\n');
+    const pageContent = [this.currentPath(), outcome.detail, outcome.observed, ...requests, ...messages, page]
+      .filter(Boolean)
+      .join('\n');
     return tab.mask.maskText(
       `Step ${step.number} ${step.toolName} ${status} (open step ${entryStep})\n${outcome.advice}${verdicts}\n` +
         wrapUntrusted(pageContent),

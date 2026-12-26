@@ -94,17 +94,27 @@ function noteUnusableControls({ testers, actions }: Recording): ReviewNote[] {
 }
 
 function noteHeavyTabbing({ actions }: Recording): ReviewNote[] {
-  const tabPresses = actions.filter(
-    (action) => action.tool.name === 'press_key' && /^(Shift\+)?Tab$/.test(action.detail),
-  );
-  if (tabPresses.length < 20 || tabPresses.length < 0.15 * actions.length) return [];
+  const tabSteps = actions.filter(isTabStep);
+  const tabPresses = countPresses(tabSteps);
+  const allPresses = countPresses(actions);
+  if (tabPresses < 20 || tabPresses < 0.15 * allPresses) return [];
   return [
     {
       kind: 'keyboard',
-      at: positionOf(tabPresses[0]!),
-      text: `${percentage(tabPresses.length, actions.length)}% of actions (${tabPresses.length}) only pressed Tab. Testers had trouble reaching something by clicking, so parts of the page may be barely tested.`,
+      at: positionOf(tabSteps[0]!),
+      text: `${percentage(tabPresses, allPresses)}% of actions (${tabPresses}) only pressed Tab. Testers had trouble reaching something by clicking, so parts of the page may be barely tested.`,
     },
   ];
+}
+
+function isTabStep({ tool }: ProbeEvent) {
+  const { key } = (tool.input ?? {}) as { key?: unknown };
+  return tool.name === 'press_key' && (key === 'Tab' || key === 'Shift+Tab');
+}
+
+/** One step can press a key several times: it counts as that many actions. */
+function countPresses(actions: ProbeEvent[]) {
+  return actions.reduce((total, { tool }) => total + ((tool.input as { times?: number } | null)?.times ?? 1), 0);
 }
 
 function noteNarrowExploration({ steps, map }: Recording): ReviewNote[] {

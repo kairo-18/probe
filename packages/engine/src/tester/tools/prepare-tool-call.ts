@@ -31,11 +31,12 @@ export async function prepareToolCall(
   context: ToolCallContext,
 ): Promise<PreparedToolCall> {
   const { ref, url, key, value, text } = args as Record<string, string>;
+  const { times } = args as { times?: number };
   const resolved = ref ? await resolveSnapshotRef(tab.page, ref, context.snapshot) : null;
   if (resolved && isForbiddenDestructiveControl(resolved.label, context.instructions))
     throw Error('Destructive action blocked');
 
-  const input = { url, key, value, text, target: resolved?.locator } as ActionInput;
+  const input = { url, key, value, text, times, target: resolved?.locator } as ActionInput;
   const action = TOOLS[toolName]?.toAction?.(input);
   if (action?.do === 'goto') action.path = toPathOnTarget(action.path, context.targetUrl);
 
@@ -45,9 +46,14 @@ export async function prepareToolCall(
     action,
     element,
     label: resolved?.label || text || address || TOOLS[toolName]?.label || toolName.replaceAll('_', ' '),
-    detail: toolName === 'check_layout' ? await describeLayout(tab, element) : (value ?? key ?? ''),
+    detail: toolName === 'check_layout' ? await describeLayout(tab, element) : (value ?? describeKey(key, times)),
     box: element ? await measureBox(element) : null,
   };
+}
+
+/** "Tab", or "Tab × 6" */
+function describeKey(key = '', times = 1) {
+  return times > 1 ? `${key} × ${times}` : key;
 }
 
 /** Recorded paths are relative, so that a finding can be replayed against another deployment. */
