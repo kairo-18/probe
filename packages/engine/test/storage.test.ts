@@ -1,4 +1,5 @@
 import { Store } from '../src/storage/store.ts';
+import { SavedSignIns } from '../src/sign-in/saved-sign-ins.ts';
 import { VerificationQueue } from '../src/findings/verification-queue.ts';
 import { ProjectServers } from '../src/projects/project-servers.ts';
 import { verifyFindingAgain } from '../src/engine/finding-actions.ts';
@@ -149,15 +150,13 @@ async function checkFailedRetry(dataDir: string, findingId: string) {
   const other = new Store(dataDir, () => {});
   try {
     const shutdown = new AbortController().signal;
-    const queue = new VerificationQueue({
-      store,
-      shutdown,
-      projectServers: new ProjectServers(shutdown, () => false),
-      isSessionActive: () => false,
-      getBrowser: async () => {
-        throw Error('Browser unavailable');
-      },
-    });
+    const projectServers = new ProjectServers(shutdown, () => false);
+    const fail = async () => {
+      throw Error('Browser unavailable');
+    };
+    const services = { store, shutdown, projectServers, getBrowser: fail };
+    const signIns = new SavedSignIns({ ...services, readKey: fail, launchVisibleBrowser: fail });
+    const queue = new VerificationQueue({ ...services, signIns, isSessionActive: () => false });
     const request = { findingId, maskedValues: ['secret'] };
     const pending = assert.rejects(verifyFindingAgain(store, queue, request), /Browser unavailable/);
     const current = other.get('findings', findingId);

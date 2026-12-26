@@ -22,6 +22,7 @@ export function createSession({ input, project, targetUrl, model, testerPlans }:
     name: nameFromInstructions(instructions) || project.name,
     targetUrl,
     instructions,
+    isSignedIn: !!input.useSignIn,
     createdAt,
     endedAt: null,
     endReason: null,

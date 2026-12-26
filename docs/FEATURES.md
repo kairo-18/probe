@@ -65,6 +65,7 @@ Entities are defined in `IMPLEMENTATION-GAPS.md` section 2.
 | F-202 | Project picker with folder and URL | Project | Mock paths |
 | F-203 | New project: name, folder, start command (default `npm run dev`), URL | Project | Mock: folder and command discarded |
 | F-204 | URL only: creates a sidebar group named after the host | | Real |
+| F-218 | Saved sign-in: sign in once in a browser window; testers and replays start signed in. Use, renew or remove it | Project | Not in the design |
 | F-205 | Plain-language instructions | instructions | Mock: not used by testers |
 | F-206 | Strategies: Exploratory, Functional, Edge cases, Responsive (multi) | Strategy | Real selection |
 | F-207 | Viewports: Desktop 1280×800, Tablet 768×1024, Phone 390×844 (multi) | Viewport | Real selection |

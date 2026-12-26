@@ -2,6 +2,7 @@ import type { Locator as PageElement, Page } from 'playwright-core';
 import type { ReplayAction } from '@probe/contract';
 import { isSecretCardNumber } from '../safety/card-numbers.ts';
 import { isForbiddenDestructiveControl } from '../safety/destructive-controls.ts';
+import { isSignOut } from '../safety/sign-out-controls.ts';
 import { assertUrlInScope } from '../safety/network-scope.ts';
 import type { SecretMask } from '../safety/secret-mask.ts';
 import { locate } from './elements.ts';
@@ -13,6 +14,8 @@ export interface PageActionContext {
   localOnly: boolean;
   /** The user's instructions: they decide which destructive controls may be used. */
   instructions: string;
+  /** The page uses the saved sign-in, which other testers and later replays need. */
+  mayNotSignOut: boolean;
 }
 
 /** Finds the element of a recorded action, falling back to CSS when its role and name no longer match. */
@@ -26,23 +29,31 @@ export async function findActionElement(page: Page, action: ReplayAction): Promi
 
 /** Throws when the action would leave the target site or use a destructive control. */
 export async function assertActionAllowed(context: PageActionContext, action: ReplayAction, element?: PageElement) {
+  if (action.do === 'goto') assertNotSignOut('', action.path, context);
   if (!element) {
-    if (activatesFocusedElement(action)) assertNotDestructive(await readFocusedElementName(context.page), context);
+    if (activatesFocusedElement(action)) assertControlAllowed(await readFocusedElementName(context.page), context);
     return;
   }
   if (['click', 'tap', 'dblclick', 'press'].includes(action.do)) {
     const linkAddress = await element.evaluate((node) => node.closest('a')?.href);
+    if (linkAddress) assertNotSignOut('', linkAddress, context);
     if (linkAddress) await assertUrlInScope(linkAddress, context.localOnly, context.origin);
   }
-  assertNotDestructive(await readElementName(element), context);
+  assertControlAllowed(await readElementName(element), context);
 }
 
 function activatesFocusedElement(action: ReplayAction) {
   return action.do === 'press' && ['Enter', 'Space', ' '].includes(action.key);
 }
 
-function assertNotDestructive(controlName: string, { instructions }: PageActionContext) {
-  if (isForbiddenDestructiveControl(controlName, instructions)) throw Error('Destructive control blocked');
+function assertControlAllowed(controlName: string, context: PageActionContext) {
+  if (isForbiddenDestructiveControl(controlName, context.instructions)) throw Error('Destructive control blocked');
+  assertNotSignOut(controlName, '', context);
+}
+
+function assertNotSignOut(controlName: string, address: string, { mayNotSignOut }: PageActionContext) {
+  if (mayNotSignOut && isSignOut(controlName, address))
+    throw Error('Signing out is blocked: every tester shares this sign-in. Continue with something else.');
 }
 
 function readFocusedElementName(page: Page) {

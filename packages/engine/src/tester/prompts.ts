@@ -1,4 +1,4 @@
-import type { Strategy, Tester } from '@probe/contract';
+import type { SessionSummary, Strategy, Tester } from '@probe/contract';
 
 // Changing any text here changes how testers behave: run the evaluation before and after (docs/EVALUATION.md).
 
@@ -18,7 +18,15 @@ For each new test open the shortest entry path that works from a fresh browser, 
 Call report_bug as soon as a real defect is visible, BEFORE navigating away. No need to repeat it. Give the starting open step number and checks true ONLY when the bug occurs. Example: invalid input accepted -> urlMatches on the next path AND textVisible for the bad value shown there, or report before continuing, while the bad value is on screen. For duplicate requests use requestCount with method, path and min. Never check generated references or IDs: they change on every replay. Never report speculation. Before finish, run at least three negative tests and check actual outcomes, then finish with journey ranges.`;
 }
 
-export function firstPrompt(targetUrl: string, instructions: string, sessionKnowledge: string, queuedNotes: string) {
-  return `Open ${targetUrl}. ${instructions}
+const SIGNED_IN =
+  ' You are already signed in, and so is every fresh browser. Do not sign out: other testers share this sign-in.';
+
+export function firstPrompt(
+  { targetUrl, isSignedIn }: SessionSummary,
+  instructions: string,
+  sessionKnowledge: string,
+  queuedNotes: string,
+) {
+  return `Open ${targetUrl}.${isSignedIn ? SIGNED_IN : ''} ${instructions}
 After completing the journey you MUST try a negative case for every limit mentioned in the task. Enter conflicting field values, exceed a stated quantity limit, and submit a nonexistent identifier in lookup forms if present. If invalid input succeeds, report immediately using the evidence on that screen. Do not finish until you have exercised the negative cases.\n${sessionKnowledge} ${queuedNotes}`;
 }

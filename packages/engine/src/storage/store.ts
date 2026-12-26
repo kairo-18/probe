@@ -33,6 +33,8 @@ export interface FrameRecord {
 interface Tables {
   sessions: SessionSummary;
   projects: Project;
+  /** Encrypted, by project. */
+  signins: string;
   testers: Tester;
   settings: Settings;
   events: ProbeEvent;
@@ -50,6 +52,7 @@ type TableName = keyof Tables;
 const TABLE_NAMES: TableName[] = [
   'sessions',
   'projects',
+  'signins',
   'testers',
   'settings',
   'events',
@@ -131,8 +134,22 @@ export class Store {
   }
 
   removeProject(id: string) {
+    this.removeSignIn(id);
     this.database.prepare('DELETE FROM projects WHERE id=?').run(id);
     this.publish({ type: 'projects', projects: this.listProjects() });
+  }
+
+  findSignIn(projectId: string) {
+    const isSaved = this.database.prepare('SELECT 1 FROM signins WHERE id=?').get(projectId);
+    return isSaved ? this.get('signins', projectId) : null;
+  }
+
+  saveSignIn(projectId: string, encrypted: string) {
+    this.put('signins', projectId, encrypted);
+  }
+
+  removeSignIn(projectId: string) {
+    this.database.prepare('DELETE FROM signins WHERE id=?').run(projectId);
   }
 
   // ---------- sessions ----------

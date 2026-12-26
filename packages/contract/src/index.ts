@@ -74,6 +74,8 @@ export interface Project {
   /** 'url' projects group URL-only sessions and are hidden from the project picker. */
   kind: 'project' | 'url';
   createdAt: number;
+  /** When its sign-in was saved. The sign-in itself never leaves the engine. Absent or null = none. */
+  signInSavedAt?: number | null;
 }
 export interface TesterPlan {
   name: string;
@@ -100,6 +102,8 @@ export interface LaunchInput {
   /** Session total over all testers: input, output and cached input. 100,000 to 100,000,000; null = no limit. */
   maxTokens: number | null;
   maxMinutes: number; // 5..60
+  /** Testers start with the project's saved sign-in. Launch refuses it when there is none. Absent = signed out. */
+  useSignIn?: boolean;
 }
 
 export interface LaunchPlan {
@@ -149,6 +153,8 @@ export interface SessionSummary {
   name: string;
   targetUrl: string;
   instructions: string;
+  /** Its testers and replays start with the project's saved sign-in. */
+  isSignedIn?: boolean;
   createdAt: number;
   endedAt: number | null;
   endReason: 'completed' | 'user-stopped' | 'budget' | 'time-limit' | 'token-limit' | 'usage-limit' | 'error' | null;
@@ -435,6 +441,19 @@ export interface RpcMethods {
     result: Project;
   };
   'project.remove': { params: { id: string }; result: null };
+  /**
+   * Opens a browser window on the app, in which the user signs in. Creates the project of a new target.
+   * Answers when the window is open. One window at a time: an open one is closed first.
+   */
+  'signIn.open': { params: { target: SessionTarget }; result: Project };
+  /** Answers when the window of `signIn.open` has closed, saved or not. At once when there is none. */
+  'signIn.closed': { params: {}; result: null };
+  /** Saves the sign-in of the open window, and closes it. Refused while the page still asks for a password. */
+  'signIn.save': { params: {}; result: Project };
+  /** Closes the window without saving. */
+  'signIn.cancel': { params: {}; result: null };
+  /** Forgets the saved sign-in. */
+  'signIn.remove': { params: { projectId: string }; result: Project };
   'session.plan': { params: LaunchInput; result: LaunchPlan };
   'session.launch': { params: LaunchInput; result: SessionSummary };
   'session.get': { params: { id: string }; result: SessionDetail };

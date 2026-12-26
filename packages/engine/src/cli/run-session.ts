@@ -43,6 +43,7 @@ function buildLaunchInput(
     modelRef,
     target: { mode: 'url', url: targetUrl },
     instructions: options.instructions ?? '',
+    useSignIn: options['signed-in'],
     testers: Number(options.testers ?? settings.testers),
     strategies: (options.strategy || 'exploratory,functional,responsive').split(',') as Strategy[],
     viewports: (options.viewport || 'desktop,phone').split(',') as ViewportName[],

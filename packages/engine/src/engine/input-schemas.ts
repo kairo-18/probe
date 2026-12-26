@@ -21,7 +21,7 @@ export const projectSchema = z.object({
   url: targetUrlSchema,
 });
 
-const sessionTargetSchema = z.discriminatedUnion('mode', [
+export const sessionTargetSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('url'), url: targetUrlSchema }),
   z.object({ mode: z.literal('project'), projectId: requiredText }),
   projectSchema.extend({ mode: z.literal('create'), path: z.string(), startCommand: z.string() }),
@@ -37,6 +37,7 @@ export const launchInputSchema = z.object({
   budgetUsd: z.number().min(1).max(25),
   maxTokens: z.int().min(100_000).max(100_000_000).nullable(),
   maxMinutes: z.number().min(5).max(60),
+  useSignIn: z.boolean().optional(),
 }) satisfies z.ZodType<LaunchInput>;
 
 const harnessId = z.enum(['opencode', 'pi']);

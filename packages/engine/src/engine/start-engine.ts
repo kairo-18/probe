@@ -1,6 +1,7 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { Settings } from '@probe/contract';
+import { launchVisibleBrowser } from '../browser/launch-browser.ts';
 import { SharedBrowser } from '../browser/shared-browser.ts';
 import { VerificationQueue } from '../findings/verification-queue.ts';
 import type { HarnessAdapter } from '../harness/harness-adapter.ts';
@@ -10,6 +11,8 @@ import { LiveClients } from '../server/live-clients.ts';
 import { ProjectServers } from '../projects/project-servers.ts';
 import { SessionManager } from '../sessions/session-manager.ts';
 import { Store } from '../storage/store.ts';
+import { createKeychainKeyReader } from '../sign-in/encryption-key.ts';
+import { SavedSignIns, type SavedSignInsOptions } from '../sign-in/saved-sign-ins.ts';
 import { createRpc } from './rpc-handlers.ts';
 
 export interface EngineOptions {
@@ -20,6 +23,8 @@ export interface EngineOptions {
   /** Replaces the installed harnesses, for tests. */
   harnesses?: HarnessAdapter[];
   verifyReplays?: Settings['verifyReplays'];
+  /** Replaces the Keychain and the visible window of saved sign-ins, for tests. */
+  signIn?: Pick<SavedSignInsOptions, 'readKey' | 'launchVisibleBrowser'>;
 }
 
 export function defaultDataDir() {
@@ -39,28 +44,33 @@ export async function startEngine(options: EngineOptions) {
 
   const projectServers = new ProjectServers(
     shutdown.signal,
-    (projectId) => sessions.usesProject(projectId) || verifications.usesProject(projectId),
+    (projectId) =>
+      sessions.usesProject(projectId) || verifications.usesProject(projectId) || signIns.usesProject(projectId),
   );
+  const getBrowser = () => browser.get();
+  const signIns = createSignIns(options, { store, projectServers, shutdown: shutdown.signal, getBrowser });
   const verifications = new VerificationQueue({
     store,
     projectServers,
+    signIns,
     shutdown: shutdown.signal,
-    getBrowser: () => browser.get(),
+    getBrowser,
     isSessionActive: (sessionId) => sessions.isActive(sessionId),
   });
   const sessions = new SessionManager({
     store,
     harnesses,
     projectServers,
+    signIns,
     shutdown: shutdown.signal,
     verifyReplays,
     getEngineUrl: () => server.url,
-    getBrowser: () => browser.get(),
+    getBrowser,
     publishFrame: (testerId, jpeg) => liveClients.sendFrame(testerId, jpeg),
     verifyFinding: (finding, actions) => verifications.verify({ finding, actions }),
   });
 
-  const rpc = createRpc({ dataDir, store, harnesses, sessions, verifications });
+  const rpc = createRpc({ dataDir, store, harnesses, sessions, signIns, verifications });
   const server = await startHttpServer({
     port: options.port ?? 0,
     token,
@@ -76,7 +86,7 @@ export async function startEngine(options: EngineOptions) {
     shutdown.abort();
     liveClients.close();
     server.close();
-    await sessions.stopAll();
+    await Promise.all([sessions.stopAll(), signIns.cancel()]);
     await browser.close();
     await Promise.all([verifications.settled(), sessions.startsSettled(), harnesses.settled()]);
     await projectServers.stopAll();
@@ -84,6 +94,13 @@ export async function startEngine(options: EngineOptions) {
   }
 
   return { url: server.url, token, rpc, close };
+}
+
+type SignInServices = Omit<SavedSignInsOptions, 'readKey' | 'launchVisibleBrowser'>;
+
+function createSignIns({ dataDir, signIn }: EngineOptions, services: SignInServices) {
+  const access = signIn ?? { readKey: createKeychainKeyReader(dataDir), launchVisibleBrowser };
+  return new SavedSignIns({ ...services, ...access });
 }
 
 export type Engine = Awaited<ReturnType<typeof startEngine>>;

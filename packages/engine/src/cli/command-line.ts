@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util';
 
-export const USAGE = `probe run <url> [--instructions text] [--model harness:provider/model] [--testers n] [--strategy a,b] [--viewport a,b] [--max-minutes n] [--budget n] [--max-tokens n|none] [--verify 1|3|5] [--json]
+export const USAGE = `probe run <url> [--instructions text] [--model harness:provider/model] [--testers n] [--strategy a,b] [--viewport a,b] [--max-minutes n] [--budget n] [--max-tokens n|none] [--signed-in] [--verify 1|3|5] [--json]
+probe sign-in <url>
 probe verify <id or label> [--session id] [--url url] [--value text]
 probe models | sessions | findings [--session id] [--json]`;
 
@@ -15,6 +16,7 @@ const OPTIONS = {
   budget: text,
   'max-tokens': text,
   verify: text,
+  'signed-in': { type: 'boolean' },
   json: { type: 'boolean' },
   url: text,
   session: text,

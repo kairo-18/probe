@@ -230,6 +230,7 @@ export function toSummary(world: MockWorld, session: MockSession): SessionSummar
     name: session.name,
     targetUrl: session.url,
     instructions: session.instructions,
+    isSignedIn: session.isSignedIn,
     createdAt: session.createdAt,
     endedAt: session.endedAt,
     endReason: session.endReason,

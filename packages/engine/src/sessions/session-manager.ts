@@ -1,10 +1,10 @@
 import type { Browser } from 'playwright-core';
 import type {
   Finding,
+  Project,
   LaunchInput,
   LaunchPlan,
   ModelInfo,
-  Project,
   ReplayAction,
   SessionSummary,
   Settings,
@@ -16,6 +16,8 @@ import type { Store } from '../storage/store.ts';
 import { ActiveSession } from './active-session.ts';
 import { createLaunchPlan } from './launch-plan.ts';
 import { createSession } from './new-session.ts';
+import { findOrCreateProject, resolveTargetUrl } from '../projects/target-project.ts';
+import type { SavedSignIns } from '../sign-in/saved-sign-ins.ts';
 import type { ProjectServers } from '../projects/project-servers.ts';
 import { TesterStartQueue } from './tester-start-queue.ts';
 
@@ -23,6 +25,7 @@ export interface SessionManagerOptions {
   store: Store;
   harnesses: HarnessRegistry;
   projectServers: ProjectServers;
+  signIns: SavedSignIns;
   shutdown: AbortSignal;
   /** Replaces the setting for this engine, e.g. from the command line. */
   verifyReplays?: Settings['verifyReplays'];
@@ -44,34 +47,42 @@ export class SessionManager {
   }
 
   async plan(input: LaunchInput): Promise<LaunchPlan> {
-    const targetUrl = this.resolveTargetUrl(input);
+    const targetUrl = resolveTargetUrl(this.options.store, input.target);
     const model = await this.options.harnesses.findModel(input.modelRef);
     return createLaunchPlan(input, targetUrl, model);
   }
 
   async launch(input: LaunchInput): Promise<SessionSummary> {
-    const { store, harnesses, projectServers, shutdown } = this.options;
-    const targetUrl = this.resolveTargetUrl(input);
+    const { store, harnesses, shutdown } = this.options;
+    const targetUrl = resolveTargetUrl(store, input.target);
     const settings = this.readSettings();
     const model = await harnesses.findModel(input.modelRef);
     assertModelUsable(model);
     await assertUrlInScope(targetUrl, settings.localOnly);
     shutdown.throwIfAborted();
 
-    const project = this.findOrCreateProject(input, targetUrl);
+    const project = findOrCreateProject(store, input.target, input.useSignIn);
+    if (input.useSignIn && !project.signInSavedAt) throw Error('This project has no saved sign-in.');
     const { testers: testerPlans } = createLaunchPlan(input, targetUrl, model);
     const session = createSession({ input, project, targetUrl, model, testerPlans });
     const activeSession = this.activate(session, { input, model, settings });
 
-    void projectServers
-      .ensureReady(project, () => activeSession.areAllStopped())
-      .then(
-        () => this.startQueue.add(activeSession.runs),
-        (error) => {
-          for (const run of activeSession.runs) void run.fail(String(error));
-        },
-      );
+    void this.prepareTarget(project, activeSession).then(
+      () => this.startQueue.add(activeSession.runs),
+      (error: Error) => {
+        for (const run of activeSession.runs) void run.stop('error', error.message);
+      },
+    );
     return store.summarize(session);
+  }
+
+  /** The app must run, and accept the saved sign-in, before the first tester opens it. */
+  private async prepareTarget(project: Project, activeSession: ActiveSession) {
+    const { projectServers, signIns } = this.options;
+    const { session } = activeSession;
+    await projectServers.ensureReady(project, () => activeSession.areAllStopped());
+    if (session.isSignedIn && !activeSession.areAllStopped())
+      activeSession.signInState = await signIns.readWorkingState(project.id, session.targetUrl);
   }
 
   isActive(sessionId: string) {
@@ -116,33 +127,6 @@ export class SessionManager {
     const { store, verifyReplays } = this.options;
     const { settings } = store;
     return { ...settings, verifyReplays: verifyReplays ?? settings.verifyReplays };
-  }
-
-  private resolveTargetUrl({ target }: LaunchInput) {
-    return target.mode === 'project' ? this.options.store.get('projects', target.projectId).url : target.url;
-  }
-
-  /** Sessions on a bare URL are grouped under one hidden project per site. */
-  private findOrCreateProject({ target }: LaunchInput, targetUrl: string): Project {
-    const { store } = this.options;
-    if (target.mode === 'project') return store.get('projects', target.projectId);
-
-    const base = { id: crypto.randomUUID(), createdAt: Date.now(), url: targetUrl };
-    if (target.mode === 'create') {
-      const { name, path, startCommand } = target;
-      return store.saveProject({
-        ...base,
-        kind: 'project',
-        name,
-        path: path || null,
-        startCommand: startCommand || null,
-      });
-    }
-    const { origin, host } = new URL(targetUrl);
-    const existing = store
-      .listProjects()
-      .find((project) => project.kind === 'url' && new URL(project.url).origin === origin);
-    return existing ?? store.saveProject({ ...base, kind: 'url', name: host, path: null, startCommand: null });
   }
 
   /** Saves the session and creates its testers, which wait to be started. */

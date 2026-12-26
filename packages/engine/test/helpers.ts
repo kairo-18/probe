@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { TestContext } from 'node:test';
+import type { Browser } from 'playwright-core';
+import { launchBrowser } from '../src/browser/launch-browser.ts';
 import type { LaunchInput } from '@probe/contract';
 import { createScriptedHarness, SCRIPTED_MODEL_REF } from '../src/testing/scripted-harness.ts';
 import { startEngine } from '../src/engine/start-engine.ts';
@@ -13,7 +15,16 @@ export { startSkerry };
 export async function setup(t: TestContext, ...args: Parameters<typeof createScriptedHarness>) {
   const app = await startSkerry({ port: 0 });
   const dataDir = mkdtempSync(join(tmpdir(), 'probe-test-'));
-  const engine = await startEngine({ dataDir, harnesses: [createScriptedHarness(...args)] });
+  let signInBrowser: Browser | undefined;
+  const engine = await startEngine({
+    dataDir,
+    harnesses: [createScriptedHarness(...args)],
+    // Without a visible window, and without the Keychain of whoever runs the tests.
+    signIn: {
+      readKey: async () => Buffer.alloc(32, 7),
+      launchVisibleBrowser: async () => (signInBrowser = await launchBrowser()),
+    },
+  });
   t.after(async () => {
     await engine.close();
     await app.close();
@@ -38,5 +49,7 @@ export async function setup(t: TestContext, ...args: Parameters<typeof createScr
     }
     throw Error('Timed out');
   }
-  return { ...engine, dataDir, input, done };
+  /** The page in the sign-in window, for a test to act as the user. */
+  const signInPage = () => signInBrowser!.contexts()[0]!.pages()[0]!;
+  return { ...engine, dataDir, input, done, signInPage };
 }

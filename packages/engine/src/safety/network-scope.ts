@@ -1,6 +1,8 @@
 import { lookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
 
+export const LEAVES_ORIGIN = 'Blocked outside target origin';
+
 const privateAddresses = new BlockList();
 privateAddresses.addSubnet('127.0.0.0', 8);
 privateAddresses.addSubnet('10.0.0.0', 8);
@@ -26,7 +28,7 @@ export async function assertUrlInScope(rawUrl: string, localOnly: boolean, requi
   const isHttp = /^https?:$/.test(url.protocol);
   const hasCredentials = url.username || url.password;
   const leavesOrigin = requiredOrigin && url.origin !== requiredOrigin;
-  if (!isHttp || hasCredentials || leavesOrigin) throw Error('Blocked outside target origin');
+  if (!isHttp || hasCredentials || leavesOrigin) throw Error(LEAVES_ORIGIN);
 
   for (const address of await resolveAddresses(url.hostname)) assertAddressAllowed(address, localOnly);
   return url;

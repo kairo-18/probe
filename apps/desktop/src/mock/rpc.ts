@@ -35,7 +35,7 @@ const SCRIPT_OF_STRATEGY: Record<Strategy, ScriptId> = {
   responsive: 'responsive',
 };
 
-export type MockRpc = { [M in RpcMethod]: (params: RpcParams<M>) => RpcResult<M> };
+export type MockRpc = { [M in RpcMethod]: (params: RpcParams<M>) => RpcResult<M> | Promise<RpcResult<M>> };
 
 /** The engine's methods on scripted data. `onLaunch` is called when a session was added. */
 export function createMockRpc(world: MockWorld, onLaunch: () => void): MockRpc {
@@ -76,6 +76,28 @@ export function createMockRpc(world: MockWorld, onLaunch: () => void): MockRpc {
       );
       return null;
     },
+
+    // The window itself cannot be shown: it stays open until it is saved or cancelled.
+    'signIn.open': ({ target }) => {
+      const url = target.mode === 'project' ? '' : target.url;
+      const project = findOrAddProject(world, { target }, url);
+      world.signInProjectId = project.id;
+      return project;
+    },
+    'signIn.closed': () =>
+      new Promise((resolve) => {
+        world.onSignInClosed = () => resolve(null);
+      }),
+    'signIn.save': () => {
+      const project = setSignIn(world, world.signInProjectId, world.now);
+      world.onSignInClosed();
+      return project;
+    },
+    'signIn.cancel': () => {
+      world.onSignInClosed();
+      return null;
+    },
+    'signIn.remove': ({ projectId }) => setSignIn(world, projectId, null),
 
     'session.plan': (input) => {
       const { target, testers, maxMinutes, budgetUsd, modelRef } = input;
@@ -168,6 +190,14 @@ function setProjects(world: MockWorld, projects: Project[]): void {
   world.push({ type: 'projects', projects });
 }
 
+function setSignIn(world: MockWorld, projectId: string, signInSavedAt: number | null): Project {
+  setProjects(
+    world,
+    world.projects.map((project) => (project.id === projectId ? { ...project, signInSavedAt } : project)),
+  );
+  return world.projects.find((project) => project.id === projectId)!;
+}
+
 function addProject(world: MockWorld, values: Omit<Project, 'id' | 'createdAt'>): Project {
   const project = { ...values, id: world.createId('p'), createdAt: world.now };
   setProjects(world, [...world.projects, project]);
@@ -179,7 +209,7 @@ function resolveTargetUrl(world: MockWorld, { target }: LaunchInput): string {
   return world.projects.find((project) => project.id === target.projectId)?.url ?? HOST;
 }
 
-function findOrAddProject(world: MockWorld, { target }: LaunchInput, url: string): Project {
+function findOrAddProject(world: MockWorld, { target }: Pick<LaunchInput, 'target'>, url: string): Project {
   if (target.mode === 'project') return world.projects.find((project) => project.id === target.projectId)!;
   const name = target.mode === 'create' ? target.name : bareUrl(url);
   const existing = world.projects.find((project) => project.name === name);
@@ -201,7 +231,8 @@ function createSession(
     ...resolved,
     id,
     name: firstPhrase.slice(0, 80),
-    instructions: input.instructions,
+    instructions: input.instructions.replace(/(password )\S+/, '$1[masked]'),
+    isSignedIn: input.useSignIn,
     createdAt: world.now,
     endedAt: null,
     endReason: null,

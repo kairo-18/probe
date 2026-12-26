@@ -41,7 +41,7 @@ export async function createMock(query: URLSearchParams): Promise<ProbeClient> {
       await new Promise((resolve) => setTimeout(resolve, 0));
       if (world.scenario === 'starting') return new Promise(() => {});
       // Copies, as over the wire.
-      return structuredClone(rpc[method](params));
+      return structuredClone(await rpc[method](params));
     },
     connect(newListener) {
       listener = newListener;
@@ -75,6 +75,8 @@ async function createWorld(query: URLSearchParams, push: MockWorld['push']): Pro
     projects: scenario === 'empty' ? [] : sampleProjects(now),
     sessions: sampleSessions(scripts, { scenario, isLate: query.has('late'), passes, now }),
     settings: createSettings(query, scenario),
+    signInProjectId: '',
+    onSignInClosed: () => {},
     createId: (prefix) => prefix + ++lastId,
     push,
   };

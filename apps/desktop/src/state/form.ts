@@ -1,6 +1,6 @@
 import type { HarnessId, LaunchInput, ModelInfo, Project, SessionSummary, SessionTarget } from '@probe/contract';
 import { client, messageOf } from '../api/client.ts';
-import { type FormValues, budgetApplies, formError, launchedText } from '../lib/plan.ts';
+import { type FormValues, budgetApplies, formError, launchedText, maskedTextError } from '../lib/plan.ts';
 import { defaultModel, findModel } from '../lib/models.ts';
 import { data } from './data-store.ts';
 import { selectSession, showView } from './navigation.ts';
@@ -12,6 +12,8 @@ export interface FormState extends FormValues {
   testerCount: number | null;
   budgetUsd: number | null;
   maxMinutes: number;
+  /** Use the saved sign-in of the target, if it has one. */
+  useSignIn: boolean;
   /** Millions. Used for models that are not billed per use; those stop at the budget instead. */
   maxMillionTokens: number;
   modelRef: string | null;
@@ -35,6 +37,7 @@ export const form = createStore<FormState>({
   testerCount: null,
   budgetUsd: null,
   maxMinutes: 10,
+  useSignIn: true,
   maxMillionTokens: 10,
   modelRef: null,
   harness: null,
@@ -55,6 +58,17 @@ export const selectedProject = (formState: FormState, projects: readonly Project
   return selectable.find((project) => project.id === formState.projectId) ?? selectable[0];
 };
 
+/** The project that keeps the target's sign-in. Sessions on a bare address share a hidden one per site. */
+export function signInProject(formState: FormState, projects: readonly Project[]): Project | undefined {
+  const mode = effectiveTargetMode(formState, projects);
+  if (mode === 'project') return selectedProject(formState, projects);
+  if (mode === 'create') return undefined;
+  const origin = originOf(formState.url);
+  return projects.find((project) => project.kind === 'url' && origin && originOf(project.url) === origin);
+}
+
+const originOf = (url: string): string | null => URL.parse(url.trim())?.origin ?? null;
+
 /** The model the user picked, or the default. */
 export function selectedModel(formState: FormState): ModelInfo | null {
   const { harnesses, settings } = data.get();
@@ -62,7 +76,7 @@ export function selectedModel(formState: FormState): ModelInfo | null {
   return picked && picked.policy !== 'blocked' ? picked : defaultModel(harnesses, settings);
 }
 
-function toSessionTarget(formState: FormState, projects: readonly Project[]): SessionTarget {
+export function toSessionTarget(formState: FormState, projects: readonly Project[]): SessionTarget {
   const mode = effectiveTargetMode(formState, projects);
   if (mode === 'project') return { mode, projectId: selectedProject(formState, projects)?.id ?? '' };
   const url = formState.url.trim().replace(/\/$/, '');
@@ -88,6 +102,7 @@ export function toLaunchInput(formState: FormState): LaunchInput {
     testers: formState.testerCount ?? settings.testers,
     budgetUsd: formState.budgetUsd ?? settings.budgetUsd,
     maxMinutes: formState.maxMinutes,
+    useSignIn: formState.useSignIn && !!signInProject(formState, projects)?.signInSavedAt,
     maxTokens: budgetApplies(model?.billing ?? null) ? null : Math.round(formState.maxMillionTokens * 1e6),
   };
 }
@@ -108,6 +123,7 @@ export function prepareRetry(session: SessionSummary): void {
     projectId: session.projectId,
     url: session.targetUrl,
     instructions: session.instructions,
+    useSignIn: !!session.isSignedIn,
     modelRef: model.ref,
     harness: model.harness,
     modelFilter: '',
@@ -118,7 +134,16 @@ export function prepareRetry(session: SessionSummary): void {
     maxMinutes: Math.max(5, Math.min(60, session.maxMinutes)),
     maxMillionTokens: Math.max(0.1, Math.min(100, (session.maxTokens ?? 10e6) / 1e6)),
   });
+  form.set((formState) => ({ error: retryProblem(formState) }));
   showView('new');
+}
+
+/** What the original run had, and Probe can no longer supply. */
+function retryProblem(formState: FormState): string {
+  const { projects } = data.get();
+  if (formState.useSignIn && !signInProject(formState, projects)?.signInSavedAt)
+    return 'The original run was signed in, but that sign-in is gone. Sign in again, or launch to test signed out.';
+  return maskedTextError(formState.instructions);
 }
 
 export async function launchSession(): Promise<void> {

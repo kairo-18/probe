@@ -53,6 +53,7 @@ export function SegmentedControl<T extends string | number>({
 export function Switch({ isOn, label, onToggle }: { isOn: boolean; label: string; onToggle: () => void }) {
   return (
     <button
+      type="button"
       role="switch"
       aria-checked={isOn}
       aria-label={label}

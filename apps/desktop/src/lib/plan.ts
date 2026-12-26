@@ -43,7 +43,7 @@ export function planTesters(
 
 /** Mock of the engine's command line. */
 export function planCommand(input: LaunchInput, target: string, modelRef: string): string {
-  const { testers, budgetUsd, maxMinutes, maxTokens, strategies, viewports } = input;
+  const { testers, budgetUsd, maxMinutes, maxTokens, strategies, viewports, useSignIn } = input;
   const tokenLimit = maxTokens ? ' --max-tokens ' + maxTokens : '';
   return [
     'probe run ' + target,
@@ -51,6 +51,7 @@ export function planCommand(input: LaunchInput, target: string, modelRef: string
     '--strategy ' + (strategies.join(',') || 'none'),
     '--viewport ' + (viewports.join(',') || 'none'),
     ...(modelRef ? ['--model ' + modelRef] : []),
+    ...(useSignIn ? ['--signed-in'] : []),
   ].join(' \\\n  ');
 }
 
@@ -109,11 +110,22 @@ export function formError(form: FormValues, hasModel: boolean, projectExists: bo
   if (!form.strategies.length) return 'Choose at least one strategy.';
   if (!form.viewports.length) return 'Choose at least one viewport.';
   if (!form.instructions.trim()) return 'Write what the testers should do.';
+  const maskedText = maskedTextError(form.instructions);
+  if (maskedText) return maskedText;
+  return targetError(form, projectExists) || (hasModel ? '' : 'Choose a model for the testers.');
+}
+
+/** Instructions of an earlier run come back without their passwords. Testers would type the placeholder. */
+export const maskedTextError = (instructions: string): string =>
+  instructions.includes('[masked]')
+    ? 'Replace “[masked]” in the instructions with the real value, or remove it. Probe does not store passwords.'
+    : '';
+
+export function targetError(form: Pick<FormValues, 'mode' | 'newName' | 'url'>, projectExists: boolean): string {
   if (form.mode === 'project' && !projectExists) return 'Choose a project, or add a new one.';
   if (form.mode === 'create' && !form.newName.trim()) return 'Name the new project.';
   if (form.mode !== 'project' && !/^https?:\/\/[^\s/]+/.test(form.url.trim()))
     return 'Enter a full URL, such as http://localhost:3000.';
-  if (!hasModel) return 'Choose a model for the testers.';
   return '';
 }
 

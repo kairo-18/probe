@@ -1,6 +1,7 @@
 import type { Browser } from 'playwright-core';
 import type { BugCheck, Finding, ReplayAction } from '@probe/contract';
 import { areAllChecksTrue } from '../browser/bug-checks.ts';
+import type { BrowserState } from '../browser/browser-state.ts';
 import { type BrowserTab, openTab } from '../browser/browser-tab.ts';
 import { assertUrlInScope } from '../safety/network-scope.ts';
 
@@ -17,6 +18,8 @@ export interface ReplayRequest {
   targetUrl: string;
   localOnly: boolean;
   instructions: string;
+  /** The saved sign-in, when the session used it. */
+  signInState?: BrowserState;
   /** With the values as typed: the copy stored in the finding is masked. */
   actions: ReplayAction[];
   /** Called whenever the finding's verification progress changes. */
@@ -52,8 +55,14 @@ export async function verifyByReplay(browser: Browser, request: ReplayRequest) {
 
 /** Returns why the bug did not reproduce, or null when it did. */
 async function replayOnce(browser: Browser, request: ReplayRequest): Promise<string | null> {
-  const { finding, targetUrl, localOnly, instructions, signal } = request;
-  const tab = await openTab(browser, { targetUrl, viewport: finding.viewport, localOnly, instructions });
+  const { finding, targetUrl, localOnly, instructions, signInState, signal } = request;
+  const tab = await openTab(browser, {
+    targetUrl,
+    viewport: finding.viewport,
+    localOnly,
+    instructions,
+    signInState,
+  });
   const closeTab = () => void tab.close();
   signal.addEventListener('abort', closeTab, { once: true });
   try {

@@ -2,6 +2,7 @@
 import { stripVTControlCharacters } from 'node:util';
 import { type CommandContext, printFindings, printModels, printSessions, verifyFinding } from './cli/commands.ts';
 import { type CliOptions, parseCommandLine, USAGE } from './cli/command-line.ts';
+import { saveSignIn } from './cli/save-sign-in.ts';
 import { runSession } from './cli/run-session.ts';
 import { defaultDataDir, startEngine } from './engine/start-engine.ts';
 import { stopWithParent } from './shared/stop-with-parent.ts';
@@ -39,6 +40,7 @@ async function runCommand(command: string | undefined, argument: string | undefi
   if (command === 'sessions') return printSessions(context);
   if (command === 'findings') return printFindings(context);
   if (command === 'verify' && argument) return verifyFinding(context, argument);
+  if (command === 'sign-in' && argument) return saveSignIn(context, argument);
   if (command === 'run' && argument) return runSession(context, argument);
   throw Error(USAGE);
 }

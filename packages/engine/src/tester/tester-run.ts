@@ -11,6 +11,7 @@ import type {
 } from '@probe/contract';
 import { type BrowserTab, openTab } from '../browser/browser-tab.ts';
 import type { HarnessAdapter, HarnessSession } from '../harness/harness-adapter.ts';
+import type { BrowserState } from '../browser/browser-state.ts';
 import type { Store } from '../storage/store.ts';
 import { type AcceptedReport, BugReporter } from './bug-reporter.ts';
 import { ExplorationGuide } from './exploration-guide.ts';
@@ -45,6 +46,7 @@ export interface TesterRunOptions {
   engineUrl: string;
   getBrowser: () => Promise<Browser>;
   publishFrame: (testerId: string, jpeg: Buffer) => void;
+  readSignInState: () => BrowserState | undefined;
   /** What may be stored of something the user wrote. */
   maskUserText: (text: string) => string;
   /** The tester is about to type a password or card number. */
@@ -184,6 +186,7 @@ export class TesterRun {
       instructions: session.instructions,
       saveBodies: settings.saveBodies,
       maskSecrets: settings.maskSecrets,
+      signInState: this.options.readSignInState(),
       onSecretTyped: this.options.onSecretTyped,
       onRequest: (request) => {
         if (isRecording()) store.saveNetworkEntry(session.id, { ...request, ...this.timelinePosition() });
@@ -259,7 +262,7 @@ export class TesterRun {
     const { session, instructions } = this.options;
     this.setStatus('running', 'Starting exploration');
     const knowledge = this.guide.describeSessionKnowledge();
-    await this.harness!.prompt(firstPrompt(session.targetUrl, instructions, knowledge, this.takeQueuedNotes()));
+    await this.harness!.prompt(firstPrompt(session, instructions, knowledge, this.takeQueuedNotes()));
   }
 
   /** The model ended its turn without calling finish. */

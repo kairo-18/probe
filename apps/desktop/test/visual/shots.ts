@@ -77,6 +77,25 @@ const shots: Shot[] = [
   },
   { name: '09-new-session-dark', q: L, go: (p) => p.keyboard.press('n') },
   {
+    name: '09b-new-session-sign-in-open-dark',
+    q: L,
+    go: async (p) => {
+      await p.keyboard.press('n');
+      await btn(p, 'Sign in…');
+      await p.getByText('Use the browser window').waitFor();
+    },
+  },
+  {
+    name: '09c-new-session-signed-in-light',
+    q: light,
+    go: async (p) => {
+      await p.keyboard.press('n');
+      await btn(p, 'Sign in…');
+      await btn(p, 'Save sign-in');
+      await p.getByText('Saved just now').waitFor();
+    },
+  },
+  {
     name: '10-new-session-error-dark',
     q: L,
     go: async (p) => {

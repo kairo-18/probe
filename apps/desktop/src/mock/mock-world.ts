@@ -37,6 +37,7 @@ export interface MockSession {
   name: string;
   url: string;
   instructions: string;
+  isSignedIn?: boolean;
   createdAt: number;
   endedAt: number | null;
   endReason: SessionSummary['endReason'];
@@ -63,6 +64,9 @@ export interface MockWorld {
   projects: Project[];
   sessions: MockSession[];
   settings: Settings;
+  /** Whose sign-in window is open, and what waits for it to close. */
+  signInProjectId: string;
+  onSignInClosed: () => void;
   createId: (prefix: string) => string;
   push: (message: ServerMessage) => void;
 }

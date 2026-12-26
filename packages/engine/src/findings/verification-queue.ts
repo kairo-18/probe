@@ -3,6 +3,7 @@ import type { Finding, ReplayAction, SessionSummary } from '@probe/contract';
 import { assertUrlInScope } from '../safety/network-scope.ts';
 import type { ProjectServers } from '../projects/project-servers.ts';
 import type { Store } from '../storage/store.ts';
+import type { SavedSignIns } from '../sign-in/saved-sign-ins.ts';
 import { verifyByReplay } from './replay-verification.ts';
 
 const MAX_CONCURRENT = 2;
@@ -10,6 +11,7 @@ const MAX_CONCURRENT = 2;
 export interface VerificationQueueOptions {
   store: Store;
   projectServers: ProjectServers;
+  signIns: SavedSignIns;
   shutdown: AbortSignal;
   getBrowser: () => Promise<Browser>;
   isSessionActive: (sessionId: string) => boolean;
@@ -67,16 +69,20 @@ export class VerificationQueue {
   }
 
   private async replay({ finding, actions, otherUrl }: VerificationRequest, session: SessionSummary) {
-    const { store, shutdown, getBrowser } = this.options;
+    const { store, signIns, shutdown, getBrowser } = this.options;
     const isSaved = !otherUrl;
+    const targetUrl = otherUrl || session.targetUrl;
     try {
       shutdown.throwIfAborted();
       if (isSaved) await this.startProjectIfNeeded(session);
+      // A signed-out replay would miss the bug, which would then look fixed.
+      const signInState = session.isSignedIn ? await signIns.readWorkingState(session.projectId, targetUrl) : undefined;
       return await verifyByReplay(await getBrowser(), {
         finding,
-        targetUrl: otherUrl || session.targetUrl,
+        targetUrl,
         localOnly: store.settings.localOnly,
         instructions: session.instructions,
+        signInState,
         actions,
         onProgress: () => {
           if (isSaved) this.saveProgress(finding);

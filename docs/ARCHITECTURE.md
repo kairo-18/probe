@@ -46,7 +46,8 @@ The contract is `packages/contract/src/index.ts`. UI, CLI and engine depend on i
 | `sessions/` | Plans, launches and ends sessions; enforces their limits |
 | `tester/` | One tester: `tester-run.ts` is its life, `step-executor.ts` one tool call. `tools/` is what the model can call, `prompts.ts` what it is told |
 | `findings/` | Judges, verifies, exports and hands over bugs |
-| `projects/` | Runs the start command of the app under test |
+| `sign-in/` | The saved sign-in of a project: the window, the encryption, the check that it still works |
+| `projects/` | Finds or creates the project of a target; runs the start command of the app under test |
 | `storage/` | SQLite, retention, recovery after a crash |
 | `exploration/`, `review/` | The map of visited pages; what limited a run |
 | `browser/` | Playwright: tabs, elements, actions, bug checks, staying in scope |
@@ -140,6 +141,15 @@ A verified bug means "this behaviour reliably happens". Whether it is unwanted i
 
 Actions are stored with durable locators (role + name, then CSS), not snapshot refs.
 
+## Saved sign-in
+
+1. `signIn.open` starts a separate visible browser with an empty profile. The user signs in, through SSO if needed: this window has no address limits, and no tester uses it.
+2. `signIn.save` keeps the cookies of the site (its parent and sibling hosts too), and the local storage and IndexedDB of its origin. Cookies of the identity provider are left out. It is refused on a sign-in page, and when a new browser with this state is asked to sign in again.
+3. Every tester and every replay of a session launched with `useSignIn` starts from this copy. Changes that testers make to their cookies are not written back.
+4. Before the first tester, and before each verification, Probe opens the page on which the sign-in was saved. A password field, a sign-in address or another site means that it expired: the session ends with that reason, and the finding gets `Verification error`. A signed-out replay would otherwise make the bug look fixed.
+
+One sign-in per project, bound to its origin, so replaying against another address is refused. Changing the project's origin, or removing the project, deletes it. All testers act as the same user at the same time. An expired sign-in on a page that shows a signed-out view without a password field or redirect is not noticed. From the command line: `probe sign-in <url>`, then `probe run <url> --signed-in`.
+
 ## Safety
 
 | Risk | Control |
@@ -148,11 +158,12 @@ Actions are stored with durable locators (role + name, then CSS), not snapshot r
 | Leaving scope | `context.route` + `routeWebSocket`: navigation only to the target origin; with "Local addresses only", every request must resolve to loopback or private ranges; link-local and metadata addresses (also IPv6-mapped), `file:` and other schemes are always refused. Document redirects are followed one hop at a time and re-checked. Popups close; an in-scope URL opens in the same page. Service workers blocked. A public target with the setting on is refused at launch with a clear message |
 | Destructive actions | The tester is told not to delete, and controls whose name matches delete/remove account/etc. are refused unless the instructions mention them |
 | Secrets | Password fields and card numbers (Luhn) are masked before storage and before the model. Published processor test cards are not. The user's own instructions and steering notes reach the tester as typed; only the stored copy is masked: first by how people write passwords in sentences, then, once a tester types a value into a password field, by that exact value. A password that no pattern recognises stays stored until then. This does not depend on "Hide passwords and card numbers", which is about recordings. Real typed values stay in memory for in-session replays only; after a restart, `probe verify` takes them with `--value`. `Authorization` and `Cookie` are never stored |
+| Saved sign-in | See [Saved sign-in](#saved-sign-in). Encrypted with a key in the macOS Keychain, never sent to a client or model, its tokens masked in recordings while "Hide passwords and card numbers" is on. Controls and addresses that sign out are refused |
 | Local attackers | Loopback bind, random token, Origin check, artifact path containment |
 
 ## Storage
 
-`~/Library/Application Support/Probe/probe.db` (WAL) and `<recordings>/<sessionId>/*`. Tables: projects, sessions, testers, events, console, network, steers, findings, map, settings. On start, sessions left running are marked stopped. Retention removes old sessions except accepted findings' recordings.
+`~/Library/Application Support/Probe/probe.db` (WAL) and `<recordings>/<sessionId>/*`. Tables: projects, signins (encrypted), sessions, testers, events, console, network, steers, findings, map, settings. On start, sessions left running are marked stopped. Retention removes old sessions except accepted findings' recordings.
 
 ## Desktop shell
 

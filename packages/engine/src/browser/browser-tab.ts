@@ -2,6 +2,7 @@ import type { Browser, Locator as PageElement, Page } from 'playwright-core';
 import type { ReplayAction } from '@probe/contract';
 import { assertUrlInScope } from '../safety/network-scope.ts';
 import { SecretMask } from '../safety/secret-mask.ts';
+import { type BrowserState, findTokens } from './browser-state.ts';
 import { type ActivityListeners, type ActivityLogs, PageActivity } from './page-activity.ts';
 import { assertActionAllowed, findActionElement, type PageActionContext, performAction } from './page-actions.ts';
 import { ScopeGuard } from './scope-guard.ts';
@@ -15,6 +16,8 @@ export interface OpenTabOptions extends ActivityListeners {
   instructions: string;
   saveBodies?: boolean;
   maskSecrets?: boolean;
+  /** Starts signed in. Signing out is then refused: it would end the sign-in of every tester. */
+  signInState?: BrowserState;
   /** A value is about to be typed into a password field, or is a card number. */
   onSecretTyped?: (secret: string) => void;
 }
@@ -32,16 +35,24 @@ export interface BrowserTab {
 export async function openTab(browser: Browser, options: OpenTabOptions): Promise<BrowserTab> {
   const { targetUrl, localOnly, instructions } = options;
   const { origin } = await assertUrlInScope(targetUrl, localOnly);
-  const context = await createContext(browser, options.viewport);
+  const context = await createContext(browser, options);
   const page = await context.newPage();
 
   const mask = new SecretMask(options.maskSecrets ?? true, options.onSecretTyped);
+  for (const token of options.signInState ? findTokens(options.signInState) : []) mask.secretValues.add(token);
   const scopeGuard = new ScopeGuard(origin, localOnly);
   await scopeGuard.install(context, page);
   const activity = new PageActivity(mask, options, options.saveBodies ?? false);
   activity.watch(page);
 
-  const actionContext: PageActionContext = { page, mask, origin, localOnly, instructions };
+  const actionContext: PageActionContext = {
+    page,
+    mask,
+    origin,
+    localOnly,
+    instructions,
+    mayNotSignOut: !!options.signInState,
+  };
 
   async function act(action: ReplayAction, knownElement?: PageElement) {
     scopeGuard.blockedNavigation = '';
@@ -60,12 +71,13 @@ export async function openTab(browser: Browser, options: OpenTabOptions): Promis
   return { page, mask, logs: activity.logs, act, close: () => context.close().catch(() => {}) };
 }
 
-async function createContext(browser: Browser, viewport: { w: number; h: number }) {
+async function createContext(browser: Browser, { viewport, signInState }: OpenTabOptions) {
   const context = await browser.newContext({
     viewport: { width: viewport.w, height: viewport.h },
     hasTouch: viewport.w <= LARGEST_TOUCH_WIDTH,
     serviceWorkers: 'block',
     acceptDownloads: false,
+    storageState: signInState,
   });
   context.setDefaultTimeout(2000);
   context.setDefaultNavigationTimeout(9000);

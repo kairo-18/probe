@@ -6,6 +6,8 @@ import type { VerificationQueue } from '../findings/verification-queue.ts';
 import type { HarnessRegistry } from '../harness/harness-registry.ts';
 import { assertUrlInScope } from '../safety/network-scope.ts';
 import type { CallRpc } from '../server/http-server.ts';
+import { findOrCreateProject } from '../projects/target-project.ts';
+import type { SavedSignIns } from '../sign-in/saved-sign-ins.ts';
 import type { SessionManager } from '../sessions/session-manager.ts';
 import type { Store } from '../storage/store.ts';
 import {
@@ -13,6 +15,7 @@ import {
   maskedValuesSchema,
   projectSchema,
   requiredText,
+  sessionTargetSchema,
   settingsPatchSchema,
   targetUrlSchema,
   triageSchema,
@@ -27,6 +30,7 @@ export interface RpcServices {
   store: Store;
   harnesses: HarnessRegistry;
   sessions: SessionManager;
+  signIns: SavedSignIns;
   verifications: VerificationQueue;
 }
 
@@ -35,6 +39,7 @@ export function createRpc(services: RpcServices): CallRpc {
   const handlers: Handlers = {
     ...createAppHandlers(services),
     ...createProjectHandlers(services),
+    ...createSignInHandlers(services),
     ...createSessionHandlers(services),
     ...createFindingHandlers(services),
   };
@@ -73,7 +78,7 @@ function createAppHandlers({ store, harnesses }: RpcServices): HandlersFor<'app'
   };
 }
 
-function createProjectHandlers({ store }: RpcServices): HandlersFor<'project'> {
+function createProjectHandlers({ store, signIns }: RpcServices): HandlersFor<'project'> {
   return {
     'project.create': (params) =>
       store.saveProject({
@@ -82,12 +87,36 @@ function createProjectHandlers({ store }: RpcServices): HandlersFor<'project'> {
         id: crypto.randomUUID(),
         createdAt: Date.now(),
       }),
-    'project.update': ({ id, patch }) =>
-      store.saveProject({ ...store.get('projects', id), ...projectSchema.partial().parse(patch) }),
+    'project.update': ({ id, patch }) => {
+      const before = store.get('projects', id);
+      const project = store.saveProject({ ...before, ...projectSchema.partial().parse(patch) });
+      const hasMoved = new URL(project.url).origin !== new URL(before.url).origin;
+      return hasMoved && project.signInSavedAt ? signIns.remove(id) : project;
+    },
     'project.remove': ({ id }) => {
       store.removeProject(id);
       return null;
     },
+  };
+}
+
+function createSignInHandlers({ store, signIns }: RpcServices): HandlersFor<'signIn'> {
+  return {
+    'signIn.open': async ({ target }) => {
+      const project = findOrCreateProject(store, sessionTargetSchema.parse(target));
+      await signIns.openWindow(project);
+      return project;
+    },
+    'signIn.closed': async () => {
+      await signIns.windowClosed();
+      return null;
+    },
+    'signIn.save': () => signIns.saveFromWindow(),
+    'signIn.cancel': async () => {
+      await signIns.cancel();
+      return null;
+    },
+    'signIn.remove': ({ projectId }) => signIns.remove(projectId),
   };
 }
 

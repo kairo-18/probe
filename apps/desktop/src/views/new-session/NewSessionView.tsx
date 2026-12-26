@@ -14,6 +14,7 @@ import { useStore } from '../../state/store.ts';
 import { InstructionsField, LimitFields, StrategyFields, ViewportFields } from './FormSections.tsx';
 import { LaunchPanel } from './LaunchPanel.tsx';
 import { ModelPicker } from './ModelPicker.tsx';
+import { SignInFields } from './SignInFields.tsx';
 import { TargetFields } from './TargetFields.tsx';
 import { useLaunchPlan } from './useLaunchPlan.ts';
 
@@ -68,6 +69,7 @@ export function NewSessionView() {
           )}
           <ModelPicker formState={formState} />
           <TargetFields formState={formState} />
+          <SignInFields formState={formState} />
           <InstructionsField formState={formState} />
           <details className="advanced">
             <summary>Advanced settings</summary>

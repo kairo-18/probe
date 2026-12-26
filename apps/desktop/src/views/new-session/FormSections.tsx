@@ -39,7 +39,7 @@ export const InstructionsField = ({ formState }: { formState: FormState }) => (
         rows={4}
         value={formState.instructions}
         onChange={(event) => editForm({ instructions: event.target.value })}
-        placeholder="Sign up the way a first-time visitor would, then try to break the form. Include login details if the testers need them."
+        placeholder="Sign up the way a first-time visitor would, then try to break the form."
         style={{ height: 'auto', padding: '9px 10px', resize: 'vertical', lineHeight: 1.5, display: 'block' }}
       />
     </label>

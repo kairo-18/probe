@@ -287,6 +287,7 @@ test('launch plan rules and form errors', () => {
   assert.match(formError(g, true, false), /full URL/);
   assert.match(formError({ ...g, url: 'http://a' }, false, false), /model/);
   assert.equal(formError({ ...g, url: 'http://a' }, true, false), '');
+  assert.match(formError({ ...g, instructions: 'Use password [masked]' }, true, false), /real value/);
   assert.equal(
     planSummary({ estimateUsd: 3.3, billing: 'api', billingLabel: '', budgetUsd: 5, maxMinutes: 10 }),
     'Likely to cost about $3.30. Stops at $5.00 or 10 minutes, whichever comes first.',

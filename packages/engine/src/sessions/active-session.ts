@@ -1,5 +1,6 @@
 import type { ExplorationMap, SessionSummary, Tester } from '@probe/contract';
 import { reviewSession } from '../review/session-review.ts';
+import type { BrowserState } from '../browser/browser-state.ts';
 import type { Store } from '../storage/store.ts';
 import { SessionText } from './session-text.ts';
 import { TesterRun, type TesterRunOptions } from '../tester/tester-run.ts';
@@ -11,7 +12,16 @@ type EndReason = NonNullable<SessionSummary['endReason']>;
 /** What testers need besides what the session itself provides. */
 export type TesterEnvironment = Omit<
   TesterRunOptions,
-  'session' | 'tester' | 'store' | 'map' | 'maskUserText' | 'onSecretTyped' | 'onChange' | 'onEnd' | 'listRuns'
+  | 'session'
+  | 'tester'
+  | 'readSignInState'
+  | 'store'
+  | 'map'
+  | 'maskUserText'
+  | 'onSecretTyped'
+  | 'onChange'
+  | 'onEnd'
+  | 'listRuns'
 >;
 
 export interface ActiveSessionOptions {
@@ -28,6 +38,8 @@ export interface ActiveSessionOptions {
 export class ActiveSession {
   readonly session: SessionSummary;
   readonly runs: TesterRun[];
+  /** Set before the testers start, when the session is signed in. */
+  signInState?: BrowserState;
   private readonly options: ActiveSessionOptions;
   private readonly text: SessionText;
   private readonly limitTimer: NodeJS.Timeout;
@@ -54,6 +66,7 @@ export class ActiveSession {
       tester,
       store,
       map,
+      readSignInState: () => this.signInState,
       maskUserText: (text) => this.text.mask(text),
       onSecretTyped: (secret) => this.text.forgetSecret(secret),
       onChange: () => {

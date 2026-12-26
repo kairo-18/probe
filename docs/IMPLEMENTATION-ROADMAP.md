@@ -22,7 +22,7 @@ Tracks: **E** engine (Codex), **U** desktop UI (Claude Code), **I** contract, fi
 | 6 | Done on macOS | `apps/desktop/test`, packaged app driven end to end with a real model |
 | 7 | Baseline done | `docs/EVALUATION.md` |
 
-Next, in order of value: a second evaluation app that Probe was not developed against; stored test accounts for apps with login; signing, notarization and auto update; Windows and Linux; Codex and Claude Code as tester harnesses.
+Next, in order of value: a second evaluation app that Probe was not developed against; signing, notarization and auto update; Windows and Linux; Codex and Claude Code as tester harnesses.
 
 Order of dependency: 0 → (1 → 2, 3, 4 → 5) and 0 → 6 with mock → 6 with engine → 7.
 

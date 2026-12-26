@@ -179,6 +179,43 @@ const checks: Record<string, () => Promise<void>> = {
     assert.equal(await page.getByLabel('Budget').inputValue(), '2.5');
     await page.getByText('$2.50', { exact: true }).first().waitFor();
   },
+  async 'a rerun asks for the password again and keeps the sign-in choice'() {
+    const page = await open('&late');
+    const instructions = page.getByLabel('Testing instructions');
+    const launch = page.getByRole('button', { name: /^Launch/ });
+    const isOn = () => page.getByRole('switch', { name: 'Start signed in' }).getAttribute('aria-checked');
+    const setUpRerun = async () => {
+      await page.getByRole('button', { name: 'Stop all' }).click();
+      await page.keyboard.press('3');
+      await page.getByRole('button', { name: 'Set up rerun' }).click();
+    };
+    await page.keyboard.press('n');
+    await page.getByRole('button', { name: 'Sign in…' }).click();
+    await page.getByRole('button', { name: 'Save sign-in' }).click();
+    await page.getByText('Saved just now').waitFor();
+    await instructions.fill('Log in with password hunter2');
+    await launch.click();
+    await setUpRerun();
+    assert.equal(await instructions.inputValue(), 'Log in with password [masked]');
+    assert.equal(await isOn(), 'true');
+    await launch.click();
+    await page.getByRole('alert').getByText('real value').waitFor();
+    await instructions.fill('Check the orders');
+    await page.getByRole('switch', { name: 'Start signed in' }).click();
+    await launch.click();
+    await setUpRerun();
+    assert.equal(await isOn(), 'false');
+
+    await page.getByRole('switch', { name: 'Start signed in' }).click();
+    await launch.click();
+    await page.getByRole('button', { name: 'Stop all' }).waitFor();
+    await page.keyboard.press('n');
+    await page.getByRole('button', { name: 'Remove' }).click();
+    await page.getByRole('button', { name: 'Sign in…' }).waitFor();
+    await page.keyboard.press('1');
+    await setUpRerun();
+    await page.getByRole('alert').getByText('that sign-in is gone').waitFor();
+  },
   async 'panel sizes persist, narrow windows keep the choice'() {
     const p = await open();
     const s = p.getByRole('separator', { name: 'Resize sidebar' });
