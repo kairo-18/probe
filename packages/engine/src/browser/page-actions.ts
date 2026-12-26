@@ -1,10 +1,10 @@
 import type { Locator as PageElement, Page } from 'playwright-core';
 import type { ReplayAction } from '@probe/contract';
+import { learnTypedSecret } from '../safety/typed-secrets.ts';
 import { isForbiddenDestructiveControl } from '../safety/destructive-controls.ts';
 import { isSignOut } from '../safety/sign-out-controls.ts';
 import { assertUrlInScope } from '../safety/network-scope.ts';
 import type { SecretMask } from '../safety/secret-mask.ts';
-import { learnTypedSecret } from '../safety/typed-secrets.ts';
 import { locate } from './elements.ts';
 
 export interface PageActionContext {
