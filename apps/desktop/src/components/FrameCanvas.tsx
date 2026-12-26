@@ -2,7 +2,8 @@ import { memo, useEffect, useRef } from 'react';
 import { client } from '../api/client.ts';
 import { FrameRecording } from '../lib/frame-recording.ts';
 import { frameAt } from '../lib/frames.ts';
-import { GLIDE_MS } from '../lib/live-activity.ts';
+import { PictureHold } from '../lib/picture-hold.ts';
+import { prefersReducedMotion } from '../lib/reduced-motion.ts';
 import { data } from '../state/data-store.ts';
 import { player } from '../state/player.ts';
 import { FILL_STAGE } from './Screenshot.tsx';
@@ -46,7 +47,6 @@ function drawLiveFrames(canvas: HTMLCanvasElement, testerId: string): () => void
   let isStopped = false;
   let isDrawing = false;
   let newestWaiting: Blob | null = null;
-  let glideTimer: ReturnType<typeof setTimeout> | undefined;
 
   const draw = async (jpeg: Blob) => {
     isDrawing = true;
@@ -60,31 +60,27 @@ function drawLiveFrames(canvas: HTMLCanvasElement, testerId: string): () => void
   };
   // Decoding slower than the stream, or the pointer still on its way: only the newest frame matters.
   const drawWaiting = () => {
-    if (!newestWaiting || isDrawing || isStopped || glideTimer) return;
+    if (!newestWaiting || isDrawing || isStopped || hold.isHolding) return;
     const next = newestWaiting;
     newestWaiting = null;
     void draw(next);
   };
+  const hold = new PictureHold(drawWaiting);
   const stopWatching = client().watchTester(testerId, (jpeg) => {
     newestWaiting = jpeg;
     drawWaiting();
   });
 
-  // The effect of an action must not show before the pointer has reached its target.
   let lastAction = data.get().startedActions[testerId];
   const stopFollowing = data.subscribe(() => {
     const action = data.get().startedActions[testerId];
     if (action === lastAction) return;
     lastAction = action;
-    clearTimeout(glideTimer);
-    glideTimer = setTimeout(() => {
-      glideTimer = undefined;
-      drawWaiting();
-    }, GLIDE_MS);
+    hold.follow(action, prefersReducedMotion());
   });
   return () => {
     isStopped = true;
-    clearTimeout(glideTimer);
+    hold.cancel();
     stopFollowing();
     stopWatching();
   };

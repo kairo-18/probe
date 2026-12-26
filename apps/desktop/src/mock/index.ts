@@ -123,6 +123,18 @@ function createPlayer(world: MockWorld, speed: number) {
         },
       });
     },
+    /** An action whose step has not come yet, `stepsAhead` steps after the last one. */
+    startAction: (testerIndex: number, stepsAhead = 1) => {
+      const session = world.sessions[0]!;
+      const tester = session.testers[testerIndex]!;
+      const action = { testerId: tester.id, k: stepsTaken(world, tester).length + stepsAhead, remark: '' };
+      const box = { x: 100, y: 200, w: 200, h: 60 };
+      world.push({
+        type: 'action',
+        sessionId: session.id,
+        action: { ...action, verb: 'click', target: 'Test button', box },
+      });
+    },
     advance: (seconds: number) => {
       for (let second = 0; second < seconds; second++) advanceOneSecond(world);
     },

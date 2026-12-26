@@ -19,13 +19,28 @@ interface PageStageProps {
   restingPointer?: { x: number; y: number } | null;
   /** Changes with every press of the pointer, which then shows a ring. */
   pressKey?: number;
+  /** How long the pointer travels. */
+  glideMs?: number;
   alignTop?: boolean;
   children: ReactNode;
 }
 
 /** A page scaled to fit, with the recorded target drawn over it in page pixels. */
 export function PageStage(props: PageStageProps) {
-  const { w, h, alt, box, tag = '', isBug = false, pointer, restingPointer, pressKey, alignTop, children } = props;
+  const {
+    w,
+    h,
+    alt,
+    box,
+    tag = '',
+    isBug = false,
+    pointer,
+    restingPointer,
+    pressKey,
+    glideMs,
+    alignTop,
+    children,
+  } = props;
   const { containerRef, fit } = usePageFit(w, h, alignTop);
   const { scale, left, top } = fit;
   const overlay = box && scale ? layoutOverlay({ box, tag, pointer }, { w, h }, scale) : null;
@@ -58,6 +73,7 @@ export function PageStage(props: PageStageProps) {
           overflow: 'hidden',
           visibility: scale ? undefined : 'hidden',
           ['--inv' as string]: scale ? 1 / scale : 1,
+          ['--glide' as string]: glideMs === undefined ? undefined : `${glideMs}ms`,
         }}
       >
         {children}

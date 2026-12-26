@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { type Page, chromium } from 'playwright-core';
 import { build, preview } from 'vite';
+import { GLIDE_MS, PICTURE_HOLD_MS, RING_MS } from '../../src/lib/live-activity.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 await build({ root, logLevel: 'warn' });
@@ -72,6 +73,54 @@ const checks: Record<string, () => Promise<void>> = {
     await p.keyboard.press('ArrowRight');
     assert.match((await view(p))!, /Replay/);
     assert.match((await p.locator('aside [aria-current=step]').textContent()) ?? '', /0:10/);
+  },
+  async 'a tester stopped during an action no longer shows it'() {
+    const page = await open();
+    const stage = page.getByRole('img', { name: /browser at/ });
+    await mock(page, 'startAction(0)');
+    await page.getByRole('img', { name: /is clicking Test button/ }).waitFor();
+    await page.getByRole('button', { name: 'Stop all' }).click();
+    await page.getByText('Session stopped').waitFor();
+    await page.waitForTimeout(400);
+    assert.doesNotMatch((await stage.first().getAttribute('aria-label'))!, /is clicking/);
+    assert.equal(await page.locator('.press').count(), 0);
+  },
+  async 'the ring plays once, after the pointer arrives and before the picture may change'() {
+    const page = await open();
+    await mock(page, 'startAction(0)');
+    const ring = page.locator('.press');
+    const timing = await ring.evaluate((circle) => {
+      const seconds = (value: string) => Number.parseFloat(value) * 1000;
+      const pointer = getComputedStyle(circle.closest('svg')!);
+      return {
+        glideMs: seconds(pointer.transitionDuration),
+        ringStartsMs: seconds(getComputedStyle(circle).animationDelay),
+        ringMs: seconds(getComputedStyle(circle).animationDuration),
+      };
+    });
+    assert.deepEqual(timing, { glideMs: GLIDE_MS, ringStartsMs: GLIDE_MS, ringMs: RING_MS });
+    assert.ok(GLIDE_MS < PICTURE_HOLD_MS);
+    await ring.waitFor({ state: 'detached' });
+
+    const testers = page.getByRole('tablist', { name: 'Testers' }).getByRole('tab');
+    await testers.nth(1).click();
+    await testers.nth(0).click();
+    await page.getByRole('img', { name: /is clicking Test button/ }).waitFor();
+    assert.equal(await ring.count(), 0, 'not again for an old action');
+    await mock(page, 'startAction(0, 2)');
+    await ring.waitFor({ state: 'attached' });
+  },
+  async 'reduced motion: the pointer jumps and no ring plays'() {
+    const page = await open();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await mock(page, 'startAction(0)');
+    const [transition, animation] = await page
+      .locator('.press')
+      .evaluate((circle) => [
+        getComputedStyle(circle.closest('svg')!).transitionProperty,
+        getComputedStyle(circle).animationName,
+      ]);
+    assert.deepEqual([transition, animation], ['none', 'none']);
   },
   async 'launch shortcut respects missing model'() {
     const page = await open('&state=empty');

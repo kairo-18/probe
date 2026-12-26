@@ -2,8 +2,12 @@ import type { ProbeEvent, StartedAction, Tester } from '@probe/contract';
 import { capitalize, ongoingText, testerLine } from './format.ts';
 import { testerClock } from './select.ts';
 
-/** How long the pointer takes to reach a target. The live picture waits for it; the tester does not. */
-export const GLIDE_MS = 300;
+/** How long the pointer takes to reach a target. */
+export const GLIDE_MS = 220;
+/** The ring that then shows a press. As long as the animation in styles/app.css. */
+export const RING_MS = 400;
+/** How long the live picture waits, so that the ring starts before the page changes. The tester does not wait. */
+export const PICTURE_HOLD_MS = 300;
 /** A model usually answers within a few seconds. After this the wait is worth explaining. */
 const LONG_WAIT_MS = 10_000;
 
