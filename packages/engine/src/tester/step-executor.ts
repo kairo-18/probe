@@ -165,7 +165,7 @@ export class StepExecutor {
     const { tab, history } = this.options;
     const pathBefore = this.currentPath();
     const keyPresses = await tab.act(action, call.element);
-    if (keyPresses) describeKeyPresses(outcome, keyPresses);
+    if (keyPresses) this.noteKeyPresses(outcome, keyPresses);
     if (outcome.box && call.element) {
       // The screenshot shows the state after the step: drop the highlight when it moved to another page.
       const isSamePage = this.currentPath() === pathBefore;
@@ -178,6 +178,15 @@ export class StepExecutor {
     outcome.report = await this.options.reporter.accept(step.args as BugReport, step.number, this.currentPath());
     outcome.target = outcome.report.finding.title;
     outcome.detail = 'Verifying';
+  }
+
+  /** The step failed when it did not get where it was sent, although the keys were pressed. */
+  private noteKeyPresses(outcome: StepOutcome, { focusPath, missedControl }: KeyPresses) {
+    outcome.detail += ` × ${focusPath.length}`;
+    outcome.observed = 'Focus went to: ' + focusPath.join(' > ');
+    if (missedControl === null) return;
+    outcome.ok = false;
+    outcome.advice += 'The control in until was not reached. Focus is on the last one listed. Use its full name.\n';
   }
 
   private assertSymptomsReported() {
@@ -393,13 +402,4 @@ export class StepExecutor {
   private throwIfStopped() {
     if (this.options.isStopped()) throw Error('Stopped');
   }
-}
-
-/** The step failed when it did not get where it was sent, although the keys were pressed. */
-function describeKeyPresses(outcome: StepOutcome, { focusPath, missedControl }: KeyPresses) {
-  outcome.detail += ` × ${focusPath.length}`;
-  outcome.observed = 'Focus went to: ' + focusPath.join(' > ');
-  if (missedControl === null) return;
-  outcome.ok = false;
-  outcome.advice += 'The control in until was not reached. Focus is on the last one listed. Use its full name.\n';
 }
