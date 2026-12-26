@@ -175,8 +175,8 @@ export class StepExecutor {
 
   private async performBrowserAction(step: Step, outcome: StepOutcome, call: PreparedToolCall, action: ReplayAction) {
     const { tab, history } = this.options;
-    const pathBefore = this.currentPath();
     this.announceAction(step, call, action);
+    const pathBefore = this.currentPath();
     await tab.act(action, call.element);
     if (outcome.box && call.element) {
       // The screenshot shows the state after the step: drop the highlight when it moved to another page.
