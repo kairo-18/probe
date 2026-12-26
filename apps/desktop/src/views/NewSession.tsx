@@ -117,7 +117,8 @@ function usePlan(f: FormState, ref: string | undefined): LaunchPlan | null {
 }
 
 export function NewSession() {
-  const f = useStore(form, whole), { settings, projects } = useStore(data, (d) => ({ settings: d.settings, projects: d.projects, harnesses: d.harnesses }));
+  // Settings and harnesses are selected only to re-render: modelOf and toInput read them from the store.
+  const f = useStore(form, whole), { projects } = useStore(data, (d) => ({ settings: d.settings, projects: d.projects, harnesses: d.harnesses }));
   const model = modelOf(f), plan = usePlan(f, model?.ref), input = toInput(f), metered = budgetApplies(model?.billing ?? null);
   const testers = plan?.testers.length === input.testers ? plan.testers : planTesters(f.strats, f.views, input.testers);
   const mode = modeOf(f, projects), target = mode === 'project' ? projectOf(f, projects)?.name ?? '' : f.url;

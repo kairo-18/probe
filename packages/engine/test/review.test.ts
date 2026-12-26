@@ -84,7 +84,8 @@ test('testers hear where the others are, and are told when they crowd one page',
       await call('open', { url: '/fares' });
       open.resolve();
       await told.promise;
-      return void (await call('finish'));
+      await call('finish');
+      return;
     }
     await open.promise;
     await call('open', { url: '/fares' });

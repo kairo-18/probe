@@ -32,6 +32,8 @@ export function useVirtual({ keys, estimate, follow = false, resetKey = '', focu
 
   const toEnd = useCallback(() => { const el = box.current; if (el) el.scrollTop = el.scrollHeight; }, []);
 
+  // Runs after every render to measure new rows; it only sets state when a height changed, so it settles.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;

@@ -125,7 +125,7 @@ test('trivial check, dedupe, refused fifth repeat, settings and removal', async 
   assert.equal(d.findings[0]?.verification, 'Not verified');
   assert.match(d.findings[0]?.verificationNote || '', /already held/);
   assert.equal(d.testers[0]?.hasFrames, false);
-  await rpc('finding.triage', { id: d.findings[0]!.id, triage: 'dismissed' });
+  await rpc('finding.triage', { id: d.findings[0].id, triage: 'dismissed' });
   await close();
   const other = await startEngine({ dataDir });
   t.after(other.close);

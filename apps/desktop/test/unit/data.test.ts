@@ -26,9 +26,9 @@ test('a session push keeps ticks; a finding colours its tick', () => {
 });
 test('sessions that are not loaded still get ticks, new ones go first, removed ones go', () => {
   let s = { ...start(), details: {} };
-  s = reduce(s, push(ev(1))) as typeof s; assert.equal(s.sessions[0]!.ticks!.length, 1); assert.deepEqual(s.details, {});
-  s = reduce(s, { type: 'session', session: session({ id: 'n' }) }) as typeof s; assert.deepEqual(s.sessions.map((x) => x.id), ['n', 's']);
-  s = reduce(s, { type: 'session.removed', id: 's' }) as typeof s; assert.deepEqual(s.sessions.map((x) => x.id), ['n']);
+  s = reduce(s, push(ev(1))); assert.equal(s.sessions[0]!.ticks!.length, 1); assert.deepEqual(s.details, {});
+  s = reduce(s, { type: 'session', session: session({ id: 'n' }) }); assert.deepEqual(s.sessions.map((x) => x.id), ['n', 's']);
+  s = reduce(s, { type: 'session.removed', id: 's' }); assert.deepEqual(s.sessions.map((x) => x.id), ['n']);
 });
 test('upsert finds old entries in long lists', () => {
   const long = Array.from({ length: 1000 }, (_, i) => ({ id: 'i' + i, v: 0 }));

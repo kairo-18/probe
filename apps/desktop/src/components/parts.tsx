@@ -112,7 +112,7 @@ export function Overlay({ label, close, top, maxWidth, children, style }: { labe
     if (e.shiftKey ? document.activeElement === first : document.activeElement === last) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
   };
   return (
-    <div onPointerDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); close(); } }} onKeyDown={trap} style={{ position: 'absolute', inset: 0, background: 'rgba(8,9,10,.55)', zIndex: 30, display: 'flex', justifyContent: 'center', alignItems: top ? 'flex-start' : 'center', padding: top ? '12vh 16px 16px' : 16 }}>
+    <div role="presentation" onPointerDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); close(); } }} onKeyDown={trap} style={{ position: 'absolute', inset: 0, background: 'rgba(8,9,10,.55)', zIndex: 30, display: 'flex', justifyContent: 'center', alignItems: top ? 'flex-start' : 'center', padding: top ? '12vh 16px 16px' : 16 }}>
       <div ref={box} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} style={{ width: '100%', maxWidth, background: 'var(--bg)', border: '1px solid var(--line2)', borderRadius: 9, boxShadow: '0 24px 60px rgba(0,0,0,.45)', outline: 'none', ...style }}>{children}</div>
     </div>
   );

@@ -36,7 +36,7 @@ function loginPath(): Promise<string> {
 function startEngine(env: NodeJS.ProcessEnv): Promise<Engine> {
   lastStart = Date.now();
   return new Promise((resolve, reject) => {
-    const proc = utilityProcess.fork(path.join(__dirname, 'engine.mjs'), [], { env: env as Record<string, string>, stdio: 'inherit', serviceName: 'Probe engine' });
+    const proc = utilityProcess.fork(path.join(__dirname, 'engine.mjs'), [], { env, stdio: 'inherit', serviceName: 'Probe engine' });
     child = proc;
     const timer = setTimeout(() => reject(new Error('The Probe engine did not start in 20 seconds.')), 20_000);
     proc.on('message', (m: { type?: string; url?: string; token?: string }) => {
@@ -114,10 +114,11 @@ function registerIpc(): void {
   ipcMain.handle('reveal', (_e, target: unknown) => {
     if (typeof target === 'string' && path.isAbsolute(target)) shell.showItemInFolder(target);
   });
+  const text = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback);
   ipcMain.on('notify', (_e, n: { title?: unknown; body?: unknown; findingId?: unknown }) => {
     if (win?.isFocused() || !Notification.isSupported()) return; // the toast is already visible
-    const note = new Notification({ title: String(n?.title ?? 'Probe'), body: String(n?.body ?? '') });
-    note.on('click', () => { win?.show(); win?.focus(); if (n?.findingId) win?.webContents.send('open-finding', String(n.findingId)); });
+    const note = new Notification({ title: text(n?.title, 'Probe'), body: text(n?.body) });
+    note.on('click', () => { win?.show(); win?.focus(); const id = text(n?.findingId); if (id) win?.webContents.send('open-finding', id); });
     note.show();
   });
 }

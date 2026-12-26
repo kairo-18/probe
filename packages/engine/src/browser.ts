@@ -357,9 +357,11 @@ export async function openTab(
       do {
         await sleep(70);
       } while (requests.size && Date.now() < end);
-    } finally {
-      if (blocked) throw Error(blocked);
+    } catch (e) {
+      // A blocked navigation explains the failure better than the error it caused.
+      throw blocked ? Error(blocked) : e;
     }
+    if (blocked) throw Error(blocked);
   }
   return { page, mask, logs, act, close: () => context.close().catch(() => {}) };
 }

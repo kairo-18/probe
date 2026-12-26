@@ -24,7 +24,7 @@ Local-first desktop app: autonomous AI testers explore web apps, verify bugs by 
 
 ## Commands
 
-`pnpm install`, `pnpm dev`, `pnpm test`, `pnpm typecheck`, `pnpm skerry` (sample app on :3000), `pnpm probe run <url>`, `pnpm eval --model <ref>`, `pnpm --filter @probe/desktop package` (Mac app in `apps/desktop/release/`)
+`pnpm install`, `pnpm dev`, `pnpm test`, `pnpm typecheck`, `pnpm lint` (oxlint, type-aware; config and reasons in `.oxlintrc.json`), `pnpm skerry` (sample app on :3000), `pnpm probe run <url>`, `pnpm eval --model <ref>`, `pnpm --filter @probe/desktop package` (Mac app in `apps/desktop/release/`)
 
 UI without an engine: `pnpm --filter @probe/desktop dev:web`, then open `/?mock`. Visual check: `node apps/desktop/test/visual/shots.ts`.
 

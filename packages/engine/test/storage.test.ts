@@ -81,7 +81,7 @@ test('CLI verifies persisted finding by label, accepts masked value, preserves a
   const d = await done(id);
   assert.equal(d.findings[0]?.verification, 'Verified', JSON.stringify(d.testers));
   assert.doesNotMatch(JSON.stringify(d), /mysecret/);
-  await rpc('finding.triage', { id: d.findings[0]!.id, triage: 'accepted' });
+  await rpc('finding.triage', { id: d.findings[0].id, triage: 'accepted' });
   await close();
   const db = new DatabaseSync(join(dataDir, 'probe.db'));
   db.prepare("UPDATE sessions SET data=json_set(data,'$.endedAt',1)").run();

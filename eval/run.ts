@@ -41,7 +41,7 @@ for (const b of truth) variants[b.id] = await startSkerry({ port: 0, fixed: [b.i
 
 /** Seeded bug ID, or null when the behaviour is not one of the seeded bugs. */
 async function attribute(f: Finding): Promise<string | null> {
-  const still = async (v: string) => (await rpc('finding.verify', { id: f.id, url: variants[v]!.url })).replays.reproduced > 0;
+  const still = async (v: string) => (await rpc('finding.verify', { id: f.id, url: variants[v].url })).replays.reproduced > 0;
   if (await still('all')) return null;
   const left = await Promise.all(truth.map((b) => still(b.id)));
   // A reproduction can pass through two bugs, and fixing either one stops it: then the title decides.
@@ -62,8 +62,8 @@ try {
       const bug = f.verification !== 'Verified' ? undefined : a.clean ? null : await attribute(f);
       return { label: f.label, title: f.title, severity: f.severity, verification: f.verification, runs: f.runsText, note: f.verificationNote, bug, checks: f.repro.checks, actions: f.repro.actions };
     }));
-    const verified = findings.filter((f) => f.bug !== undefined), hits = new Set(verified.map((f) => f.bug).filter(Boolean));
-    const seen = new Set(d.events.map((e) => e.path.split('?')[0]!.replace(/^\/manage\/.+/, '/manage')));
+    const verified = findings.filter((f) => f.bug !== undefined), hits = new Set(verified.map((f) => f.bug).filter((b) => typeof b === 'string'));
+    const seen = new Set(d.events.map((e) => e.path.split('?')[0].replace(/^\/manage\/.+/, '/manage')));
     const u = d.testers.reduce((x, t) => ({ input: x.input + t.usage.inputTokens + t.usage.cacheReadTokens, output: x.output + t.usage.outputTokens }), { input: 0, output: 0 });
     if (process.env.PROBE_EVAL_EVENTS) await writeFile(process.env.PROBE_EVAL_EVENTS, d.events.map((e) => `${d.testers.find((t) => t.id === e.testerId)!.name} ${e.k} ${(e.t / 1000).toFixed(0)}s ${e.ok ? '' : 'FAIL '}${e.verb} | ${e.target} | ${e.detail}`).join('\n'));
     rows.push({

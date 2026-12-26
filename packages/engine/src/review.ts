@@ -28,7 +28,10 @@ export function review(s: SessionSummary, all: ProbeEvent[], map: ExplorationMap
   const reports = events.filter((e) => e.tool.name === 'report_bug');
 
   // Reports that were refused and never came through in another form.
-  const title = (e: ProbeEvent) => String((e.tool.input as { title?: unknown } | null)?.title ?? '');
+  const title = (e: ProbeEvent) => {
+    const t = (e.tool.input as { title?: unknown } | null)?.title;
+    return typeof t === 'string' ? t : '';
+  };
   const accepted = reports.filter((e) => e.ok);
   const refused: ProbeEvent[] = [];
   for (const e of reports.filter((e) => !e.ok && !/^(Already known|Similar to)/.test(e.detail)))

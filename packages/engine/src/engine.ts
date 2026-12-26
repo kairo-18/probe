@@ -572,7 +572,7 @@ export async function startEngine(options: EngineOptions) {
       client.on('error', () => client.terminate());
       client.on('message', (data) => {
         try {
-          const m = JSON.parse(data.toString());
+          const m = JSON.parse((data as Buffer).toString());
           if (m.type === 'preview') clients.set(client, new Set(m.testerIds));
         } catch {
           client.terminate();

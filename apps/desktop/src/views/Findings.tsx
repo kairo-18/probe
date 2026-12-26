@@ -59,7 +59,7 @@ function Detail({ f }: { f: Finding }) {
 }
 
 /** Not in the design: without it, a run in which testers got stuck looks the same as a clean one. */
-function Review({ s, notes }: { s: SessionSummary; notes: ReviewNote[] }) {
+function Review({ notes }: { notes: ReviewNote[] }) {
   return (
     <section aria-label="What limited this run" style={{ padding: '16px 14px 20px', display: 'flex', flexDirection: 'column', gap: 10 }}>
       <h3 className="h3" style={{ margin: 0 }}>What limited this run</h3>
@@ -85,7 +85,7 @@ export function FindingsView({ session: s }: { session: SessionSummary }) {
           <Seg label="Filter" oneLine height={26} pad="0 8px" value={ff} onPick={(id) => ui.set({ ff: id })} options={[count('open', 'Open'), count('accepted', 'Accepted'), count('dismissed', 'Dismissed')]} />
           <span style={{ flex: 1 }} /><button className="b" onClick={exportAll} style={{ height: 26 }}>Export all</button>
         </div>
-        <div style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>{shown.map((x) => <FindingRow key={x.id} f={x} on={x === f} />)}{!shown.length && <div style={{ padding: '18px 14px', color: 'var(--tx2)' }}>{none}</div>}{notes.length > 0 && <Review s={s} notes={notes} />}</div>
+        <div style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>{shown.map((x) => <FindingRow key={x.id} f={x} on={x === f} />)}{!shown.length && <div style={{ padding: '18px 14px', color: 'var(--tx2)' }}>{none}</div>}{notes.length > 0 && <Review notes={notes} />}</div>
       </section>
       {f && <Detail f={f} />}
     </div>

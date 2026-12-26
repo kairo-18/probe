@@ -76,7 +76,9 @@ export function ReplayView({ session: s }: { session: SessionSummary }) {
   const ti = Math.min(u.ti, s.testers.length - 1), t = s.testers[ti]!;
   const events = d.events[t.id] ?? NO;
   const i = useStore(player, (p) => stepAt(events, p.rt)), speed = useStore(player, (p) => p.speed);
-  const lanes = useMemo(() => s.testers.map((x) => tickItems(d.events[x.id] ?? NO, findings)), [s.testers.map((x) => x.id).join(), d.events, findings]);
+  // Keyed by the IDs, because `s.testers` is a new array on every session update.
+  const ids = s.testers.map((x) => x.id).join();
+  const lanes = useMemo(() => ids.split(',').map((id) => tickItems(d.events[id] ?? NO, findings)), [ids, d.events, findings]);
   const tabs = useTabs(INSP.map((x) => x[0]), u.insp, (insp) => ui.set({ insp }), 'insp');
   const e = events[i], prev = events[i - 1], f = e?.findingId ? findings.get(e.findingId) : undefined;
   const tag = f ? f.note : e ? stageTag(t.name, e) : '', none = t.name + ' has not taken a step yet';

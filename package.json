@@ -11,9 +11,14 @@
     "dev": "pnpm --filter @probe/desktop dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
+    "lint": "oxlint",
     "test": "pnpm -r test",
     "skerry": "node fixtures/skerry/server.mjs",
     "probe": "node packages/engine/src/cli.ts",
     "eval": "node eval/run.ts"
+  },
+  "devDependencies": {
+    "oxlint": "^1.99.0",
+    "oxlint-tsgolint": "^7.1.2000"
   }
 }

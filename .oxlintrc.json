@@ -1,0 +1,55 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "react", "import", "promise", "node", "jsx-a11y"],
+  "categories": { "correctness": "error", "suspicious": "warn" },
+  "options": { "typeAware": true },
+  "env": { "builtin": true, "node": true, "browser": true },
+  "ignorePatterns": [
+    "probe-claude-design-output/**",
+    "fixtures/skerry/**",
+    "**/dist/**",
+    "**/out/**",
+    "**/release/**",
+    "eval/results/**"
+  ],
+  "rules": {
+    // Not applicable: automatic JSX runtime, side-effect CSS imports, .then() used for effects only.
+    "react/react-in-jsx-scope": "off",
+    "import/no-unassigned-import": "off",
+    "promise/always-return": "off",
+
+    // Style this codebase uses on purpose.
+    "eslint/no-shadow": "off",
+    "typescript/no-unsafe-type-assertion": "off",
+    "typescript/consistent-return": "off",
+    "unicorn/consistent-function-scoping": "off",
+    "unicorn/no-array-sort": "off",
+    "unicorn/no-array-reverse": "off",
+    "unicorn/prefer-add-event-listener": "off",
+
+    // React Compiler rules; the build does not use the compiler. react-hooks/exhaustive-deps stays on.
+    "react/refs": "off",
+    "react/set-state-in-effect": "off",
+    "react/preserve-manual-memoization": "off",
+    "react/use-memo": "off",
+    "react/memo-dependencies": "off",
+    "react/exhaustive-effect-dependencies": "off",
+
+    // Custom widgets follow the approved design and carry ARIA roles; arrow keys are handled on the list.
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "jsx-a11y/interactive-supports-focus": "off",
+    "jsx-a11y/click-events-have-key-events": "off",
+    "jsx-a11y/no-noninteractive-tabindex": ["error", { "roles": ["separator"], "tags": ["pre"] }],
+    "jsx-a11y/control-has-associated-label": ["error", { "depth": 5, "ignoreElements": ["audio", "canvas", "embed", "input", "textarea", "tr", "video", "td"] }],
+
+    // test() from node:test returns a promise that the runner already tracks.
+    "typescript/no-floating-promises": [
+      "error",
+      { "allowForKnownSafeCalls": [{ "from": "package", "package": "node:test", "name": ["test", "it", "describe", "suite"] }] }
+    ]
+  },
+  "overrides": [
+    // postMessage here is Electron's utilityProcess, which has no targetOrigin.
+    { "files": ["apps/desktop/electron/**"], "rules": { "unicorn/require-post-message-target-origin": "off" } }
+  ]
+}

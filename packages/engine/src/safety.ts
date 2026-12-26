@@ -40,7 +40,7 @@ export function card(text: string) {
   return (
     digits.length >= 13 &&
     digits.length <= 19 &&
-    [...digits].reverse().reduce((sum, v, i) => {
+    digits.split('').reverse().reduce((sum, v, i) => {
       const d = Number(v) * ((i % 2) + 1);
       return sum + (d > 9 ? d - 9 : d);
     }, 0) %

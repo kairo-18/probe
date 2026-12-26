@@ -1,6 +1,6 @@
 import { useCallback, useRef, useSyncExternalStore } from 'react';
 
-export interface Store<T> { get(): T; set(patch: Partial<T> | ((s: T) => Partial<T> | T)): void; subscribe(fn: () => void): () => void }
+export interface Store<T> { get(): T; set(patch: Partial<T> | ((s: T) => Partial<T> | T)): void; subscribe: (fn: () => void) => () => void }
 export function createStore<T extends object>(init: T): Store<T> {
   let state = init;
   const subs = new Set<() => void>();
@@ -10,6 +10,8 @@ export function createStore<T extends object>(init: T): Store<T> {
       const p = typeof patch === 'function' ? patch(state) : patch;
       if (p === state) return;
       state = { ...state, ...p };
+      // Copied: a subscriber may subscribe or unsubscribe others while this runs.
+      // oxlint-disable-next-line unicorn/no-useless-spread
       for (const fn of [...subs]) fn();
     },
     subscribe(fn) { subs.add(fn); return () => { subs.delete(fn); }; },

@@ -94,7 +94,7 @@ export async function mcp(req: IncomingMessage, res: ServerResponse, call: Call)
   for (const [name, [description, shape]] of Object.entries(tools)) {
     const inputSchema = quiet.has(name) ? shape : shape.extend({ saw });
     server.registerTool(name, { description, inputSchema }, async (args) => ({
-      content: [{ type: 'text', text: await call(name, args as Record<string, unknown>) }],
+      content: [{ type: 'text', text: await call(name, args) }],
     }));
   }
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
@@ -178,21 +178,24 @@ export async function actionFor(
   const { ref, url, key, value, text } = args as Record<string, string>;
   const info = ref ? await durable(tab.page, ref, snapshot) : null;
   if (info && destructive(info.label, instructions)) throw Error('Destructive action blocked');
-  const target = info?.target!;
-  const actions: Record<string, ReplayAction> = {
-    open: { do: 'goto', path: url! },
-    click: { do: 'click', target },
-    double_click: { do: 'dblclick', target },
-    type: { do: 'fill', target, value: value! },
-    select_option: { do: 'select', target, value: value! },
-    press_key: { do: 'press', target, key: key! },
-    go_back: { do: 'back' },
-    go_forward: { do: 'forward' },
-    reload: { do: 'reload' },
-    scroll_to: { do: 'scrollTo', target },
-    wait_for: { do: 'waitFor', text: text! },
+  const target = () => {
+    if (!info) throw Error('Missing ref');
+    return info.target;
   };
-  const action = actions[name];
+  const actions: Record<string, () => ReplayAction> = {
+    open: () => ({ do: 'goto', path: url! }),
+    click: () => ({ do: 'click', target: target() }),
+    double_click: () => ({ do: 'dblclick', target: target() }),
+    type: () => ({ do: 'fill', target: target(), value: value! }),
+    select_option: () => ({ do: 'select', target: target(), value: value! }),
+    press_key: () => ({ do: 'press', target: info?.target, key: key! }),
+    go_back: () => ({ do: 'back' }),
+    go_forward: () => ({ do: 'forward' }),
+    reload: () => ({ do: 'reload' }),
+    scroll_to: () => ({ do: 'scrollTo', target: target() }),
+    wait_for: () => ({ do: 'waitFor', text: text! }),
+  };
+  const action = actions[name]?.();
   if (action?.do === 'goto') {
     const dest = new URL(action.path, new URL(base));
     if (dest.origin !== new URL(base).origin) throw Error('Blocked outside target origin');

@@ -22,7 +22,7 @@ const refOf = (text, re) => { const line = text.split('\n').find((l) => re.test(
 let hold = Promise.withResolvers();
 const script = async (...a) => { try { return await steps(...a); } catch (e) { console.log('script:', e.message.slice(0, 1500)); throw e; } };
 const steps = async (call, opts, message) => {
-  if (message.startsWith('Continue')) { await call('note', { text: 'Resumed. ' + (message.includes('ferry') ? 'I will look at the ferry times.' : '') }); hold.resolve(); return void (await sleep(600), await call('finish')); }
+  if (message.startsWith('Continue')) { await call('note', { text: 'Resumed. ' + (message.includes('ferry') ? 'I will look at the ferry times.' : '') }); hold.resolve(); await sleep(600); await call('finish'); return; }
   await call('note', { text: 'I start with managing a booking.' }).catch(() => {});
   const first = await call('open', { url: '/manage' });
   const from = Number(/step (\d+)/i.exec(first)?.[1] ?? 1);

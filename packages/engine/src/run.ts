@@ -456,7 +456,7 @@ After completing the journey you MUST try a negative case for every limit mentio
       ok = false;
       detail = String(e instanceof Error ? e.message : e).slice(0, name === 'report_bug' ? 1500 : 300);
       if (/Timeout \d+ms exceeded/.test(detail)) {
-        const over = args.ref ? await covered(page.locator('aria-ref=' + args.ref)).catch(() => null) : null;
+        const over = typeof args.ref === 'string' ? await covered(page.locator('aria-ref=' + args.ref)).catch(() => null) : null;
         detail = over ? 'blocked by ' + over.replace(/\.$/, '') : name === 'wait_for' ? 'did not appear in 2 s' : 'no response in 2 s';
       }
       detail = detail.split('\n').slice(0, name === 'report_bug' ? 12 : 1).join('\n');
