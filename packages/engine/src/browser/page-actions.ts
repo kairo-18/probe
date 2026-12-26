@@ -1,10 +1,10 @@
 import type { Locator as PageElement, Page } from 'playwright-core';
 import type { ReplayAction } from '@probe/contract';
-import { isSecretCardNumber } from '../safety/card-numbers.ts';
 import { isForbiddenDestructiveControl } from '../safety/destructive-controls.ts';
 import { isSignOut } from '../safety/sign-out-controls.ts';
 import { assertUrlInScope } from '../safety/network-scope.ts';
 import type { SecretMask } from '../safety/secret-mask.ts';
+import { learnTypedSecret } from '../safety/typed-secrets.ts';
 import { locate } from './elements.ts';
 
 export interface PageActionContext {
@@ -116,8 +116,7 @@ async function navigate({ page, origin, localOnly }: PageActionContext, path: st
 }
 
 async function fillField({ mask }: PageActionContext, element: PageElement, value: string) {
-  const isPasswordField = await element.evaluate((node) => node.matches('input[type=password]'));
-  if (isPasswordField || isSecretCardNumber(value)) mask.addSecret(value);
+  await learnTypedSecret(mask, element, value);
   await element.fill(value);
 }
 

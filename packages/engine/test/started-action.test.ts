@@ -22,7 +22,11 @@ test('clients hear of an action before the page changes, without secrets, and no
   const engine = await setup(t, async (call) => {
     const page = await call('open', { url: '/', saw: 'I start at the shop.' });
     const refOf = (line: RegExp) => line.exec(page)![1];
-    await call('type', { ref: refOf(/textbox "Password".*?ref=(\w+)/), value: 'opensesame' });
+    await call('type', {
+      ref: refOf(/textbox "Password".*?ref=(\w+)/),
+      value: 'opensesame',
+      saw: 'I sign in with opensesame.',
+    });
     await call('click', { ref: refOf(/button "Order".*?ref=(\w+)/), saw: 'I order with opensesame.' });
     await call('click', { ref: refOf(/button "Far away".*?ref=(\w+)/) });
     await call('press_key', { key: 'Tab' });
@@ -44,7 +48,7 @@ test('clients hear of an action before the page changes, without secrets, and no
     actions.map(({ verb, target, remark }) => [verb, target, remark]),
     [
       ['open', '/', 'I start at the shop.'],
-      ['type', 'Password', ''],
+      ['type', 'Password', 'I sign in with [masked].'],
       ['click', 'Order', 'I order with [masked].'],
       ['click', 'Far away', ''],
       ['press', 'Tab', ''],
@@ -58,5 +62,6 @@ test('clients hear of an action before the page changes, without secrets, and no
     const startedAt = messages.findIndex(isStart);
     assert.ok(startedAt >= 0 && startedAt < messages.findIndex(isStep), `step ${stepNumber}`);
   }
+  assert.doesNotMatch(JSON.stringify(messages), /opensesame/, 'no message had it, not even for a moment');
   assert.doesNotMatch(JSON.stringify(session), /opensesame/);
 });

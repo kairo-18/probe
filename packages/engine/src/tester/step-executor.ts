@@ -13,6 +13,7 @@ import { findCoveringElement, locateByRef, measureBox } from '../browser/element
 import type { ActivityLogs } from '../browser/page-activity.ts';
 import { recordVisit } from '../exploration/exploration-map.ts';
 import { pagePath, routeKey } from '../exploration/page-identity.ts';
+import { learnTypedSecret } from '../safety/typed-secrets.ts';
 import { wrapUntrusted } from '../safety/untrusted-content.ts';
 import type { Store } from '../storage/store.ts';
 import type { AcceptedReport, BugReporter } from './bug-reporter.ts';
@@ -95,6 +96,7 @@ export class StepExecutor {
   /** Performs a tool call and returns the text the tester gets back. */
   async execute(toolName: string, { saw: remark, ...args }: Record<string, unknown>) {
     const spokenRemark = typeof remark === 'string' ? remark.trim() : '';
+    if (spokenRemark && toolName === 'type') await this.hideTypedSecret(args);
     if (spokenRemark) this.recordRemark(spokenRemark);
 
     const step = this.beginStep(toolName, args, spokenRemark);
@@ -184,6 +186,16 @@ export class StepExecutor {
       outcome.box = (await measureBox(call.element)) ?? (isSamePage ? outcome.box : null);
     }
     history.addAction(step.number, action);
+  }
+
+  /** A remark can repeat what the call is about to type, and clients get it before that happens. */
+  private async hideTypedSecret({ ref, value }: Record<string, unknown>) {
+    const { page, mask } = this.options.tab;
+    if (typeof ref !== 'string' || typeof value !== 'string') return;
+    const field = locateByRef(page, ref);
+    // A stale ref is refused later, and nothing is typed or announced then.
+    if (await field.count().catch(() => 0))
+      await learnTypedSecret(mask, field, value).catch(() => mask.addSecret(value));
   }
 
   /** Costs the tester no time: nobody waits for the clients. */
