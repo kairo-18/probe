@@ -6,6 +6,7 @@ import type {
   ReplayAction,
   SessionSummary,
   Settings,
+  StartedAction,
   SteerNote,
   Tester,
 } from '@probe/contract';
@@ -46,6 +47,7 @@ export interface TesterRunOptions {
   engineUrl: string;
   getBrowser: () => Promise<Browser>;
   publishFrame: (testerId: string, jpeg: Buffer) => void;
+  publishAction: (sessionId: string, action: StartedAction) => void;
   readSignInState: () => BrowserState | undefined;
   /** What may be stored of something the user wrote. */
   maskUserText: (text: string) => string;
@@ -198,7 +200,7 @@ export class TesterRun {
   }
 
   private prepareSteps(tab: BrowserTab) {
-    const { session, tester, store, map, settings, publishFrame } = this.options;
+    const { session, tester, store, map, settings, publishFrame, publishAction } = this.options;
     const { history, guide } = this;
     const isStopped = () => this.isStopped;
     this.recorder = new ScreenRecorder({
@@ -231,6 +233,7 @@ export class TesterRun {
       reporter,
       maskUserText: this.options.maskUserText,
       isStopped,
+      onActionStarted: (action) => publishAction(session.id, action),
       onFinding: (report) => this.verifyInBackground(report),
       onStepDone: (activity) => this.setStatus('running', activity),
     });

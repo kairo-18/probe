@@ -126,10 +126,29 @@ const PAST_TENSE: Record<Verb, string> = {
   observe: 'is reading',
   check: 'checked',
 };
+const PRESENT_TENSE: Record<Verb, string> = {
+  open: 'opening',
+  click: 'clicking',
+  tap: 'tapping',
+  'double-click': 'double-clicking',
+  type: 'typing in',
+  select: 'choosing in',
+  press: 'pressing',
+  'go back': 'going back',
+  'go forward': 'going forward',
+  reload: 'reloading',
+  'wait for': 'waiting for',
+  'scroll to': 'scrolling to',
+  observe: 'reading the page',
+  check: 'checking',
+};
 const VERBS_WITHOUT_TARGET = new Set<Verb>(['go back', 'go forward', 'reload', 'observe']);
 /** Tag on the stage: "Wren typed in Card number". */
 export const stageTag = (name: string, step: Pick<ProbeEvent, 'verb' | 'target'>): string =>
   name + ' ' + PAST_TENSE[step.verb] + (VERBS_WITHOUT_TARGET.has(step.verb) ? '' : ' ' + step.target);
+/** While it happens: "clicking Find sailings". */
+export const ongoingText = (action: Pick<ProbeEvent, 'verb' | 'target'>): string =>
+  PRESENT_TENSE[action.verb] + (VERBS_WITHOUT_TARGET.has(action.verb) ? '' : ' ' + action.target);
 /** One line for a step, in the map's activity list. */
 export const stepText = (step: Pick<ProbeEvent, 'verb' | 'target'>): string =>
   step.verb === 'observe'

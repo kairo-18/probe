@@ -2,6 +2,8 @@ import { memo, useEffect, useRef } from 'react';
 import { client } from '../api/client.ts';
 import { FrameRecording } from '../lib/frame-recording.ts';
 import { frameAt } from '../lib/frames.ts';
+import { GLIDE_MS } from '../lib/live-activity.ts';
+import { data } from '../state/data-store.ts';
 import { player } from '../state/player.ts';
 import { FILL_STAGE } from './Screenshot.tsx';
 
@@ -44,6 +46,7 @@ function drawLiveFrames(canvas: HTMLCanvasElement, testerId: string): () => void
   let isStopped = false;
   let isDrawing = false;
   let newestWaiting: Blob | null = null;
+  let glideTimer: ReturnType<typeof setTimeout> | undefined;
 
   const draw = async (jpeg: Blob) => {
     isDrawing = true;
@@ -53,19 +56,36 @@ function drawLiveFrames(canvas: HTMLCanvasElement, testerId: string): () => void
       /* a damaged frame: the next one replaces it */
     }
     isDrawing = false;
-    // Decoding slower than the stream: only the newest frame matters.
-    if (newestWaiting && !isStopped) {
-      const next = newestWaiting;
-      newestWaiting = null;
-      void draw(next);
-    }
+    drawWaiting();
+  };
+  // Decoding slower than the stream, or the pointer still on its way: only the newest frame matters.
+  const drawWaiting = () => {
+    if (!newestWaiting || isDrawing || isStopped || glideTimer) return;
+    const next = newestWaiting;
+    newestWaiting = null;
+    void draw(next);
   };
   const stopWatching = client().watchTester(testerId, (jpeg) => {
-    if (isDrawing) newestWaiting = jpeg;
-    else void draw(jpeg);
+    newestWaiting = jpeg;
+    drawWaiting();
+  });
+
+  // The effect of an action must not show before the pointer has reached its target.
+  let lastAction = data.get().startedActions[testerId];
+  const stopFollowing = data.subscribe(() => {
+    const action = data.get().startedActions[testerId];
+    if (action === lastAction) return;
+    lastAction = action;
+    clearTimeout(glideTimer);
+    glideTimer = setTimeout(() => {
+      glideTimer = undefined;
+      drawWaiting();
+    }, GLIDE_MS);
   });
   return () => {
     isStopped = true;
+    clearTimeout(glideTimer);
+    stopFollowing();
     stopWatching();
   };
 }

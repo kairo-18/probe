@@ -1,4 +1,13 @@
-import type { Box, ExplorationMap, Finding, ProbeEvent, ReplayAction, SessionSummary, Tester } from '@probe/contract';
+import type {
+  Box,
+  ExplorationMap,
+  Finding,
+  ProbeEvent,
+  ReplayAction,
+  SessionSummary,
+  StartedAction,
+  Tester,
+} from '@probe/contract';
 import type { BrowserTab } from '../browser/browser-tab.ts';
 import { findCoveringElement, locateByRef, measureBox } from '../browser/elements.ts';
 import type { ActivityLogs } from '../browser/page-activity.ts';
@@ -34,6 +43,8 @@ export interface StepExecutorOptions {
   /** What may be stored of user- or tester-written text. */
   maskUserText: (text: string) => string;
   isStopped: () => boolean;
+  /** The step has found its target and acts on the page now. */
+  onActionStarted: (action: StartedAction) => void;
   /** A new finding was saved. Its replay can start. */
   onFinding: (report: AcceptedReport) => void;
   /** Called after each step with a short description of it. */
@@ -45,6 +56,8 @@ interface Step {
   number: number;
   toolName: string;
   args: Record<string, unknown>;
+  /** The first-person remark that came with the call, or ''. */
+  remark: string;
   startedAt: number;
   /** How much of the logs existed before the step: what follows was caused by it. */
   networkCountBefore: number;
@@ -81,9 +94,10 @@ export class StepExecutor {
 
   /** Performs a tool call and returns the text the tester gets back. */
   async execute(toolName: string, { saw: remark, ...args }: Record<string, unknown>) {
-    if (typeof remark === 'string' && remark.trim()) this.recordRemark(remark.trim());
+    const spokenRemark = typeof remark === 'string' ? remark.trim() : '';
+    if (spokenRemark) this.recordRemark(spokenRemark);
 
-    const step = this.beginStep(toolName, args);
+    const step = this.beginStep(toolName, args, spokenRemark);
     const outcome = await this.performTool(step);
     this.throwIfStopped();
 
@@ -110,12 +124,13 @@ export class StepExecutor {
 
   // ---------- performing the call ----------
 
-  private beginStep(toolName: string, args: Record<string, unknown>): Step {
+  private beginStep(toolName: string, args: Record<string, unknown>, remark: string): Step {
     const { history, tab } = this.options;
     return {
       number: history.nextStepNumber,
       toolName,
       args,
+      remark,
       startedAt: Date.now(),
       networkCountBefore: tab.logs.network.length,
       consoleCountBefore: tab.logs.console.length,
@@ -161,6 +176,7 @@ export class StepExecutor {
   private async performBrowserAction(step: Step, outcome: StepOutcome, call: PreparedToolCall, action: ReplayAction) {
     const { tab, history } = this.options;
     const pathBefore = this.currentPath();
+    this.announceAction(step, call, action);
     await tab.act(action, call.element);
     if (outcome.box && call.element) {
       // The screenshot shows the state after the step: drop the highlight when it moved to another page.
@@ -168,6 +184,20 @@ export class StepExecutor {
       outcome.box = (await measureBox(call.element)) ?? (isSamePage ? outcome.box : null);
     }
     history.addAction(step.number, action);
+  }
+
+  /** Costs the tester no time: nobody waits for the clients. */
+  private announceAction({ number, toolName, remark }: Step, { label, box }: PreparedToolCall, action: ReplayAction) {
+    const { tester, tab, onActionStarted } = this.options;
+    const isKeyOnly = action.do === 'press' && !action.target;
+    onActionStarted({
+      testerId: tester.id,
+      k: number,
+      verb: verbForTool(toolName),
+      target: tab.mask.maskText(isKeyOnly ? action.key : label),
+      box: box && isCentreInView(box, tester) ? box : null,
+      remark: this.maskNote(remark),
+    });
   }
 
   private async acceptReport(step: Step, outcome: StepOutcome) {
@@ -387,4 +417,10 @@ export class StepExecutor {
   private throwIfStopped() {
     if (this.options.isStopped()) throw Error('Stopped');
   }
+}
+
+function isCentreInView({ x, y, w, h }: Box, viewport: { w: number; h: number }) {
+  const centreX = x + w / 2;
+  const centreY = y + h / 2;
+  return centreX >= 0 && centreY >= 0 && centreX <= viewport.w && centreY <= viewport.h;
 }

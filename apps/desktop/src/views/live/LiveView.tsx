@@ -2,10 +2,12 @@ import { useMemo } from 'react';
 import type { SessionSummary } from '@probe/contract';
 import { useNow } from '../../components/useNow.ts';
 import { useTabs } from '../../components/useTabs.ts';
+import { canRun } from '../../lib/format.ts';
 import { indexById, isRunning, sessionClock } from '../../lib/select.ts';
 import { data } from '../../state/data-store.ts';
 import { useStore } from '../../state/store.ts';
 import { isDockOpen, isRightPanelOpen, ui } from '../../state/ui.ts';
+import { ActivityLine } from './ActivityLine.tsx';
 import { ActivityDock } from './ActivityDock.tsx';
 import { AllTestersStage } from './AllTestersStage.tsx';
 import { LiveToolbar } from './LiveToolbar.tsx';
@@ -63,6 +65,9 @@ export function LiveView({ session }: { session: SessionSummary }) {
           ))}
         </div>
         <LiveToolbar session={session} tester={tester} step={step} />
+        {canRun(tester) && !showAllTesters && pinnedStep === null && (
+          <ActivityLine tester={tester} lastStep={steps[lastStep]} />
+        )}
         <div
           {...tabs.panel}
           style={{
@@ -84,6 +89,7 @@ export function LiveView({ session }: { session: SessionSummary }) {
                 tester={tester}
                 step={step}
                 finding={findings.get(step?.findingId ?? '')}
+                restingPointer={steps.findLast((candidate) => candidate.pointer)?.pointer}
                 isPinned={pinnedStep !== null}
                 showTag
               />

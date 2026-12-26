@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { ProbeEvent, StartedAction, Tester } from '@probe/contract';
+import { describeActivity } from '../../src/lib/live-activity.ts';
+import { applyMessage, emptyData } from '../../src/state/data.ts';
+
+const tester = { status: 'running', clockMs: 20_000, clockAt: 0, now: 'click Next' } as Tester;
+const step = { k: 4, t: 18_000 } as ProbeEvent;
+const action: StartedAction = {
+  testerId: 't1',
+  k: 5,
+  verb: 'click',
+  target: 'Find sailings',
+  box: null,
+  remark: 'I try a date in the past.',
+};
+
+test('the activity line goes from the action to thinking, and explains a long wait', () => {
+  const describe = (lastStep: ProbeEvent, now = 0) => describeActivity(tester, lastStep, action, now);
+  assert.deepEqual(describe(step), { text: 'Clicking Find sailings', isLongWait: false, remark: action.remark });
+  const done = { ...step, k: 5 };
+  assert.deepEqual(describe(done), { text: 'Thinking', isLongWait: false, remark: action.remark });
+  assert.equal(describe(done, 7_999).text, 'Thinking');
+  assert.equal(describe(done, 12_500).text, 'Waiting 14 s for the model to answer');
+  assert.equal(describe({ ...step, k: 6 }).remark, '', 'an older remark does not explain a newer step');
+});
+
+test('a paused or starting tester says so instead', () => {
+  const paused = { ...tester, status: 'paused', statusReason: null } as Tester;
+  assert.equal(describeActivity(paused, step, action, 60_000).text, 'Waiting for you to resume');
+  assert.equal(describeActivity({ ...tester, now: '' }, undefined, undefined, 60_000).text, 'Starting the browser');
+});
+
+test('only the latest action of each tester is kept', () => {
+  const push = (pushed: StartedAction) => ({ type: 'action', sessionId: 's', action: pushed }) as const;
+  const other = { ...action, testerId: 't2' };
+  const later = { ...action, k: 6 };
+  const state = [push(action), push(other), push(later)].reduce(applyMessage, emptyData());
+  assert.deepEqual(state.startedActions, { t1: later, t2: other });
+});

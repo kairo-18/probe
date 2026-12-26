@@ -11,6 +11,7 @@ import type {
   SessionDetail,
   SessionSummary,
   Settings,
+  StartedAction,
   SteerNote,
 } from '@probe/contract';
 
@@ -31,6 +32,8 @@ export interface DataState {
   projects: Project[];
   sessions: SessionSummary[];
   details: Record<string, SessionData>;
+  /** The latest action of each tester, known before the page shows its effect. */
+  startedActions: Record<string, StartedAction>;
   /** Why a session could not be loaded. */
   detailError: Record<string, string>;
   settings: Settings;
@@ -65,6 +68,7 @@ export const emptyData = (): DataState => ({
   projects: [],
   sessions: [],
   details: {},
+  startedActions: {},
   detailError: {},
   settings: DEFAULT_SETTINGS,
   storageBytes: 0,
@@ -172,6 +176,8 @@ export function applyMessage(state: DataState, message: ServerMessage): DataStat
       const { [message.id]: _removed, ...details } = state.details;
       return { ...state, details, sessions: state.sessions.filter((session) => session.id !== message.id) };
     }
+    case 'action':
+      return { ...state, startedActions: { ...state.startedActions, [message.action.testerId]: message.action } };
     default:
       return applySessionMessage(state, message);
   }

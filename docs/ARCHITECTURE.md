@@ -116,6 +116,8 @@ Each tester has its own process, scratch directory and MCP token. The readiness 
 
 **Timeline notes:** every action accepts `saw`, a first-person remark that becomes its own note without an extra model turn.
 
+**Showing intent:** before it acts, Probe pushes an `action` message with the target and the tester's `saw` remark. It is not stored, and the step's `event` follows. The app moves the pointer there first and holds the new picture back for `GLIDE_MS` (300 ms). Only the picture waits: the tester does not.
+
 **What a tester can click:** the compact page keeps refs for controls, canvas nodes (`group`), list options, elements with a hand cursor (marked `clickable`) and cells that hold only an icon.
 
 **Spreading out:** `coverage` and nudges say where the other testers are. After 40 steps on one page, and every 25 after that, Probe suggests moving on if others are there too or known pages are unopened.
