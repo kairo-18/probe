@@ -91,4 +91,13 @@ test('element, text, request and console checks', async (t) => {
   ] as const) {
     assert.ok(await isCheckTrue(page, c, logs), JSON.stringify(c));
   }
+  await act({ do: 'goto', path: '/cart/cart' });
+  for (const [pattern, expected] of [
+    ['^/cart$', false],
+    ['^/cart/cart$', true],
+    ['^/cart.*$', true],
+    ['^/cart/.*/cart$', false],
+    ['/cart$', true],
+  ] as const)
+    assert.equal(await isCheckTrue(page, { type: 'urlMatches', pattern }, logs), expected, pattern);
 });

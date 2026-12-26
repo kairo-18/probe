@@ -9,7 +9,9 @@ const MASKED = '[masked]';
 
 /** Records the developer's decision on a finding, and updates the bug count of its session. */
 export function triageFinding(store: Store, sessions: SessionManager, findingId: string, triage: Triage) {
-  const finding = store.updateFinding({ ...store.get('findings', findingId), triage });
+  const finding = store.updateFinding(findingId, (current) => {
+    current.triage = triage;
+  });
   const session = sessions.getSession(finding.sessionId);
   session.bugCount = store.countOpenBugs(session.id);
   // A session that is neither ended nor active here belongs to another engine, which saves it itself.
@@ -29,10 +31,18 @@ export function verifyFindingAgain(
   verifications: VerificationQueue,
   { findingId, otherUrl, maskedValues }: VerifyAgainRequest,
 ) {
-  const finding = store.get('findings', findingId);
-  if (finding.verification === 'Verifying') throw Error('This finding is already being verified');
-  const actions = fillMaskedValues(finding.repro.actions, maskedValues);
-  finding.replays.planned = store.settings.verifyReplays;
+  const prepare = (finding: Finding) => {
+    if (finding.verification === 'Verifying') throw Error('This finding is already being verified');
+    finding.replays = { planned: store.settings.verifyReplays, completed: 0, reproduced: 0 };
+    finding.verification = 'Verifying';
+    finding.runsText = `0 of ${finding.replays.planned} replays`;
+    finding.verificationNote = null;
+  };
+  const stored = store.get('findings', findingId);
+  const actions = fillMaskedValues(stored.repro.actions, maskedValues);
+  // Evaluation variants deliberately replay in parallel without modifying the original.
+  const finding = otherUrl ? stored : store.updateFinding(findingId, prepare);
+  if (otherUrl) prepare(finding);
   return verifications.verify({ finding, actions, otherUrl });
 }
 
@@ -66,8 +76,9 @@ export async function sendFindingToAgent(
 
   const agent = findInstalledAgent(store.settings.harnessPaths, agentId);
   await openInTerminal(writeHandoffScript({ dataDir, projectDir, agent, prompt }));
-  finding.sentHistory.push({ agent: agent.label, at: Date.now() });
-  return store.updateFinding(finding);
+  return store.updateFinding(findingId, (current) => {
+    current.sentHistory.push({ agent: agent.label, at: Date.now() });
+  });
 }
 
 function findInstalledAgent(harnessPaths: Settings['harnessPaths'], agentId: FixAgentInfo['id']) {

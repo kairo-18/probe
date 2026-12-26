@@ -14,6 +14,8 @@ async function main() {
     console.log(USAGE);
     return;
   }
+  // A failed verify command must be distinguishable from a reproduced bug.
+  if (command === 'verify') process.exitCode = 2;
   const { rpc, close } = await startEngine({
     dataDir: defaultDataDir(),
     verifyReplays: parseVerifyReplays(options),
@@ -43,5 +45,5 @@ async function runCommand(command: string | undefined, argument: string | undefi
 
 main().catch((error) => {
   console.error(stripVTControlCharacters(error.message));
-  process.exitCode = 1;
+  process.exitCode ??= 1;
 });

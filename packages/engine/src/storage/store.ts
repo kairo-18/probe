@@ -161,6 +161,7 @@ export class Store {
     events = this.list('events', session.id),
     findings = this.list('findings', session.id),
   ): SessionSummary {
+    const severityById = new Map(findings.map(({ id, severity }) => [id, severity]));
     const summary: SessionSummary = {
       ...session,
       bugCount: countOpenBugs(findings),
@@ -168,7 +169,7 @@ export class Store {
         testerId,
         t,
         kind,
-        severity: findings.find((finding) => finding.id === findingId)?.severity,
+        severity: findingId ? severityById.get(findingId) : undefined,
       })),
     };
     // Sessions recorded before the review existed get one from their stored steps.
@@ -197,20 +198,22 @@ export class Store {
   }
 
   removeSession(id: string) {
-    const isActive = !this.get('sessions', id).endedAt;
-    const isVerifying = this.list('findings', id).some((finding) => finding.verification === 'Verifying');
-    if (isActive || isVerifying) throw Error('Stop the session and wait for verification first');
-
-    rmSync(this.sessionFolder(id), { force: true, recursive: true });
-    this.deleteSessionRows(id);
+    this.transaction(() => {
+      const isActive = !this.get('sessions', id).endedAt;
+      const isVerifying = this.list('findings', id).some((finding) => finding.verification === 'Verifying');
+      if (isActive || isVerifying) throw Error('Stop the session and wait for verification first');
+      rmSync(this.sessionFolder(id), { force: true, recursive: true });
+      for (const table of TABLE_NAMES) this.database.prepare(`DELETE FROM ${table} WHERE sid=?`).run(id);
+    });
     this.publish({ type: 'session.removed', id });
   }
 
-  private deleteSessionRows(sessionId: string) {
+  private transaction<Result>(write: () => Result): Result {
     this.database.exec('BEGIN IMMEDIATE');
     try {
-      for (const table of TABLE_NAMES) this.database.prepare(`DELETE FROM ${table} WHERE sid=?`).run(sessionId);
+      const result = write();
       this.database.exec('COMMIT');
+      return result;
     } catch (error) {
       this.database.exec('ROLLBACK');
       throw error;
@@ -249,17 +252,26 @@ export class Store {
   }
 
   saveNewFinding(finding: Finding) {
-    this.saveFinding(finding, true);
+    const result = this.database
+      .prepare('INSERT INTO findings SELECT ?,id,?,? FROM sessions WHERE id=?')
+      .run(finding.id, JSON.stringify(finding), process.pid, finding.sessionId);
+    if (!result.changes) throw Error('Unknown sessions id');
+    this.publish({ type: 'finding', sessionId: finding.sessionId, finding, isNew: true });
   }
 
-  updateFinding(finding: Finding) {
-    this.saveFinding(finding, false);
+  updateFinding(id: string, change: (current: Finding) => void) {
+    const finding = this.transaction(() => {
+      const current = this.get('findings', id);
+      const previous = current.verification;
+      change(current);
+      // Triage and handoff from another process must not take ownership of a running replay.
+      const owner =
+        previous === 'Verifying' && current.verification === previous ? this.writerOf('findings', id) : process.pid;
+      this.database.prepare('UPDATE findings SET data=?,pid=? WHERE id=?').run(JSON.stringify(current), owner, id);
+      return current;
+    });
+    this.publish({ type: 'finding', sessionId: finding.sessionId, finding, isNew: false });
     return finding;
-  }
-
-  private saveFinding(finding: Finding, isNew: boolean) {
-    this.put('findings', finding.id, finding, finding.sessionId);
-    this.publish({ type: 'finding', sessionId: finding.sessionId, finding, isNew });
   }
 
   // ---------- recordings on disk ----------

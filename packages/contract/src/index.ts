@@ -15,7 +15,7 @@ export type Strategy = 'exploratory' | 'functional' | 'edge-cases' | 'responsive
 export type ViewportName = 'desktop' | 'tablet' | 'phone';
 export type TesterStatus = 'queued' | 'running' | 'paused' | 'done' | 'stopped' | 'failed';
 export type Severity = 'Critical' | 'High' | 'Medium' | 'Low';
-export type Verification = 'Verified' | 'Verifying' | 'Not verified';
+export type Verification = 'Verified' | 'Verifying' | 'Not verified' | 'Interrupted' | 'Verification error';
 /** Review state chosen by the developer. */
 export type Triage = 'open' | 'accepted' | 'dismissed';
 export type Billing = 'subscription' | 'api' | 'free' | 'local' | 'unknown';

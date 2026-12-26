@@ -1,3 +1,7 @@
+import { Store } from '../src/storage/store.ts';
+import { VerificationQueue } from '../src/findings/verification-queue.ts';
+import { ProjectServers } from '../src/projects/project-servers.ts';
+import { verifyFindingAgain } from '../src/engine/finding-actions.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -83,6 +87,7 @@ test('CLI verifies persisted finding by label, accepts masked value, preserves a
   assert.doesNotMatch(JSON.stringify(d), /mysecret/);
   await rpc('finding.triage', { id: d.findings[0].id, triage: 'accepted' });
   await close();
+  await checkFailedRetry(dataDir, d.findings[0].id);
   const db = new DatabaseSync(join(dataDir, 'probe.db'));
   db.prepare("UPDATE sessions SET data=json_set(data,'$.endedAt',1)").run();
   db.close();
@@ -99,6 +104,25 @@ test('CLI verifies persisted finding by label, accepts masked value, preserves a
     assert.equal(exit, code);
     assert.equal(JSON.parse(out).replays.reproduced, code);
     assert.doesNotMatch(out, /mysecret/);
+  }
+  const interrupted = new DatabaseSync(join(dataDir, 'probe.db'));
+  interrupted
+    .prepare(
+      "UPDATE findings SET pid=2000000000,data=json_set(data,'$.verification','Verifying','$.runsText','Verifying','$.replays.completed',0)",
+    )
+    .run();
+  interrupted.close();
+  const store = new Store(dataDir, () => {});
+  try {
+    const before = store.get('findings', d.findings[0].id);
+    assert.equal(before.verification, 'Interrupted');
+    assert.equal(before.runsText, '0 of 1 completed');
+    store.removeSession(id);
+    assert.throws(() => store.updateFinding(before.id, () => {}), /Unknown findings/);
+    assert.throws(() => store.saveNewFinding(before), /Unknown sessions/);
+    assert.deepEqual(store.list('findings', id), []);
+  } finally {
+    store.close();
   }
 });
 
@@ -119,3 +143,43 @@ test('engine main announces authenticated URL and exits on SIGTERM', async (t) =
   const [code] = await once(child, 'exit');
   assert.equal(code, 0);
 });
+
+async function checkFailedRetry(dataDir: string, findingId: string) {
+  const store = new Store(dataDir, () => {});
+  const other = new Store(dataDir, () => {});
+  try {
+    const shutdown = new AbortController().signal;
+    const queue = new VerificationQueue({
+      store,
+      shutdown,
+      projectServers: new ProjectServers(shutdown, () => false),
+      isSessionActive: () => false,
+      getBrowser: async () => {
+        throw Error('Browser unavailable');
+      },
+    });
+    const request = { findingId, maskedValues: ['secret'] };
+    const pending = assert.rejects(verifyFindingAgain(store, queue, request), /Browser unavailable/);
+    const current = other.get('findings', findingId);
+    assert.equal(current.verification, 'Verifying');
+    assert.equal(current.replays.reproduced, 0);
+    assert.throws(() => verifyFindingAgain(other, queue, request), /already/);
+    assert.throws(() => other.removeSession(current.sessionId), /verification/);
+    other.updateFinding(findingId, (finding) => {
+      finding.triage = 'dismissed';
+      finding.sentHistory.push({ agent: 'Test', at: 1 });
+    });
+    await pending;
+    const result = store.get('findings', findingId);
+    assert.equal(result.triage, 'dismissed');
+    assert.equal(result.sentHistory.at(-1)?.agent, 'Test');
+    assert.equal(result.verification, 'Verification error');
+    assert.equal(result.runsText, '0 of 1 replays');
+    store.updateFinding(findingId, (finding) => {
+      finding.triage = 'accepted';
+    });
+  } finally {
+    store.close();
+    other.close();
+  }
+}

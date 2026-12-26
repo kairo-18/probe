@@ -61,7 +61,7 @@ export function FindingDetail({ finding }: { finding: Finding }) {
         >
           {finding.title}
         </h2>
-        {verification === 'Not verified' && finding.verificationNote && (
+        {verification !== 'Verifying' && finding.verificationNote && (
           <div style={{ color: 'var(--tx2)' }}>{finding.verificationNote}</div>
         )}
         <FindingActions finding={finding} />
@@ -136,7 +136,7 @@ export function FindingDetail({ finding }: { finding: Finding }) {
 function FindingActions({ finding }: { finding: Finding }) {
   const { triage, verification, sentHistory } = finding;
   const mayBeFixed = verification === 'Verified' && sentHistory.length > 0;
-  const canVerifyAgain = verification === 'Not verified' || mayBeFixed;
+  const canVerifyAgain = (verification !== 'Verifying' && verification !== 'Verified') || mayBeFixed;
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
       <button

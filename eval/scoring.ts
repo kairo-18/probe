@@ -1,17 +1,21 @@
 import type { Finding, SessionDetail } from '../packages/contract/src/index.ts';
+import type { Fixture } from './seeded-bugs.ts';
 
-const PAGES = [
-  '/',
-  '/sailings',
-  '/book/passengers',
-  '/book/vehicle',
-  '/book/payment',
-  '/book/confirmed',
-  '/manage',
-  '/timetable',
-  '/fares',
-  '/help',
-];
+const PAGES = {
+  market: ['/', '/checkout', '/review', '/orders'],
+  skerry: [
+    '/',
+    '/sailings',
+    '/book/passengers',
+    '/book/vehicle',
+    '/book/payment',
+    '/book/confirmed',
+    '/manage',
+    '/timetable',
+    '/fares',
+    '/help',
+  ],
+};
 
 /** The seeded bug a finding turned out to be: null = none of them, undefined = not verified, so not scored. */
 export type Attribution = string | null | undefined;
@@ -21,6 +25,7 @@ export interface ScoredFinding {
 }
 
 export interface RunConditions {
+  fixture: Fixture;
   run: number;
   model: string;
   /** The testers saw the app without its seeded bugs. */
@@ -31,13 +36,14 @@ export interface RunConditions {
 
 /** One row of the result file. The names are those of eval/baselines: keep them comparable. */
 export function scoreRun(session: SessionDetail, scoredFindings: ScoredFinding[], conditions: RunConditions) {
-  const { run, model, clean, seconds, seededBugCount } = conditions;
+  const { fixture, run, model, clean, seconds, seededBugCount } = conditions;
   const { events, testers } = session;
   const verified = scoredFindings.filter(({ bug }) => bug !== undefined);
   const attributedBugs = verified.map(({ bug }) => bug).filter((bug) => typeof bug === 'string');
   const foundBugs = new Set<string>(attributedBugs);
   const failedSteps = events.filter((step) => !step.ok);
   return {
+    fixture,
     run,
     model,
     clean,
@@ -54,9 +60,11 @@ export function scoreRun(session: SessionDetail, scoredFindings: ScoredFinding[]
     steps: events.length,
     toolErrorRate: round(failedSteps.length / Math.max(1, events.length), 3),
     tokens: sumTokens(session),
-    coverage: round(countVisitedPages(session) / PAGES.length, 2),
+    coverage: round(countVisitedPages(session, fixture) / PAGES[fixture].length, 2),
     recall: clean ? null : round(foundBugs.size / seededBugCount, 2),
     found: [...foundBugs].sort(),
+    duplicates: attributedBugs.length - foundBugs.size,
+    duplicateRate: verified.length ? round((attributedBugs.length - foundBugs.size) / verified.length, 2) : null,
     precision: verified.length ? round(attributedBugs.length / verified.length, 2) : null,
     findings: scoredFindings.map(({ finding, bug }) => ({
       label: finding.label,
@@ -72,9 +80,9 @@ export function scoreRun(session: SessionDetail, scoredFindings: ScoredFinding[]
   };
 }
 
-function countVisitedPages({ events }: SessionDetail) {
-  const visited = new Set(events.map((step) => step.path.split('?')[0].replace(/^\/manage\/.+/, '/manage')));
-  return PAGES.filter((page) => visited.has(page)).length;
+function countVisitedPages({ events }: SessionDetail, fixture: Fixture) {
+  const visited = new Set(events.map((step) => step.path.replace(/\?.*$/, '').replace(/^\/manage\/.+/, '/manage')));
+  return PAGES[fixture].filter((page) => visited.has(page)).length;
 }
 
 function sumTokens({ testers }: SessionDetail) {

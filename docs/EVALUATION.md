@@ -4,6 +4,12 @@
 
 **Scoring uses no AI judge.** Each verified finding is replayed against variants of the app with one bug fixed. If it stops reproducing when F3 is fixed, it is F3. If it still reproduces with everything fixed, it is not a seeded bug. `--clean` runs on the fully fixed app: verified findings there are false alarms or real, unseeded issues.
 
+## Running the second benchmark
+
+Use `pnpm eval --fixture market --model <ref>` and repeat with `--clean`. Skerry remains the default. Market has four routes and four independent defects involving a cart discount, postal code validation, draft recovery after browser Back, and asynchronous pagination with a filter. The fixture test exercises the buggy app, each individual fix and the clean app without a model.
+
+Each completed run atomically replaces the results file with all completed rows, so a later failure preserves earlier runs. Each row identifies its fixture. Compare recall, precision, coverage, time and token usage within the same fixture. The duplicate count measures extra verified reports of an already attributed seeded bug. The duplicate rate divides that count by all verified reports and is null when none verified.
+
 ## Baseline, 2026-12-26
 
 | Harness and model | Seeded bugs found | Precision | Duplicates | Pages reached | Time | Input tokens (mostly cached) |
@@ -28,7 +34,7 @@ Raw results: `eval/baselines/`. In `oc-glm-3` the infants bug is labelled F5 bec
 
 ## Read these numbers with care
 
-- **One app, and Probe was developed against it.** Prompts and rules are generic, but they were improved by looking at runs on Skerry. Expect lower recall elsewhere until a second, unseen app is added.
+- **The historical baseline covers only Skerry.** Prompts and rules are generic, but they were improved by looking at runs on Skerry. Market has no live-model baseline yet.
 - One to three runs per setup. Results vary between runs.
 - OpenCode and PI ran different models, so this does not compare the harnesses.
 - The runs span small changes to the engine and the fixture. `oc-glm-2` predates the improved refusal messages.

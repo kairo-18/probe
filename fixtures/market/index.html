@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Market · Studio supplies</title>
+<style>
+  body { max-width: 36rem; margin: 3rem auto; padding: 0 1rem; font: 1rem/1.6 system-ui; color: #182e2b; }
+  nav, main { display: grid; gap: 1rem; justify-items: start; }
+  nav { grid-template-columns: auto 1fr; border-bottom: 1px solid #acc6c0; padding-bottom: 1rem; }
+  a { color: #06594d; } button, input { font: inherit; border-radius: .35rem; padding: .5rem; }
+  button { background: #075e52; color: white; border: 0; cursor: pointer; }
+  button:disabled { opacity: .55; } input { display: block; border: 1px solid #799; }
+  h1, p, ul { margin: 0; } main { margin-top: 2rem; }
+</style>
+<nav><a href="/">Market</a><a href="/orders">Orders</a></nav>
+<main></main>
+<script>
+const main = document.querySelector('main');
+const draft = sessionStorage;
+const quantity = () => Number(draft.quantity || 1);
+function total() {
+  const discounted = draft.coupon ? (FIXED(M1) ? quantity() : 1) : 0;
+  return 'Total $' + (20 * quantity() - 2 * discounted);
+}
+
+function cart() {
+  main.innerHTML = `<h1>Sketchbook</h1><p>$20 each · 5 in stock</p>
+    <label>Quantity<input type="number" required min="1" max="5"></label>
+    <p>Save 10% on the entire cart with SAVE10.</p>
+    <button>Apply SAVE10</button><output></output><a href="/checkout">Checkout</a>`;
+  const input = main.querySelector('input');
+  const output = main.querySelector('output');
+  input.value = quantity();
+  function refresh() {
+    if (input.validity.valid) draft.quantity = input.value;
+    output.textContent = input.validity.valid ? total() : 'Enter 1 to 5 whole items.';
+  }
+  input.oninput = refresh;
+  main.querySelector('button').onclick = () => { draft.coupon = 'yes'; refresh(); };
+  main.querySelector('a').onclick = event => { if (!input.reportValidity()) event.preventDefault(); };
+  refresh();
+}
+
+function checkout() {
+  main.innerHTML = `<h1>Delivery</h1><p></p><label>Postal code (5 digits)<input inputmode="numeric"></label>
+    <button>Review order</button><output></output>`;
+  main.querySelector('p').textContent = total();
+  const input = main.querySelector('input');
+  input.value = draft.postal || '';
+  window.onpageshow = () => { if (!FIXED(M3)) input.value = ''; };
+  main.querySelector('button').onclick = () => {
+    if (!(FIXED(M2) ? /^\d{5}$/ : /^\d{1,5}$/).test(input.value)) {
+      main.querySelector('output').textContent = 'Enter a five-digit postal code.';
+      return;
+    }
+    draft.postal = input.value;
+    location.assign('/review');
+  };
+}
+
+function review() {
+  if (!draft.postal) return location.replace('/checkout');
+  main.innerHTML = '<h1>Review order</h1><p></p><a href="/checkout">Edit delivery</a>';
+  main.querySelector('p').textContent = quantity() + ' × Sketchbook · ' + total() + ' · Postal code ' + draft.postal;
+}
+
+function orders() {
+  main.innerHTML = `<h1>Orders</h1><label><input type="checkbox">Pending only</label>
+    <ul aria-live="polite"></ul><output></output><button>Previous page</button><button>Next page</button>`;
+  const [previous, next] = main.querySelectorAll('button');
+  const filter = main.querySelector('input');
+  const list = main.querySelector('ul');
+  const rows = ['Order 101 — Pending', 'Order 102 — Shipped', 'Order 103 — Pending'];
+  function load(index) {
+    const filtered = filter.checked ? rows.filter(row => row.endsWith('Pending')) : rows;
+    previous.disabled = next.disabled = filter.disabled = true;
+    list.textContent = 'Loading…';
+    setTimeout(() => {
+      const item = document.createElement('li');
+      item.textContent = (FIXED(M4) || !index ? filtered : rows)[index];
+      list.replaceChildren(item);
+      main.querySelector('output').textContent = 'Page ' + (index + 1);
+      filter.disabled = false;
+      previous.disabled = index === 0;
+      next.disabled = index === filtered.length - 1;
+      previous.onclick = () => load(index - 1);
+      next.onclick = () => load(index + 1);
+    }, 80);
+  }
+  filter.onchange = () => load(0);
+  load(0);
+}
+
+switch (location.pathname) {
+  case '/checkout': checkout(); break;
+  case '/review': review(); break;
+  case '/orders': orders(); break;
+  default: cart();
+}
+</script>
+</html>

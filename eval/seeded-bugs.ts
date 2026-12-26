@@ -3,6 +3,8 @@ import path from 'node:path';
 import type { Finding } from '../packages/contract/src/index.ts';
 // @ts-expect-error plain JavaScript fixture
 import { startSkerry } from '../fixtures/skerry/server.mjs';
+// @ts-expect-error plain JavaScript fixture
+import { startMarket } from '../fixtures/market/server.mjs';
 import type { CallRpc } from './engine-client.ts';
 
 export interface SeededBug {
@@ -12,15 +14,18 @@ export interface SeededBug {
   /** Words that name this bug in a report. */
   keywords: string[];
 }
-export interface SkerryServer {
+export interface SampleServer {
   url: string;
   close(): Promise<void>;
 }
 /** Starts the sample app with some of its bugs fixed. */
-export const startSampleApp = (fixed: 'all' | string[]): Promise<SkerryServer> => startSkerry({ port: 0, fixed });
+export type Fixture = 'skerry' | 'market';
+export function startSampleApp(fixture: Fixture, fixed: 'all' | readonly string[]): Promise<SampleServer> {
+  return fixture === 'market' ? startMarket({ fixed }) : startSkerry({ port: 0, fixed });
+}
 
-export async function readSeededBugs(): Promise<SeededBug[]> {
-  const file = path.join(import.meta.dirname, '../fixtures/skerry/bugs.json');
+export async function readSeededBugs(fixture: Fixture): Promise<SeededBug[]> {
+  const file = path.join(import.meta.dirname, '../fixtures', fixture, 'bugs.json');
   return JSON.parse(await readFile(file, 'utf8')).bugs;
 }
 
@@ -28,25 +33,27 @@ export async function readSeededBugs(): Promise<SeededBug[]> {
 export class BugAttribution {
   private readonly rpc: CallRpc;
   private readonly bugs: SeededBug[];
-  private readonly allFixed: SkerryServer;
+  private readonly allFixed: SampleServer;
   /** One variant per bug, in the same order. */
-  private readonly oneFixed: SkerryServer[];
+  private readonly oneFixed: SampleServer[];
 
-  private constructor(rpc: CallRpc, bugs: SeededBug[], allFixed: SkerryServer, oneFixed: SkerryServer[]) {
+  private constructor(rpc: CallRpc, bugs: SeededBug[], allFixed: SampleServer, oneFixed: SampleServer[]) {
     this.rpc = rpc;
     this.bugs = bugs;
     this.allFixed = allFixed;
     this.oneFixed = oneFixed;
   }
 
-  static async start(rpc: CallRpc, bugs: SeededBug[]) {
-    const allFixed = await startSampleApp('all');
-    const oneFixed = await Promise.all(bugs.map((bug) => startSampleApp([bug.id])));
+  static async start(rpc: CallRpc, bugs: SeededBug[], fixture: Fixture, cleanup: AsyncDisposableStack) {
+    async function variant(fixed: 'all' | string[]) {
+      const app = await startSampleApp(fixture, fixed);
+      cleanup.defer(() => app.close());
+      return app;
+    }
+    const allFixed = await variant('all');
+    const oneFixed = [];
+    for (const bug of bugs) oneFixed.push(await variant([bug.id]));
     return new BugAttribution(rpc, bugs, allFixed, oneFixed);
-  }
-
-  async stop() {
-    await Promise.all([this.allFixed, ...this.oneFixed].map((variant) => variant.close()));
   }
 
   /** Seeded bug ID, or null when the behaviour is not one of the seeded bugs. */
@@ -60,7 +67,7 @@ export class BugAttribution {
     return (named ?? candidates[0])?.id ?? null;
   }
 
-  private async reproducesOn(variant: SkerryServer, finding: Finding) {
+  private async reproducesOn(variant: SampleServer, finding: Finding) {
     const { replays } = await this.rpc('finding.verify', { id: finding.id, url: variant.url });
     return replays.reproduced > 0;
   }

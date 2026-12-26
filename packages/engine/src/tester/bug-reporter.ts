@@ -125,7 +125,7 @@ export class BugReporter {
       t: elapsedMs(tester),
       severity: report.severity,
       verification: 'Verifying',
-      runsText: 'Verifying',
+      runsText: `0 of ${plannedReplays} replays`,
       replays: { completed: 0, planned: plannedReplays, reproduced: 0 },
       triage: 'open',
       sentHistory: [],

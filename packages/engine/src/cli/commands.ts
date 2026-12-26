@@ -51,7 +51,8 @@ export async function verifyFinding(context: CommandContext, idOrLabel: string) 
     result.verification + ' ' + result.runsText,
     result.verificationNote || '',
   ]);
-  if (result.replays.reproduced) process.exitCode = 1;
+  if (result.verification === 'Interrupted' || result.verification === 'Verification error') process.exitCode = 2;
+  else process.exitCode = result.replays.reproduced ? 1 : 0;
 }
 
 /** The findings of the session given with --session, or of all sessions. */

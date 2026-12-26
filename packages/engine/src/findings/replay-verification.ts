@@ -28,12 +28,11 @@ export interface ReplayRequest {
 export async function verifyByReplay(browser: Browser, request: ReplayRequest) {
   const { finding, targetUrl, localOnly, onProgress, signal } = request;
   await assertUrlInScope(targetUrl, localOnly);
-  markVerifying(finding);
-  onProgress();
 
   const { replays } = finding;
   for (let replay = 0; replay < replays.planned && !signal.aborted; replay++) {
     const failure = await replayOnce(browser, request);
+    if (signal.aborted) break;
     if (failure) finding.verificationNote = failure;
     else replays.reproduced++;
     replays.completed++;
@@ -42,17 +41,13 @@ export async function verifyByReplay(browser: Browser, request: ReplayRequest) {
   }
 
   finding.verification = replays.reproduced === replays.planned ? 'Verified' : 'Not verified';
-  if (signal.aborted) finding.verificationNote = 'Verification stopped.';
+  if (signal.aborted) {
+    finding.verification = 'Interrupted';
+    finding.verificationNote = 'Verification stopped.';
+    finding.runsText = `${replays.completed} of ${replays.planned} completed`;
+  }
   onProgress();
   return finding;
-}
-
-function markVerifying(finding: Finding) {
-  finding.replays.completed = 0;
-  finding.replays.reproduced = 0;
-  finding.verification = 'Verifying';
-  finding.verificationNote = null;
-  finding.runsText = 'Verifying';
 }
 
 /** Returns why the bug did not reproduce, or null when it did. */
@@ -64,8 +59,13 @@ async function replayOnce(browser: Browser, request: ReplayRequest): Promise<str
   try {
     return await replayActions(tab, request);
   } catch (error) {
+    if (signal.aborted) return 'Verification stopped.';
+    if (!browser.isConnected() || tab.page.isClosed())
+      throw Error('Browser closed during verification', { cause: error });
     const firstLine = String(error).split('\n')[0]!;
-    return tab.mask.maskText(firstLine).slice(0, 250);
+    const message = tab.mask.maskText(firstLine).slice(0, 250);
+    if (firstLine.includes('page.goto: net::ERR_')) throw Error(message, { cause: error });
+    return message;
   } finally {
     signal.removeEventListener('abort', closeTab);
     await tab.close();

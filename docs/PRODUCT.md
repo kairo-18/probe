@@ -14,7 +14,7 @@ Probe is a local-first desktop app (macOS first) where developers launch autonom
 | Apps reachable without login, or via pages a tester can sign in to with details in the instructions | Stored test accounts (proposed, not in the design) |
 | macOS packaging (unsigned) | Signing, notarization, auto update |
 
-**Differences from the approved design, all caused by the harness strategy** (the design predates it):
+**Differences from the approved design**
 
 | Design | Built | Why |
 |---|---|---|
@@ -23,3 +23,4 @@ Probe is a local-first desktop app (macOS first) where developers launch autonom
 | Settings "Agent CLIs" | OpenCode and PI status, path, Locate | Same layout |
 | Dollar budget always shown | Dollars only for pay-per-use models. Others show tokens, cached input included, and the Budget slider becomes a token limit (1 to 50 million, default 10) | Contradiction C-10; long runs used a plan without any cap |
 | Findings shows bugs only | Below the bugs, "What limited this run" lists where testers got stuck or did not look | "0 bugs" looked the same for a clean app and a stuck run |
+| Verification verdict | Interrupted and Verification error appear alongside the existing verdicts, with retry available | An incomplete replay cannot establish whether a bug still occurs |

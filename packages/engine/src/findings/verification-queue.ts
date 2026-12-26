@@ -85,9 +85,9 @@ export class VerificationQueue {
       });
     } catch (error) {
       if (isSaved) {
-        finding.verification = 'Not verified';
+        finding.verification = shutdown.aborted ? 'Interrupted' : 'Verification error';
         finding.verificationNote = String(error);
-        store.updateFinding(finding);
+        this.saveProgress(finding);
       }
       throw error;
     }
@@ -106,7 +106,10 @@ export class VerificationQueue {
   /** The user may have triaged or sent the finding while it was replayed: keep that. */
   private saveProgress(finding: Finding) {
     const { store } = this.options;
-    const { triage, sentHistory } = store.get('findings', finding.id);
-    store.updateFinding(Object.assign(finding, { triage, sentHistory }));
+    const { verification, verificationNote, replays, runsText } = finding;
+    const saved = store.updateFinding(finding.id, (current) => {
+      Object.assign(current, { verification, verificationNote, replays, runsText });
+    });
+    Object.assign(finding, saved);
   }
 }

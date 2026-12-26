@@ -29,9 +29,12 @@ function endInterruptedVerifications(store: Store) {
     if (finding.verification !== 'Verifying') continue;
     const hasSessionEnded = store.get('sessions', finding.sessionId).endedAt;
     if (!hasSessionEnded || isProcessAlive(store.writerOf('findings', finding.id))) continue;
-    finding.verification = 'Not verified';
-    finding.verificationNote = 'Verification interrupted';
-    store.updateFinding(finding);
+    store.updateFinding(finding.id, (current) => {
+      if (current.verification !== 'Verifying' || isProcessAlive(store.writerOf('findings', current.id))) return;
+      current.verification = 'Interrupted';
+      current.verificationNote = 'Verification interrupted';
+      current.runsText = `${current.replays.completed} of ${current.replays.planned} completed`;
+    });
   }
 }
 

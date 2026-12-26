@@ -92,6 +92,7 @@ function addressMatches(url: string, pattern: string) {
     .replace(/^\^|\$$/g, '')
     .replace(/\\([/?])/g, '$1')
     .split('.*');
+  if (literals.length === 1 && pattern.startsWith('^') && pattern.endsWith('$')) return address === literals[0];
   if (!containsInOrder(address, literals)) return false;
   if (pattern.startsWith('^') && !address.startsWith(literals[0]!)) return false;
   return !pattern.endsWith('$') || address.endsWith(literals.at(-1)!);

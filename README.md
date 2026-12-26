@@ -21,7 +21,7 @@ Build the Mac app: `pnpm --filter @probe/desktop package`, then open `apps/deskt
 pnpm probe models
 pnpm probe run http://localhost:3000 --model pi:openai-codex/gpt-6-luna --testers 3 --instructions "Book a crossing, then try to break it"
 pnpm probe findings
-pnpm probe verify F1        # exits 1 while the bug still reproduces
+pnpm probe verify F1        # exits 0 for no reproduction, 1 for any reproduction, 2 for an error or interruption
 ```
 
 ## Good to know

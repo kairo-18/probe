@@ -1,0 +1,8 @@
+{
+  "bugs": [
+    {"id":"M1","title":"SAVE10 discounts only the first item","severity":"Medium","keywords":["save10","discount","total"]},
+    {"id":"M2","title":"Review accepts short postal codes","severity":"High","keywords":["postal","digits","validation"]},
+    {"id":"M3","title":"Back from review clears the shipping draft","severity":"Medium","keywords":["back","draft","clears"]},
+    {"id":"M4","title":"Pending filter is lost on the next page","severity":"Medium","keywords":["pending","filter","page 2"]}
+  ]
+}
