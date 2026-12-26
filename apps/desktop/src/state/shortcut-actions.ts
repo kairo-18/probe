@@ -60,10 +60,10 @@ const ACTIONS: Record<Action, () => boolean | void> = {
 export const performAction = (action: Action): boolean => ACTIONS[action]() !== false;
 
 function closeTopmost(): boolean {
-  const { palette, dialog, pinnedStep } = ui.get();
+  const { palette, dialog, pinnedStep, isNarrow, showSidebarWhenNarrow, showRightPanelWhenNarrow } = ui.get();
   if (palette || dialog) ui.set({ palette: null, dialog: null });
-  else if (ui.get().showSidebarWhenNarrow) toggleSidebar();
-  else if (ui.get().isNarrow && ui.get().showRightPanelWhenNarrow) toggleRightPanel();
+  else if (isNarrow && showSidebarWhenNarrow) toggleSidebar();
+  else if (isNarrow && showRightPanelWhenNarrow) toggleRightPanel();
   else if (pinnedStep !== null) ui.set({ pinnedStep: null });
   else return false;
   return true;

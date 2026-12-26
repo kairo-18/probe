@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Billing, LaunchInput, Strategy, ViewportName } from '@probe/contract';
 import { SegmentedControl } from '../../components/controls.tsx';
 import { Icon } from '../../components/icons.tsx';
@@ -122,6 +123,8 @@ export function LimitFields({
   billing: Billing | null;
 }) {
   const { maxMillionTokens, maxMinutes } = formState;
+  // A CLI rerun can start outside the desktop range. Keep that value reachable throughout editing.
+  const [initialLimit] = useState(maxMillionTokens);
   const { testers, budgetUsd } = input;
   return (
     <FormSection title="Limits" gap={12}>
@@ -148,9 +151,9 @@ export function LimitFields({
         <Slider
           key="Token limit"
           name="Token limit"
-          min={Math.min(1, maxMillionTokens)}
-          max={Math.max(50, maxMillionTokens)}
-          step={Number.isInteger(maxMillionTokens) ? 1 : 'any'}
+          min={Math.min(1, initialLimit)}
+          max={Math.max(50, initialLimit)}
+          step={Number.isInteger(initialLimit) ? 1 : 'any'}
           value={maxMillionTokens}
           text={maxMillionTokens + 'M'}
           onChange={(newLimit) => editForm({ maxMillionTokens: Number(newLimit.toFixed(2)) })}

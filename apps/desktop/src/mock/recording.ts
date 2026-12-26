@@ -239,6 +239,7 @@ export function toSummary(world: MockWorld, session: MockSession): SessionSummar
     billing: session.billing,
     budgetUsd: session.budgetUsd,
     maxMinutes: session.maxMinutes,
+    maxTokens: session.maxTokens,
     strategies: [...new Set(testers.map((tester) => tester.strategy))],
     viewports: [...new Set(testers.map((tester) => tester.viewport))],
     testers,

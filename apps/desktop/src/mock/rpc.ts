@@ -207,6 +207,7 @@ function createSession(
     endReason: null,
     budgetUsd: input.budgetUsd,
     maxMinutes: input.maxMinutes,
+    maxTokens: input.maxTokens,
     baseCostUsd: 0,
     modelRef: input.modelRef,
     findings: [],

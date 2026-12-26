@@ -96,8 +96,22 @@ const checks: Record<string, () => Promise<void>> = {
     await page.waitForTimeout(150);
     assert.equal(await dock.getAttribute('aria-pressed'), 'false');
   },
-  async 'More follows replay and dismisses on escape and export'() {
+  async 'a rerun keeps its original token range when the limit changes'() {
+    const page = await open('&state=subscription');
+    await page.getByRole('button', { name: /Phone checkout/ }).click();
+    await page.getByRole('button', { name: 'Set up rerun' }).click();
+    await page.getByText('Advanced settings').click();
+    const limit = page.getByLabel('Token limit');
+    assert.equal(await limit.inputValue(), '0.25');
+    await limit.fill('2');
+    await limit.press('Home');
+    assert.equal(await limit.inputValue(), '0.25');
+  },
+  async 'More follows replay and dismisses on escape and export after a wide layout reset'() {
     const page = await open('&late');
+    await page.keyboard.press(',');
+    await page.getByRole('tab', { name: 'Appearance' }).click();
+    await page.getByRole('button', { name: 'Reset panels' }).click();
     await page.keyboard.press('3');
     await page.getByRole('button', { name: /Replay from/ }).focus();
     await page.keyboard.press('Tab');
@@ -108,6 +122,7 @@ const checks: Record<string, () => Promise<void>> = {
     await action.waitFor();
     await page.keyboard.press('Escape');
     await action.waitFor({ state: 'hidden' });
+    assert.ok(await page.getByRole('navigation').isVisible());
     await more.click();
     await action.click();
     await page.getByRole('dialog').waitFor();

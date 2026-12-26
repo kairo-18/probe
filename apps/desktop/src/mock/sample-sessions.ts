@@ -87,8 +87,9 @@ export function sampleSessions(scripts: Scripts, { scenario, isLate, passes, now
     endReason: endedHoursAgo === null ? null : 'completed',
     maxMinutes: 10,
     billing: scenario === 'subscription' ? 'subscription' : 'api',
-    modelLabel: 'Claude Sonnet 5.6',
-    modelRef: 'opencode:anthropic/claude-sonnet-5-6',
+    maxTokens: scenario === 'subscription' ? 250_000 : null,
+    modelLabel: scenario === 'subscription' ? 'GLM 5' : 'Claude Sonnet 5.6',
+    modelRef: scenario === 'subscription' ? 'opencode:opencode-go/glm-5' : 'opencode:anthropic/claude-sonnet-5-6',
     findings: [],
   });
 
