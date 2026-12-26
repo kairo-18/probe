@@ -114,9 +114,9 @@ Each tester has its own process, scratch directory and MCP token. The readiness 
 
 **Symptoms:** Probe itself flags a blank page, an uncaught error, a 5xx answer, or a control that something covered twice in the tool result, and `finish` is refused once while one is unreported. Small models otherwise walk past them.
 
-**Timeline notes:** every action accepts `saw`, a first-person remark that becomes its own note without an extra model turn.
-
 **Showing intent:** before it acts, Probe pushes an `action` message with the target and the tester's `saw` remark. It is not stored, and the step's `event` follows. The app moves the pointer there first and holds the new picture back for `GLIDE_MS` (300 ms). Only the picture waits: the tester does not.
+
+**Timeline notes:** every action accepts `saw`, a first-person remark that becomes its own note without an extra model turn.
 
 **What a tester can click:** the compact page keeps refs for controls, canvas nodes (`group`), list options, elements with a hand cursor (marked `clickable`) and cells that hold only an icon.
 
