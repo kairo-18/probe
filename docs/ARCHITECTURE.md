@@ -116,9 +116,9 @@ Each tester has its own process, scratch directory and MCP token. The readiness 
 
 **Timeline notes:** every action accepts `saw`, a first-person remark that becomes its own note without an extra model turn.
 
-**Dropdowns:** `select_option` works on a `<select>` and on a custom dropdown (role `combobox` or `listbox`, or `aria-haspopup="listbox"`), which it opens before it clicks the option. A replay does the same. Nothing else is clicked open, because another button could submit or navigate. When the option is missing or disabled the tester hears so within half a second, with the options that exist, instead of a timeout; only a list with nothing to choose from yet gets 2 s to load.
-
 **What a tester can click:** the compact page keeps refs for controls, canvas nodes (`group`), list options, elements with a hand cursor (marked `clickable`) and cells that hold only an icon.
+
+**Dropdowns:** `select_option` works on a `<select>` and on a custom dropdown (role `combobox` or `listbox`, or `aria-haspopup="listbox"`), which it opens before it clicks the option. A replay does the same. Nothing else is clicked open, because another button could submit or navigate. When the option is missing or disabled the tester hears so within half a second, with the options that exist, instead of a timeout; only a list with nothing to choose from yet gets 2 s to load.
 
 **Spreading out:** `coverage` and nudges say where the other testers are. After 40 steps on one page, and every 25 after that, Probe suggests moving on if others are there too or known pages are unopened.
 
