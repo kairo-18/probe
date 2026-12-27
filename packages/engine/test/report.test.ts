@@ -87,7 +87,7 @@ test('checks that cannot isolate a bug are refused', () => {
   assert.equal(explainWeakChecks([{ type: 'requestCount', method: 'POST', path: '/x', min: 2 }], []), null);
 });
 
-test('similar reports on the same route are questioned, others are not', () => {
+test('similar reports on the same route, and the same words anywhere, are questioned', () => {
   const f = {
     path: '/manage/FAKE-00000',
     title: 'Nonexistent booking lookup crashes without a not-found state',
@@ -98,4 +98,5 @@ test('similar reports on the same route are questioned, others are not', () => {
   );
   assert.equal(isSimilar(f, { title: 'Surname field accepts digits', path: '/manage/SKR-NOTREAL' }), false);
   assert.equal(isSimilar(f, { title: 'Nonexistent booking lookup crashes', path: '/fares' }), false);
+  assert.equal(isSimilar(f, { title: f.title, path: '/manage/ZZZZ9' }), true, 'the same words on another page');
 });
