@@ -7,19 +7,20 @@ import { setup } from './helpers.ts';
 
 test('the time to the first verified bug counts start and replays', async (t) => {
   const { input, rpc, done } = await setup(t, async (call) => {
-    const page = await call('open', { url: '/manage' });
-    const field = page.match(/textbox .*?ref=(\w+)/)?.[1];
-    await call('type', { ref: field, value: 'SK-0000' });
-    const button = page.match(/button "(?:Find|Look)[^"]*".*?ref=(\w+)/)?.[1];
-    await call('click', { ref: button });
+    await call('open', { url: '/book/passengers' });
+    for (const _ of ['first', 'second']) {
+      // The page draws its buttons again after each click.
+      const page = await call('read_page');
+      await call('click', { ref: page.match(/button "Add infant".*?ref=(\w+)/)?.[1] });
+    }
     await call('report_bug', {
-      title: 'An unknown reference shows a blank page',
-      severity: 'High',
-      expected: 'A message',
-      actual: 'Nothing',
-      steps: ['Look it up'],
+      title: 'More infants than adults',
+      severity: 'Medium',
+      expected: 'One infant for each adult',
+      actual: 'Two infants',
+      steps: ['Add two infants'],
       from_step: 0,
-      checks: [{ type: 'blankPage' }],
+      checks: [{ type: 'elementText', target: { css: 'output[aria-label="Infants count"]' }, equals: '2' }],
     });
     await call('finish');
     await call('finish');
@@ -27,7 +28,7 @@ test('the time to the first verified bug counts start and replays', async (t) =>
   const requestedAt = Date.now();
   const session = await done((await rpc('session.launch', input)).id);
   const [finding] = session.findings;
-  assert.equal(finding?.verification, 'Verified', JSON.stringify(session.findings));
+  assert.equal(finding?.verification, 'Verified', JSON.stringify(session.testers));
   assert.ok(session.createdAt >= requestedAt && finding.verifiedAt! > finding.createdAt);
   assert.equal(msToFirstVerifiedBug(session), finding.verifiedAt! - session.createdAt);
   assert.equal(msToFirstVerifiedBug({ ...session, findings: [] }), null);
