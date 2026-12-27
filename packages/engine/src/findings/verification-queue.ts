@@ -96,6 +96,7 @@ export class VerificationQueue {
         targetUrl,
         localOnly: store.settings.localOnly,
         instructions: session.instructions,
+        blockedPaths: session.blockedPaths,
         signInState,
         actions,
         regression,
@@ -127,9 +128,9 @@ export class VerificationQueue {
   /** The user may have triaged or sent the finding while it was replayed: keep that. */
   private saveProgress(finding: Finding) {
     const { store } = this.options;
-    const { verification, verificationNote, replays, runsText } = finding;
+    const { verification, verificationNote, replays, runsText, verifiedAt } = finding;
     const saved = store.updateFinding(finding.id, (current) => {
-      Object.assign(current, { verification, verificationNote, replays, runsText });
+      Object.assign(current, { verification, verificationNote, replays, runsText, verifiedAt });
     });
     Object.assign(finding, saved);
   }

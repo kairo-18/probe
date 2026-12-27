@@ -9,11 +9,19 @@ export interface NewSessionRequest {
   targetUrl: string;
   model: ModelInfo;
   testerPlans: TesterPlan[];
+  /** When the launch was requested. */
+  createdAt: number;
 }
 
 /** The record of a session whose testers have not started yet. */
-export function createSession({ input, project, targetUrl, model, testerPlans }: NewSessionRequest): SessionSummary {
-  const createdAt = Date.now();
+export function createSession({
+  input,
+  project,
+  targetUrl,
+  model,
+  testerPlans,
+  createdAt,
+}: NewSessionRequest): SessionSummary {
   const instructions = maskUserText(input.instructions);
   return {
     id: crypto.randomUUID(),
@@ -23,6 +31,7 @@ export function createSession({ input, project, targetUrl, model, testerPlans }:
     targetUrl,
     instructions,
     isSignedIn: !!input.useSignIn,
+    blockedPaths: input.blockedPaths,
     createdAt,
     endedAt: null,
     endReason: null,

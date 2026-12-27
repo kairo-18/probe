@@ -38,6 +38,7 @@ export const launchInputSchema = z.object({
   maxTokens: z.int().min(100_000).max(100_000_000).nullable(),
   maxMinutes: z.number().min(5).max(60),
   useSignIn: z.boolean().optional(),
+  blockedPaths: z.array(requiredText.startsWith('/')).max(20).optional(),
 }) satisfies z.ZodType<LaunchInput>;
 
 const harnessId = z.enum(['opencode', 'pi']);

@@ -188,6 +188,7 @@ export class TesterRun {
       viewport: tester,
       localOnly: settings.localOnly,
       instructions: session.instructions,
+      blockedPaths: session.blockedPaths,
       saveBodies: settings.saveBodies,
       maskSecrets: settings.maskSecrets,
       signInState: this.options.readSignInState(),

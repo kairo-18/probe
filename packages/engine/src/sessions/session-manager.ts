@@ -56,6 +56,7 @@ export class SessionManager {
 
   async launch(input: LaunchInput): Promise<SessionSummary> {
     const { store, harnesses, shutdown } = this.options;
+    const createdAt = Date.now();
     const targetUrl = resolveTargetUrl(store, input.target);
     const settings = this.readSettings();
     const model = await harnesses.findModel(input.modelRef);
@@ -66,7 +67,7 @@ export class SessionManager {
     const project = findOrCreateProject(store, input.target, input.useSignIn);
     if (input.useSignIn && !project.signInSavedAt) throw Error('This project has no saved sign-in.');
     const { testers: testerPlans } = createLaunchPlan(input, targetUrl, model);
-    const session = createSession({ input, project, targetUrl, model, testerPlans });
+    const session = createSession({ input, project, targetUrl, model, testerPlans, createdAt });
     const activeSession = this.activate(session, { input, model, settings });
 
     void this.prepareTarget(project, activeSession).then(

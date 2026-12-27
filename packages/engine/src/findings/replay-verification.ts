@@ -19,6 +19,8 @@ export interface ReplayRequest {
   targetUrl: string;
   localOnly: boolean;
   instructions: string;
+  /** Paths of the site that may not be loaded. */
+  blockedPaths?: string[];
   /** The saved sign-in, when the session used it. */
   signInState?: BrowserState;
   /** With the values as typed: the copy stored in the finding is masked. */
@@ -45,6 +47,7 @@ export async function verifyByReplay(browser: Browser, request: ReplayRequest) {
   }
 
   finding.verification = replays.reproduced === replays.planned ? 'Verified' : 'Not verified';
+  if (finding.verification === 'Verified') finding.verifiedAt ??= Date.now();
   if (signal.aborted) {
     finding.verification = 'Interrupted';
     finding.verificationNote = 'Verification stopped.';
@@ -56,12 +59,13 @@ export async function verifyByReplay(browser: Browser, request: ReplayRequest) {
 
 /** Returns why the bug did not reproduce, or null when it did. */
 async function replayOnce(browser: Browser, request: ReplayRequest): Promise<string | null> {
-  const { finding, targetUrl, localOnly, instructions, signInState, signal } = request;
+  const { finding, targetUrl, localOnly, instructions, blockedPaths, signInState, signal } = request;
   const tab = await openTab(browser, {
     targetUrl,
     viewport: finding.viewport,
     localOnly,
     instructions,
+    blockedPaths,
     signInState,
     isReplay: true,
   });

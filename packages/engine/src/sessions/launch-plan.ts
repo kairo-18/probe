@@ -54,6 +54,7 @@ function estimateCost({ testers, maxMinutes, budgetUsd }: LaunchInput) {
 
 function equivalentCommand(input: LaunchInput, targetUrl: string) {
   const { instructions, modelRef, testers, strategies, viewports, maxMinutes, budgetUsd, maxTokens, useSignIn } = input;
+  const { blockedPaths = [] } = input;
   return [
     `probe run ${shellQuote(targetUrl)}`,
     `--instructions=${shellQuote(instructions)}`,
@@ -65,5 +66,6 @@ function equivalentCommand(input: LaunchInput, targetUrl: string) {
     `--budget ${budgetUsd}`,
     `--max-tokens ${maxTokens ?? 'none'}`,
     ...(useSignIn ? ['--signed-in'] : []),
+    ...blockedPaths.map((path) => `--block-path ${shellQuote(path)}`),
   ].join(' ');
 }

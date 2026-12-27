@@ -104,6 +104,8 @@ export interface LaunchInput {
   maxMinutes: number; // 5..60
   /** Testers start with the project's saved sign-in. Launch refuses it when there is none. Absent = signed out. */
   useSignIn?: boolean;
+  /** Paths on the target site that neither testers nor replays may load, e.g. "/docs/answers.html". */
+  blockedPaths?: string[];
 }
 
 export interface LaunchPlan {
@@ -158,6 +160,9 @@ export interface SessionSummary {
   instructions: string;
   /** Its testers and replays start with the project's saved sign-in. */
   isSignedIn?: boolean;
+  /** Paths its testers and replays may not load. */
+  blockedPaths?: string[];
+  /** When the launch was requested. */
   createdAt: number;
   endedAt: number | null;
   endReason: 'completed' | 'user-stopped' | 'budget' | 'time-limit' | 'token-limit' | 'usage-limit' | 'error' | null;
@@ -397,6 +402,8 @@ export interface Finding {
   verificationNote: string | null;
   mapNodeId: string | null;
   createdAt: number;
+  /** When its replays first confirmed it. Absent or null = never, or verified before this was recorded. */
+  verifiedAt?: number | null;
 }
 
 // ---------- map ----------
