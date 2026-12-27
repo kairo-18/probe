@@ -41,4 +41,6 @@ A previously verified finding offers **Save regression check**. Enter exact, vis
 - **Bug present** means the original bug reproduced before any confirmed pass. **Returned** means it reproduced after a pass.
 - **Needs review** means the replay was blocked, failed or could establish neither outcome.
 
+While Probe is open, reopening the dialog shows how many checks finished in a stopped or interrupted run. Rows skipped by that run label their previous verdict as **Earlier result**. After restarting Probe, **Latest saved results** summarizes each check’s last recorded verdict across runs.
+
 Editing the expected text resets the result. Checks use the original session’s address, viewport and sign-in choice. Replays requiring masked values cannot be saved. Remove checks before deleting their source session or project.
