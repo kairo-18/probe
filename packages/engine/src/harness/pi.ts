@@ -4,6 +4,7 @@ import type { ModelInfo } from '@probe/contract';
 import type { HarnessSession, SessionOptions } from './harness-adapter.ts';
 import { createWorkDir, readHarnessOutput, startHarnessProcess } from './harness-process.ts';
 import { classifyBilling, describeModel } from './model-info.ts';
+import { forgetOldPages } from './forget-old-pages.ts';
 import { PiRpc } from './pi-rpc.ts';
 
 /** Nothing of the user's PI setup loads: no extensions, skills, context files or built-in tools. */
@@ -101,12 +102,16 @@ function sessionArgs(workDir: string, { model, systemPrompt, mcpUrl }: SessionOp
   ].flat();
 }
 
-/** A PI extension that connects Probe's tools. The token stays in the environment. */
+/** A PI extension that connects Probe's tools and forgets old pages. The token stays in the environment. */
 function writeProbeExtension(workDir: string, mcpUrl: string) {
-  const file = join(workDir, 'probe.ts');
+  const file = join(workDir, 'probe.mjs');
   writeFileSync(
     file,
-    `export default function(pi) { pi.registerMcpServer("probe", {url:${JSON.stringify(mcpUrl)}, headers:{Authorization:"Bearer \${PROBE_TOK}"}, exposure:"direct"}) }`,
+    `${forgetOldPages.toString()}
+export default function(pi) {
+  pi.registerMcpServer("probe", {url:${JSON.stringify(mcpUrl)}, headers:{Authorization:"Bearer \${PROBE_TOK}"}, exposure:"direct"});
+  pi.on("context", ({ messages }) => ({ messages: ${forgetOldPages.name}(messages) }));
+}`,
   );
   return file;
 }
