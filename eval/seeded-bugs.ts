@@ -58,17 +58,26 @@ export class BugAttribution {
 
   /** Seeded bug ID, or null when the behaviour is not one of the seeded bugs. */
   async identify(finding: Finding): Promise<string | null> {
+    if (hasMaskedInput(finding)) return this.identifyByTitle(finding);
     if (await this.reproducesOn(this.allFixed, finding)) return null;
     const stillReproduces = await Promise.all(this.oneFixed.map((variant) => this.reproducesOn(variant, finding)));
     const candidates = this.bugs.filter((_, index) => !stillReproduces[index]);
     // A reproduction can pass through two bugs, and fixing either one stops it: then the title decides.
-    const title = finding.title.toLowerCase();
-    const named = candidates.find((bug) => bug.keywords.some((keyword) => title.includes(keyword)));
-    return (named ?? candidates[0])?.id ?? null;
+    return this.identifyByTitle(finding, candidates) ?? candidates[0]?.id ?? null;
+  }
+
+  private identifyByTitle({ title }: Finding, candidates = this.bugs) {
+    const words = title.toLowerCase();
+    return candidates.find((bug) => bug.keywords.some((keyword) => words.includes(keyword)))?.id ?? null;
   }
 
   private async reproducesOn(variant: SampleServer, finding: Finding) {
     const { replays } = await this.rpc('finding.verify', { id: finding.id, url: variant.url });
     return replays.reproduced > 0;
   }
+}
+
+/** A typed card number or password is stored masked, so nobody but the engine that saw it can replay the finding. */
+function hasMaskedInput({ repro }: Finding) {
+  return repro.actions.some((action) => action.do === 'fill' && action.value.includes('[masked]'));
 }
