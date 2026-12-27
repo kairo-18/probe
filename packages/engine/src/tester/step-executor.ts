@@ -1,4 +1,13 @@
-import type { Box, ExplorationMap, Finding, ProbeEvent, ReplayAction, SessionSummary, Tester } from '@probe/contract';
+import type {
+  Box,
+  ExplorationMap,
+  Finding,
+  ProbeEvent,
+  ReplayAction,
+  SessionSummary,
+  StartedAction,
+  Tester,
+} from '@probe/contract';
 import type { BrowserTab } from '../browser/browser-tab.ts';
 import { DropdownLeftOpenError } from '../browser/choose-option.ts';
 import { findCoveringElement, locateByRef, measureBox } from '../browser/elements.ts';
@@ -6,7 +15,10 @@ import type { ActivityLogs } from '../browser/page-activity.ts';
 import type { KeyPresses } from '../browser/repeated-key.ts';
 import { recordVisit } from '../exploration/exploration-map.ts';
 import { pagePath, routeKey } from '../exploration/page-identity.ts';
+import { isSecretCardNumber } from '../safety/card-numbers.ts';
+import { learnTypedSecret } from '../safety/typed-secrets.ts';
 import { wrapUntrusted } from '../safety/untrusted-content.ts';
+import { maskTypedSecrets } from '../safety/user-text-secrets.ts';
 import type { Store } from '../storage/store.ts';
 import type { AcceptedReport, BugReporter } from './bug-reporter.ts';
 import type { ExplorationGuide } from './exploration-guide.ts';
@@ -20,6 +32,7 @@ import { compactSnapshot } from './tools/compact-snapshot.ts';
 import { type PreparedToolCall, prepareToolCall } from './tools/prepare-tool-call.ts';
 import { type BugReport, type FinishReport, verbForTool } from './tools/tool-definitions.ts';
 
+const MASKED = '[masked]';
 const MAX_JOURNEYS = 3;
 const MIN_STEPS_BETWEEN_REMARKS = 4;
 
@@ -35,7 +48,10 @@ export interface StepExecutorOptions {
   reporter: BugReporter;
   /** What may be stored of user- or tester-written text. */
   maskUserText: (text: string) => string;
+  maskTypedSecrets: (text: string) => string;
   isStopped: () => boolean;
+  /** The step has found its target and acts on the page now. */
+  onActionStarted: (action: StartedAction) => void;
   /** A new finding was saved. Its replay can start. */
   onFinding: (report: AcceptedReport) => void;
   /** Called after each step with a short description of it. */
@@ -47,6 +63,10 @@ interface Step {
   number: number;
   toolName: string;
   args: Record<string, unknown>;
+  /** Something was to be typed, but the field is not there to tell whether it is a password. */
+  isValueHidden: boolean;
+  /** The first-person remark that came with the call, or ''. */
+  remark: string;
   startedAt: number;
   /** How much of the logs existed before the step: what follows was caused by it. */
   networkCountBefore: number;
@@ -85,9 +105,12 @@ export class StepExecutor {
 
   /** Performs a tool call and returns the text the tester gets back. */
   async execute(toolName: string, { saw: remark, ...args }: Record<string, unknown>) {
-    if (typeof remark === 'string' && remark.trim()) this.recordRemark(remark.trim());
+    const isValueHidden = toolName === 'type' && !(await this.learnSecret(args));
+    const saidRemark = typeof remark === 'string' ? remark.trim() : '';
+    const spokenRemark = isValueHidden ? maskTypedSecrets(saidRemark, [String(args.value)]) : saidRemark;
+    if (spokenRemark) this.recordRemark(spokenRemark);
 
-    const step = this.beginStep(toolName, args);
+    const step = this.beginStep(toolName, args, spokenRemark, isValueHidden);
     const outcome = await this.performTool(step);
     this.throwIfStopped();
 
@@ -114,12 +137,14 @@ export class StepExecutor {
 
   // ---------- performing the call ----------
 
-  private beginStep(toolName: string, args: Record<string, unknown>): Step {
+  private beginStep(toolName: string, args: Record<string, unknown>, remark: string, isValueHidden: boolean): Step {
     const { history, tab } = this.options;
     return {
       number: history.nextStepNumber,
       toolName,
       args,
+      isValueHidden,
+      remark,
       startedAt: Date.now(),
       networkCountBefore: tab.logs.network.length,
       consoleCountBefore: tab.logs.console.length,
@@ -165,6 +190,8 @@ export class StepExecutor {
 
   private async performBrowserAction(step: Step, outcome: StepOutcome, call: PreparedToolCall, action: ReplayAction) {
     const { tab, history } = this.options;
+    await tab.assertAllowed(action, call.element);
+    this.announceAction(step, call, action);
     const pathBefore = this.currentPath();
     const keyPresses = await tab.act(action, call.element);
     if (keyPresses) this.noteKeyPresses(outcome, keyPresses);
@@ -174,6 +201,35 @@ export class StepExecutor {
       outcome.box = (await measureBox(call.element)) ?? (isSamePage ? outcome.box : null);
     }
     history.addAction(step.number, keyPresses?.recorded ?? action);
+  }
+
+  /**
+   * Finds out whether the call is about to type a secret. The remark can repeat it, and clients get that first.
+   * Returns false when nobody can tell, as with a stale ref.
+   */
+  private async learnSecret({ ref, value }: Record<string, unknown>) {
+    const { page, mask } = this.options.tab;
+    if (typeof value !== 'string') return true;
+    if (isSecretCardNumber(value)) mask.addSecret(value);
+    if (typeof ref !== 'string') return false;
+    const field = locateByRef(page, ref);
+    if (!(await field.count().catch(() => 0))) return false;
+    await learnTypedSecret(mask, field, value).catch(() => mask.addSecret(value));
+    return true;
+  }
+
+  /** Costs the tester no time: nobody waits for the clients. */
+  private announceAction({ number, toolName, remark }: Step, { label, box }: PreparedToolCall, action: ReplayAction) {
+    const { tester, onActionStarted } = this.options;
+    const isKeyOnly = action.do === 'press' && !action.target;
+    onActionStarted({
+      testerId: tester.id,
+      k: number,
+      verb: verbForTool(toolName),
+      target: this.maskDeep(isKeyOnly ? action.key : label),
+      box: box && isCentreInView(box, tester) ? box : null,
+      remark: this.maskNote(remark),
+    });
   }
 
   private async acceptReport(step: Step, outcome: StepOutcome) {
@@ -306,10 +362,11 @@ export class StepExecutor {
     recorded: { result: string; screenshot: string | null; mapNodeId: string | null },
   ): ProbeEvent {
     const { tester, tab } = this.options;
-    const { mask, page } = tab;
+    const { page, mask } = tab;
     const verb = verbForTool(step.toolName);
     const isNote = step.toolName === 'note';
-    const input = isNote ? this.maskNoteInput(step.args) : mask.maskDeep(step.args);
+    const args = step.isValueHidden && mask.enabled ? { ...step.args, value: MASKED } : step.args;
+    const input = isNote ? this.maskNoteInput(args) : this.maskDeep(args);
     return {
       id: crypto.randomUUID(),
       testerId: tester.id,
@@ -318,8 +375,8 @@ export class StepExecutor {
       kind: verb === 'observe' || verb === 'check' ? 'obs' : 'act',
       verb,
       ok,
-      ...mask.maskDeep({ detail, url: page.url(), path: this.currentPath() }),
-      target: isNote ? this.maskNote(target) : mask.maskText(target),
+      ...this.maskDeep({ detail, url: page.url(), path: this.currentPath() }),
+      target: isNote ? this.maskNote(target) : this.maskDeep(target),
       box,
       pointer: box ? { x: box.x + box.w / 2, y: box.y + box.h / 2 } : null,
       screenshot: recorded.screenshot,
@@ -371,6 +428,15 @@ export class StepExecutor {
     return typeof args.text === 'string' ? { ...args, text: this.maskNote(args.text) } : args;
   }
 
+  /** The tab's mask knows what this tester typed, the session's also what the others did. */
+  private maskDeep<Value>(value: Value): Value {
+    const { tab, maskTypedSecrets: maskTyped } = this.options;
+    // The user chose to keep passwords in recordings.
+    if (!tab.mask.enabled) return tab.mask.maskDeep(value);
+    const mask = (_: string, item: unknown) => (typeof item === 'string' ? maskTyped(item) : item);
+    return JSON.parse(JSON.stringify(tab.mask.maskDeep(value), mask)) as Value;
+  }
+
   /** The tab's mask also finds its own secrets inside URLs. The session's knows what other testers typed. */
   private maskNote(text: string) {
     const { tab, maskUserText } = this.options;
@@ -404,4 +470,10 @@ export class StepExecutor {
   private throwIfStopped() {
     if (this.options.isStopped()) throw Error('Stopped');
   }
+}
+
+function isCentreInView({ x, y, w, h }: Box, viewport: { w: number; h: number }) {
+  const centreX = x + w / 2;
+  const centreY = y + h / 2;
+  return centreX >= 0 && centreY >= 0 && centreX <= viewport.w && centreY <= viewport.h;
 }

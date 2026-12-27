@@ -8,6 +8,7 @@ import type {
   ReplayAction,
   SessionSummary,
   Settings,
+  StartedAction,
 } from '@probe/contract';
 import { emptyMap } from '../exploration/exploration-map.ts';
 import type { HarnessRegistry } from '../harness/harness-registry.ts';
@@ -32,6 +33,7 @@ export interface SessionManagerOptions {
   getEngineUrl: () => string;
   getBrowser: () => Promise<Browser>;
   publishFrame: (testerId: string, jpeg: Buffer) => void;
+  publishAction: (sessionId: string, action: StartedAction) => void;
   verifyFinding: (finding: Finding, actions: ReplayAction[]) => Promise<Finding>;
 }
 
@@ -134,7 +136,8 @@ export class SessionManager {
     session: SessionSummary,
     { input, model, settings }: { input: LaunchInput; model: ModelInfo; settings: Settings },
   ) {
-    const { store, harnesses, projectServers, getEngineUrl, getBrowser, publishFrame, verifyFinding } = this.options;
+    const { store, harnesses, projectServers, getEngineUrl, getBrowser, publishFrame, publishAction, verifyFinding } =
+      this.options;
     const map = emptyMap();
     store.createSessionStorage(session.id, settings.recordingsDir, map);
     const activeSession = new ActiveSession({
@@ -149,6 +152,7 @@ export class SessionManager {
         engineUrl: getEngineUrl(),
         getBrowser,
         publishFrame,
+        publishAction,
         verifyFinding,
       },
       onSessionEnd: () => {

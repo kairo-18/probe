@@ -3,8 +3,11 @@ html,body,#root{height:100%;margin:0}
 body{background:#18191B}
 .pb .hx:focus-visible,.pb .hy:focus-visible,.pb [role=option]:focus-visible{outline:1.5px solid var(--live);outline-offset:-1px}
 .pb input:disabled{opacity:.45}
-.pb .mv{transition:left .45s cubic-bezier(.3,.7,.2,1),top .45s cubic-bezier(.3,.7,.2,1),width .3s,height .3s}
-@media (prefers-reduced-motion:reduce){.pb .mv{transition:none}}
+.pb .mv{transition:left var(--glide,.45s) cubic-bezier(.3,.7,.2,1),top var(--glide,.45s) cubic-bezier(.3,.7,.2,1),width .3s,height .3s}
+/* Starts when the pointer has arrived. The live stage sets --glide. */
+.pb .press{opacity:0;stroke-width:4;animation:press .4s var(--glide,0s) ease-out}
+@keyframes press{from{r:11px;opacity:1}to{r:28px;opacity:0}}
+@media (prefers-reduced-motion:reduce){.pb .mv{transition:none}.pb .press{animation:none}}
 .pb .vl{overflow:auto;overflow-anchor:none}
 .pb[data-native=mac] .drag{-webkit-app-region:drag}
 .pb[data-native=mac] .drag button,.pb[data-native=mac] .drag [role=tablist]{-webkit-app-region:no-drag}

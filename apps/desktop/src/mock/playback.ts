@@ -38,7 +38,12 @@ function advanceTester(world: MockWorld, session: MockSession, tester: MockTeste
   const finding = reportFinding(world, session, tester, nextStep);
   const consoleEntry = toConsoleEntry(tester, nextStep);
   const request = toNetworkEntry(session, tester, nextStep);
-  world.push({ type: 'event', sessionId, event: toEvent(world, session, tester, nextStep) });
+  const event = toEvent(world, session, tester, nextStep);
+  if (event.kind === 'act') {
+    const { testerId, k, verb, target, box } = event;
+    world.push({ type: 'action', sessionId, action: { testerId, k, verb, target, box, remark: '' } });
+  }
+  world.push({ type: 'event', sessionId, event });
   if (consoleEntry) world.push({ type: 'console', sessionId, entry: consoleEntry });
   if (request) world.push({ type: 'network', sessionId, entry: request });
   if (finding) world.push({ type: 'finding', sessionId, finding: { ...finding }, isNew: true });

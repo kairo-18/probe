@@ -45,7 +45,6 @@ export interface OverlayTarget {
 export function layoutOverlay({ box, tag, pointer }: OverlayTarget, page: Size, scale: number): Overlay {
   /** Page pixels per screen pixel. */
   const enlargement = 1 / Math.max(scale, 0.2);
-  const cursorSize = Math.min(26 * enlargement, 90);
   const cursorCenter = pointer ?? { x: box.x + box.w * 0.62, y: box.y + box.h * 0.6 };
   return {
     box: {
@@ -55,9 +54,15 @@ export function layoutOverlay({ box, tag, pointer }: OverlayTarget, page: Size, 
       h: box.h + BOX_PADDING * 2,
     },
     border: Math.max(2, 1.8 * enlargement),
-    cursor: { x: cursorCenter.x - cursorSize / 2, y: cursorCenter.y - cursorSize / 2, size: cursorSize },
+    cursor: layoutCursor(cursorCenter, scale),
     tag: placeTag(box, tag, page, enlargement),
   };
+}
+
+/** The pointer on its own: where it rests while the tester has no target. */
+export function layoutCursor(center: { x: number; y: number }, scale: number): Overlay['cursor'] {
+  const size = Math.min(26 / Math.max(scale, 0.2), 90);
+  return { x: center.x - size / 2, y: center.y - size / 2, size };
 }
 
 /** Below the box, or above it when there is no room, and always inside the page. */

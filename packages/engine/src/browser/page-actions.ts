@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { ElementHandle, Locator as PageElement, Page } from 'playwright-core';
 import type { ReplayAction } from '@probe/contract';
-import { isSecretCardNumber } from '../safety/card-numbers.ts';
+import { learnTypedSecret } from '../safety/typed-secrets.ts';
 import { isForbiddenDestructiveControl } from '../safety/destructive-controls.ts';
 import { isSignOut } from '../safety/sign-out-controls.ts';
 import { assertUrlInScope } from '../safety/network-scope.ts';
@@ -165,7 +165,6 @@ async function selectOption(context: PageActionContext, action: SelectAction, el
 }
 
 async function fillField({ mask }: PageActionContext, element: PageElement, value: string) {
-  const isPasswordField = await element.evaluate((node) => node.matches('input[type=password]'));
-  if (isPasswordField || isSecretCardNumber(value)) mask.addSecret(value);
+  await learnTypedSecret(mask, element, value);
   await element.fill(value);
 }

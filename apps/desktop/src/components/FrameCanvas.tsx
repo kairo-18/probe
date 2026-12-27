@@ -2,6 +2,9 @@ import { memo, useEffect, useRef } from 'react';
 import { client } from '../api/client.ts';
 import { FrameRecording } from '../lib/frame-recording.ts';
 import { frameAt } from '../lib/frames.ts';
+import { PictureHold } from '../lib/picture-hold.ts';
+import { prefersReducedMotion } from '../lib/reduced-motion.ts';
+import { data } from '../state/data-store.ts';
 import { player } from '../state/player.ts';
 import { FILL_STAGE } from './Screenshot.tsx';
 
@@ -53,19 +56,34 @@ function drawLiveFrames(canvas: HTMLCanvasElement, testerId: string): () => void
       /* a damaged frame: the next one replaces it */
     }
     isDrawing = false;
-    // Decoding slower than the stream: only the newest frame matters.
-    if (newestWaiting && !isStopped) {
-      const next = newestWaiting;
-      newestWaiting = null;
-      void draw(next);
-    }
+    drawWaiting();
   };
+  // Decoding slower than the stream, or the pointer still on its way: only the newest frame matters.
+  const drawWaiting = () => {
+    if (!newestWaiting || isDrawing || isStopped || hold.isHolding) return;
+    const next = newestWaiting;
+    newestWaiting = null;
+    void draw(next);
+  };
+  const hold = new PictureHold(drawWaiting);
   const stopWatching = client().watchTester(testerId, (jpeg) => {
-    if (isDrawing) newestWaiting = jpeg;
-    else void draw(jpeg);
+    newestWaiting = jpeg;
+    drawWaiting();
+  });
+
+  let lastAction = data.get().startedActions[testerId];
+  const stopFollowing = data.subscribe(() => {
+    const action = data.get().startedActions[testerId];
+    // The same action comes again when a secret in it was masked.
+    const isKnown = action?.k === lastAction?.k;
+    lastAction = action;
+    if (isKnown) return;
+    hold.follow(action, prefersReducedMotion());
   });
   return () => {
     isStopped = true;
+    hold.cancel();
+    stopFollowing();
     stopWatching();
   };
 }

@@ -1,4 +1,5 @@
 import type { Finding } from '@probe/contract';
+import { prefersReducedMotion } from '../lib/reduced-motion.ts';
 import { nextBug, stepIndexAt } from '../lib/select.ts';
 import { showView } from './navigation.ts';
 import { player, seek, togglePlay } from './player.ts';
@@ -42,5 +43,3 @@ export function replayStep(testerId: string, time: number): void {
   showView('replay', { testerIndex: testerIndexOf(session, testerId) });
   seek(time);
 }
-
-const prefersReducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;

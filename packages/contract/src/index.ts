@@ -253,6 +253,20 @@ export interface ProbeEvent {
   findingId: string | null;
   mapNodeId: string | null;
 }
+/**
+ * What a tester is about to do, pushed before the page changes so that a client can lead the eye there.
+ * Not stored: the event with the same k follows once the step is over.
+ */
+export interface StartedAction {
+  testerId: string;
+  k: number;
+  verb: Verb;
+  target: string;
+  /** Null when there is no element, or it is not in view yet. */
+  box: Box | null;
+  /** Why the tester does it, in its own words. May be ''. */
+  remark: string;
+}
 export interface ConsoleEntry {
   id: string;
   testerId: string;
@@ -497,6 +511,7 @@ export type ServerMessage =
   | { type: 'session'; session: SessionSummary } // created or changed; replaces the summary by id
   | { type: 'session.removed'; id: string }
   | { type: 'event'; sessionId: string; event: ProbeEvent } // insert, or replace by id
+  | { type: 'action'; sessionId: string; action: StartedAction }
   | { type: 'console'; sessionId: string; entry: ConsoleEntry }
   | { type: 'network'; sessionId: string; entry: NetworkEntry }
   | { type: 'steer'; sessionId: string; note: SteerNote }

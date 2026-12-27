@@ -16,7 +16,8 @@ export function AllTestersStage({
   findings: Map<string, Finding>;
 }) {
   return session.testers.map((tester, index) => {
-    const lastStep = stepsByTester[tester.id]?.at(-1);
+    const steps = stepsByTester[tester.id];
+    const lastStep = steps?.at(-1);
     return (
       <button
         key={tester.id}
@@ -34,6 +35,7 @@ export function AllTestersStage({
             tester={tester}
             step={lastStep}
             finding={findings.get(lastStep?.findingId ?? '')}
+            lastPointed={steps?.findLast((step) => step.pointer)}
             alignTop
           />
         </span>

@@ -69,6 +69,7 @@ export async function startEngine(options: EngineOptions) {
     getEngineUrl: () => server.url,
     getBrowser,
     publishFrame: (testerId, jpeg) => liveClients.sendFrame(testerId, jpeg),
+    publishAction: (sessionId, action) => liveClients.broadcast({ type: 'action', sessionId, action }),
     verifyFinding: (finding, actions) => verifications.verify({ finding, actions }),
   });
 
