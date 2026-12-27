@@ -69,6 +69,21 @@ test('ends on the token limit, cached input included, and says so', async (t) =>
   assert.match(d.review!.find((n) => n.kind === 'cut-short')!.text, /stopped by the token limit/);
 });
 
+test('a run that the provider slowed down says so', async (t) => {
+  let shown = '';
+  const { input, rpc, done } = await setup(t, async (call, opts) => {
+    await call('open', { url: '/' });
+    opts.onThrottled(12_000);
+    opts.onThrottled(18_000);
+    shown = (await rpc('session.get', { id })).testers[0]!.now;
+    await call('finish');
+  });
+  const { id } = await rpc('session.launch', input);
+  const session = await done(id);
+  assert.match(shown, /Waiting for the model provider's rate limit/);
+  assert.match(session.review!.find((note) => note.kind === 'cut-short')!.text, /waited up to 30 s/);
+});
+
 test('a run without bugs reports what got in the way', async (t) => {
   const { input, rpc, done } = await setup(t, async (call) => {
     await call('open', { url: '/' });

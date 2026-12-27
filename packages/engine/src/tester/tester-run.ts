@@ -265,6 +265,11 @@ export class TesterRun {
         if (!signal.aborted && !this.isPaused) void this.nudge().catch((error) => this.fail(String(error)));
       },
       onFailure: (reason) => void this.fail(reason),
+      onThrottled: (waitMs) => {
+        if (signal.aborted || this.isPaused) return;
+        tester.throttledMs = (tester.throttledMs ?? 0) + waitMs;
+        this.setStatus('running', "Waiting for the model provider's rate limit");
+      },
     });
   }
 

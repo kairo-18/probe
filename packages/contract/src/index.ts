@@ -146,6 +146,8 @@ export interface Tester {
   clockAt: number;
   /** One line describing what it is doing now. */
   now: string;
+  /** How long the model provider made the tester wait because of its rate limit. Absent when it never did. */
+  throttledMs?: number;
   usage: Usage;
   /** True when a frame recording exists (setting "Record video"); see session.frames. */
   hasFrames: boolean;
@@ -191,7 +193,7 @@ export interface SessionSummary {
  * A gap in the run, so that "no bugs" is not read as "no problems":
  * 'refused' a bug report Probe did not accept; 'blocked' a control testers could not use; 'keyboard' long tabbing
  * instead of clicking; 'narrow' most steps on one page; 'unopened' known pages nobody opened;
- * 'cut-short' stopped by a limit; 'no-reports' nobody tried to report anything.
+ * 'cut-short' stopped by a limit, or slowed by the provider's; 'no-reports' nobody tried to report anything.
  */
 export interface ReviewNote {
   kind: 'refused' | 'blocked' | 'keyboard' | 'narrow' | 'unopened' | 'cut-short' | 'no-reports';

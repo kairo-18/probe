@@ -249,7 +249,9 @@ async function openEventStream({ url, headers, process }: OpenCodeServer) {
   return response.body;
 }
 
-type EventListeners = Pick<SessionOptions, 'onUsage' | 'onIdle' | 'onFailure'> & { onInterrupted: () => void };
+type EventListeners = Pick<SessionOptions, 'onUsage' | 'onIdle' | 'onFailure' | 'onThrottled'> & {
+  onInterrupted: () => void;
+};
 
 /** Reads server-sent events until the stream ends, which only happens when something went wrong. */
 async function readEvents(stream: AsyncIterable<Uint8Array>, sessionId: string, listeners: EventListeners) {
@@ -263,10 +265,13 @@ async function readEvents(stream: AsyncIterable<Uint8Array>, sessionId: string, 
   throw Error('OpenCode event stream closed');
 }
 
-function handleSessionEvent(type: string, data: any, listeners: EventListeners) {
+export function handleSessionEvent(type: string, data: any, listeners: EventListeners) {
   switch (type) {
     case 'session.usage.updated':
       listeners.onUsage(readUsage(data));
+      break;
+    case 'session.retry.scheduled':
+      if (data.error.type === 'provider.rate-limit') listeners.onThrottled(Math.max(0, data.at - Date.now()));
       break;
     case 'session.execution.failed':
       listeners.onFailure(data.error.type + ' ' + data.error.message);
