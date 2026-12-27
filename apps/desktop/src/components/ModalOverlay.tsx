@@ -29,7 +29,7 @@ export function ModalOverlay({
     const first = focusable[0];
     const last = focusable.at(-1);
     const isLeaving = document.activeElement === (event.shiftKey ? first : last);
-    if (first && last && !isLeaving) return;
+    if (first && last && !isLeaving && document.activeElement !== container.current) return;
     event.preventDefault();
     (event.shiftKey ? last : first)?.focus();
   };
@@ -86,6 +86,8 @@ function findFocusable(container: HTMLElement): HTMLElement[] {
 
 /** The element may be gone or behind another overlay: then the app itself gets the focus. */
 function restoreFocus(element: HTMLElement | null): void {
+  // A replacement dialog has already taken focus.
+  if (document.activeElement?.closest('[role="dialog"]')) return;
   const canFocus = element?.isConnected && element !== document.body && !element.closest('[inert]');
   const target = canFocus ? element : document.querySelector<HTMLElement>('.pb');
   target?.focus({ preventScroll: true });

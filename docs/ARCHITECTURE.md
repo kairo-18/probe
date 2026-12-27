@@ -114,6 +114,8 @@ Each tester has its own process, scratch directory and MCP token. The readiness 
 
 **Symptoms:** Probe itself flags a blank page, an uncaught error, a 5xx answer, or a control that something covered twice in the tool result, and `finish` is refused once while one is unreported. Small models otherwise walk past them.
 
+**Back:** `go_back` is refused on the first page of the app, also in a replay. Before it comes only the empty page of the new tab, which would pass for a blank page of the app.
+
 **Showing intent:** before it acts, Probe pushes an `action` message with the target and the tester's `saw` remark. A password or card number that the call is about to type is known to the mask before the remark goes out. With a stale ref nobody can tell what the field is for, so the value is hidden in the remark and in the failed step. When a tester types a secret, the latest action of every tester is sent again if it has that value in it. An action that is refused is not announced. The message is not stored, and the step's `event` follows. The app moves the pointer there first (`GLIDE_MS`, 220 ms), then plays a ring, and holds the new picture back for `PICTURE_HOLD_MS` (300 ms). Only the picture waits: the tester does not. It does not wait when there is no target or with reduced motion, and quick actions do not extend the wait.
 
 **Timeline notes:** every action accepts `saw`, a first-person remark that becomes its own note without an extra model turn.
@@ -135,7 +137,7 @@ When the option is missing or disabled the tester hears so within about half a s
 
 **Spreading out:** `coverage` and nudges say where the other testers are. After 40 steps on one page, and every 25 after that, Probe suggests moving on if others are there too or known pages are unopened.
 
-**Token limit:** `maxTokens` caps the session total over all testers, cached input included; `null` = none. The turn in flight still counts, so a run ends slightly above it.
+**Token limit:** `maxTokens` caps the session total over all testers, cached input and reasoning included; `null` = none. The turn in flight still counts, so a run ends slightly above it.
 
 **Review:** when a session ends, `review/session-review.ts` lists what limited it (refused reports, controls nobody could use, long tabbing, one page taking most steps, unopened pages, a limit) from the stored steps, without a model. Older sessions get it when read.
 

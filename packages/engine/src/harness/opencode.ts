@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { ModelInfo } from '@probe/contract';
+import type { ModelInfo, Usage } from '@probe/contract';
 import { createLineSplitter } from '../shared/line-splitter.ts';
 import type { HarnessSession, SessionOptions } from './harness-adapter.ts';
 import { createWorkDir, type HarnessProcess, startHarnessProcess } from './harness-process.ts';
@@ -245,12 +245,7 @@ async function readEvents(stream: AsyncIterable<Uint8Array>, sessionId: string, 
 function handleSessionEvent(type: string, data: any, listeners: EventListeners) {
   switch (type) {
     case 'session.usage.updated':
-      listeners.onUsage({
-        inputTokens: data.tokens.input,
-        outputTokens: data.tokens.output,
-        cacheReadTokens: data.tokens.cache.read,
-        costUsd: data.cost,
-      });
+      listeners.onUsage(readUsage(data));
       break;
     case 'session.execution.failed':
       listeners.onFailure(data.error.type + ' ' + data.error.message);
@@ -262,4 +257,20 @@ function handleSessionEvent(type: string, data: any, listeners: EventListeners) 
       listeners.onInterrupted();
       break;
   }
+}
+
+interface OpenCodeUsage {
+  cost: number;
+  /** Totals of the session so far. */
+  tokens: { input: number; output: number; reasoning?: number; cache: { read: number; write: number } };
+}
+
+/** OpenCode counts reasoning apart from output. Providers bill it as output, and PI includes it there. */
+export function readUsage({ cost, tokens }: OpenCodeUsage): Usage {
+  return {
+    inputTokens: tokens.input,
+    outputTokens: tokens.output + (tokens.reasoning ?? 0),
+    cacheReadTokens: tokens.cache.read,
+    costUsd: cost,
+  };
 }

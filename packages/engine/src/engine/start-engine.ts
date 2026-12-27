@@ -73,7 +73,7 @@ export async function startEngine(options: EngineOptions) {
     verifyFinding: (finding, actions) => verifications.verify({ finding, actions }),
   });
 
-  const rpc = createRpc({ dataDir, store, harnesses, sessions, signIns, verifications });
+  const rpc = createRpc({ shutdown: shutdown.signal, dataDir, store, harnesses, sessions, signIns, verifications });
   const server = await startHttpServer({
     port: options.port ?? 0,
     token,

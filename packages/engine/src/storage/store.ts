@@ -134,6 +134,17 @@ export class Store {
     return project;
   }
 
+  listRegressions(projectId: string) {
+    const rows = this.database
+      .prepare(
+        `SELECT findings.data FROM findings JOIN sessions ON findings.sid = sessions.id
+      WHERE json_extract(sessions.data, '$.projectId') = ? AND json_extract(findings.data, '$.regression') IS NOT NULL
+      ORDER BY findings.rowid DESC`,
+      )
+      .all(projectId);
+    return rows.map((row) => JSON.parse(String(row.data)) as Finding);
+  }
+
   /** All or nothing, also for the sign-ins that `change` saves or removes. */
   updateProject(id: string, change: (current: Project) => Project) {
     const project = this.transaction(() => {
@@ -147,6 +158,7 @@ export class Store {
 
   removeProject(id: string) {
     this.transaction(() => {
+      if (this.listRegressions(id).length) throw Error('Remove saved regression checks before removing this project.');
       const project = this.listProjects().find((candidate) => candidate.id === id);
       for (const user of project?.signIns ?? []) this.removeSignIn(user.id);
       this.database.prepare('DELETE FROM projects WHERE id=?').run(id);
@@ -232,8 +244,11 @@ export class Store {
   removeSession(id: string) {
     this.transaction(() => {
       const isActive = !this.get('sessions', id).endedAt;
-      const isVerifying = this.list('findings', id).some((finding) => finding.verification === 'Verifying');
+      const findings = this.list('findings', id);
+      const isVerifying = findings.some((finding) => finding.verification === 'Verifying');
       if (isActive || isVerifying) throw Error('Stop the session and wait for verification first');
+      if (findings.some((finding) => finding.regression))
+        throw Error('Remove the saved regression checks for this session before deleting it.');
       rmSync(this.sessionFolder(id), { force: true, recursive: true });
       for (const table of TABLE_NAMES) this.database.prepare(`DELETE FROM ${table} WHERE sid=?`).run(id);
     });
@@ -295,6 +310,7 @@ export class Store {
     const finding = this.transaction(() => {
       const current = this.get('findings', id);
       const previous = current.verification;
+      if (previous === 'Verified') current.wasVerified = true;
       change(current);
       // Triage and handoff from another process must not take ownership of a running replay.
       const owner =

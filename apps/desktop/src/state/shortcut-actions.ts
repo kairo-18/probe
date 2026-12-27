@@ -1,6 +1,6 @@
 import type { Finding } from '@probe/contract';
 import type { Action, ViewId } from '../lib/shortcuts.ts';
-import { openAgentDialog, openExportDialog } from './finding-dialogs.ts';
+import { closeDialog, openAgentDialog, openExportDialog } from './finding-dialogs.ts';
 import { triageSelected } from './findings.ts';
 import { fitMap, panMap, zoomMap } from './map-canvas.ts';
 import { showView } from './navigation.ts';
@@ -61,7 +61,8 @@ export const performAction = (action: Action): boolean => ACTIONS[action]() !== 
 
 function closeTopmost(): boolean {
   const { palette, dialog, pinnedStep, isNarrow, showSidebarWhenNarrow, showRightPanelWhenNarrow } = ui.get();
-  if (palette || dialog) ui.set({ palette: null, dialog: null });
+  if (dialog?.mode === 'saveCheck') closeDialog();
+  else if (palette || dialog) ui.set({ palette: null, dialog: null });
   else if (isNarrow && showSidebarWhenNarrow) toggleSidebar();
   else if (isNarrow && showRightPanelWhenNarrow) toggleRightPanel();
   else if (pinnedStep !== null) ui.set({ pinnedStep: null });

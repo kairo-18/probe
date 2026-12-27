@@ -237,6 +237,11 @@ test('testers work at the same time as different users, and a bug replays as the
   assert.equal(finding.verification, 'Verified', JSON.stringify(finding));
   assert.match((await rpc('finding.agentPrompt', { id: finding.id })).text, /signed in as Member/);
 
+  // A saved check runs as that user too, and does not pass when the user is gone.
+  await rpc('regression.save', { id: finding.id, expectedText: 'Forbidden' });
+  const runCheck = async () => (await rpc('regression.run', { id: finding.id })).regression?.lastRun?.status;
+  assert.equal(await runCheck(), 'Bug present');
+
   // Signing in again keeps the user. Removing one leaves the other, and its findings can no longer be replayed.
   const renewed = await signInAndSave(probe, app.url, 'member', 'worker');
   assert.deepEqual(
@@ -249,6 +254,7 @@ test('testers work at the same time as different users, and a bug replays as the
     ['Admin'],
   );
   await assert.rejects(rpc('finding.verify', { id: finding.id }), /was removed/);
+  assert.equal(await runCheck(), 'Needs review');
   // The same name may now be another account: replaying as that would make the bug look fixed.
   await signInAndSave(probe, app.url, 'Member', 'boss');
   await assert.rejects(rpc('finding.verify', { id: finding.id }), /was removed/);

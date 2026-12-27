@@ -17,6 +17,7 @@ const MAY_HOLD_FROM_START: BugCheck['type'][] = [
 
 export interface ReplayRequest {
   finding: Finding;
+  regression?: { expectedText: string; passed: boolean };
   targetUrl: string;
   localOnly: boolean;
   instructions: string;
@@ -86,7 +87,7 @@ async function replayOnce(browser: Browser, request: ReplayRequest): Promise<str
 
 /** The checks must be false at some point after the entry page loads, or they do not depend on the actions. */
 async function replayActions(tab: BrowserTab, request: ReplayRequest) {
-  const { targetUrl, signal } = request;
+  const { targetUrl, signal, regression } = request;
   const { actions, checks } = withFreshAccount(request);
   let wereChecksFalse = checks.every((check) => MAY_HOLD_FROM_START.includes(check.type));
   const firstCounts = new Map<string, number[]>();
@@ -115,14 +116,21 @@ async function replayActions(tab: BrowserTab, request: ReplayRequest) {
       });
     }
   }
+  // Data of an earlier replay may show the bug from the start. The actions then add to it, on the same page.
   const haveActionsAddedMatch = async () => {
     const before = firstCounts.get(pagePath(tab.page.url()));
     return !!before && (await countAllMatches(tab, checks)).some((count, index) => count > before[index]!);
   };
-  // Data of an earlier replay may show the bug from the start. The actions then add to it, on the same page.
-  if (!wereChecksFalse && !(await haveActionsAddedMatch()))
-    return 'Checks already held on entry and never became false.';
-  return (await areAllChecksTrue(tab.page, checks, tab.logs)) ? null : 'The final checks did not hold.';
+  if (await areAllChecksTrue(tab.page, checks, tab.logs))
+    return wereChecksFalse || (await haveActionsAddedMatch())
+      ? null
+      : 'Checks already held on entry and never became false.';
+  if (regression) {
+    regression.passed =
+      (await tab.page.getByText(regression.expectedText, { exact: true }).filter({ visible: true }).count()) > 0;
+    if (!regression.passed) return 'Expected text was not visible after replay.';
+  }
+  return 'The final checks did not hold.';
 }
 
 function countAllMatches({ page }: BrowserTab, checks: BugCheck[]) {

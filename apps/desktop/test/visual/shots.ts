@@ -185,6 +185,132 @@ const shots: Shot[] = [
       await p.keyboard.press('ArrowLeft');
     },
   },
+  {
+    name: 'regression-checks-dark',
+    q: L,
+    go: async (page) => {
+      await tab(page, 'Findings');
+      await btn(page, /^Critical/);
+      await btn(page, 'Save regression check');
+      await page.getByPlaceholder('Total $60').fill('Booking confirmed');
+      await page.evaluate(`{
+        const rpc=window.probeMock.rpc;
+        const save=rpc['regression.save'];
+        rpc['regression.save']=params=>new Promise(resolve=>{
+          rpc['regression.save']=save;
+          window.probeMock.finishSave=()=>resolve(save(params));
+        });
+      }`);
+      await page.getByPlaceholder('Total $60').press('Enter');
+      await page.getByText('Saving…', { exact: true }).waitFor();
+      assert.ok(await page.getByRole('button', { name: 'Cancel' }).isDisabled());
+      await page.keyboard.press('Escape');
+      await page.mouse.click(5, 5);
+      assert.ok(await page.getByRole('dialog').isVisible());
+      await page.waitForFunction((name) => Object.hasOwn(Reflect.get(window, 'probeMock'), name), 'finishSave');
+      await mock(page, 'finishSave()');
+      await page.getByRole('dialog').waitFor({ state: 'hidden' });
+      await btn(page, 'Regression checks');
+      await page.getByText('Not run yet').waitFor();
+      await page.evaluate(`{
+        const rpc=window.probeMock.rpc;
+        const run=rpc['regression.run'];
+        rpc['regression.run']=()=>new Promise((resolve,reject)=>{
+          rpc['regression.run']=run;
+          window.probeMock.failReplay=()=>reject(new Error('Replay interrupted'));
+        });
+      }`);
+      await btn(page, 'Run all');
+      await page.getByText('Stop after this check').waitFor();
+      assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Stop after this check');
+      await btn(page, 'Stop after this check');
+      await btn(page, 'Regression checks');
+      await page.getByText('Finishing current check…').waitFor();
+      await page.waitForFunction((name) => Object.hasOwn(Reflect.get(window, 'probeMock'), name), 'failReplay');
+      await mock(page, 'failReplay()');
+      await page.getByRole('alert').filter({ hasText: 'Replay interrupted' }).waitFor();
+      await page.getByRole('dialog').getByRole('button', { name: 'Edit' }).waitFor();
+      await btn(page, 'Run all');
+      await page.getByText('Bug present', { exact: true }).waitFor();
+      await btn(page, /^Edit Double-clicking/);
+      assert.ok(await page.getByPlaceholder('Total $60').evaluate((input) => input === document.activeElement));
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: /^Edit Double-clicking/ }).waitFor();
+      await page.keyboard.press('Shift+Tab');
+      assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Run all');
+      await btn(page, /^Edit Double-clicking/);
+      await btn(page, 'Save check');
+      await page.getByRole('dialog').getByText('Bug present', { exact: true }).waitFor();
+      await btn(page, /^Edit Double-clicking/);
+      await page.evaluate(`{
+        const rpc=window.probeMock.rpc;
+        rpc['regression.save']=()=>new Promise((resolve,reject)=>{
+          window.probeMock.rejectRemoval=()=>reject(new Error('Check in use'));
+        });
+      }`);
+      await btn(page, 'Remove check');
+      await page.getByText('Removing…', { exact: true }).waitFor();
+      await page.keyboard.press('Escape');
+      assert.ok(await page.getByRole('button', { name: 'Cancel' }).isDisabled());
+      await page.waitForFunction((name) => Object.hasOwn(Reflect.get(window, 'probeMock'), name), 'rejectRemoval');
+      await mock(page, 'rejectRemoval()');
+      await page.getByRole('alert').filter({ hasText: 'Check in use' }).waitFor();
+      await btn(page, 'Cancel');
+      await page.getByRole('dialog').getByText('Bug present', { exact: true }).waitFor();
+    },
+  },
+  {
+    name: 'regression-stopped-narrow',
+    q: L,
+    go: async (page) => {
+      await tab(page, 'Findings');
+      await btn(page, /^Critical/);
+      await btn(page, 'Save regression check');
+      await page.getByPlaceholder('Total $60').fill('Booking confirmed');
+      await btn(page, 'Save check');
+      await page.getByRole('dialog').waitFor({ state: 'hidden' });
+      await page.evaluate(`{
+        const rpc=window.probeMock.rpc;
+        const list=rpc['regression.list'];
+        rpc['regression.list']=params=>{
+          const [first]=list(params);
+          return [first,...Array.from({length:8},(_,index)=>({
+            ...first,id:'previous'+index,title:'Checkout flow '+(index+2),
+            regression:{...first.regression,lastRun:{status:'Passed',at:Date.UTC(2026,11,26),note:''}}
+          }))];
+        };
+        const run=rpc['regression.run'];
+        rpc['regression.run']=params=>new Promise(resolve=>{
+          window.probeMock.finishReplay=()=>{
+            const result=run(params);
+            result.regression.lastRun.status='Passed';
+            resolve(result);
+          };
+        });
+      }`);
+      await btn(page, 'Regression checks');
+      await btn(page, 'Run all');
+      await btn(page, 'Stop after this check');
+      await page.waitForFunction((name) => Object.hasOwn(Reflect.get(window, 'probeMock'), name), 'finishReplay');
+      await mock(page, 'finishReplay()');
+      await btn(page, 'Regression checks');
+      await page.setViewportSize({ width: 820, height: 560 });
+      await page.getByText('Stopped after 1 of 9').waitFor();
+      const dialog = page.getByRole('dialog');
+      assert.equal(await dialog.getByText(/Earlier result/).count(), 8);
+      await dialog.getByRole('button', { name: 'Edit Checkout flow 9' }).scrollIntoViewIfNeeded();
+      await page.evaluate(`window.probeMock.rpc['regression.run']=()=>{throw Error('Replay interrupted')}`);
+      await btn(page, 'Run all');
+      const warning = dialog.getByText(/Run incomplete/);
+      await warning.waitFor();
+      assert.ok(
+        await warning.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          return box.top >= 0 && box.bottom <= innerHeight;
+        }),
+      );
+    },
+  },
   { name: '15-findings-dark', q: L, go: (p) => tab(p, 'Findings') },
   {
     name: '16-dialog-send-to-agent-dark',

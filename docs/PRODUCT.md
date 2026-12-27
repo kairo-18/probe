@@ -32,3 +32,15 @@ Probe is a local-first desktop app (macOS first) where developers launch autonom
 | Replay | Show the current action, compare adjacent screenshots, solo a tester track and preview steps on hover. Diamonds mark bugs. | Connect actions with visible consequences |
 | Map | Count reached pages among known pages, distinguish scenarios and highlight unexplored targets. | Avoid suggesting that discovery is exhaustive |
 | Layout | Use drawers below 1024px, separate the findings list and detail when space is limited, and wrap compact session controls. Increase secondary contrast and log size in both themes. | Keep controls reachable in split windows |
+
+## Regression checks
+
+A previously verified finding offers **Save regression check**. Enter exact, visible text unique to the corrected outcome. The project sidebar’s **Regression checks** dialog lists saved checks across sessions. **Run all** replays each once, in sequence, without a model. Closing the dialog stops after the current replay. Use test data because the original actions can write to the app.
+
+- **Passed** means the original bug check no longer holds and the expected text is visible.
+- **Bug present** means the original bug reproduced before any confirmed pass. **Returned** means it reproduced after a pass.
+- **Needs review** means the replay was blocked, failed or could establish neither outcome.
+
+While Probe is open, reopening the dialog shows how many checks finished in a stopped or interrupted run. Rows skipped by that run label their previous verdict as **Earlier result**. After restarting Probe, **Latest saved results** summarizes each check’s last recorded verdict across runs.
+
+Editing the expected text resets the result. Checks use the original session’s address and viewport, and run as the user that found the bug. Replays requiring masked values cannot be saved. Remove checks before deleting their source session or project.
