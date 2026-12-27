@@ -31,7 +31,6 @@ export function createSession({
     name: numberIfUsed(nameFromInstructions(instructions) || project.name, usedNames),
     targetUrl,
     instructions,
-    isSignedIn: !!input.useSignIn,
     createdAt,
     endedAt: null,
     endReason: null,
@@ -44,7 +43,10 @@ export function createSession({
     strategies: input.strategies,
     viewports: input.viewports,
     bugCount: 0,
-    testers: testerPlans.map((plan, index) => createTester(plan, index, model, createdAt)),
+    testers: testerPlans.map((plan, index) => ({
+      ...createTester(plan, index, model, createdAt),
+      signInId: project.signIns.find((user) => user.name === plan.signInAs)?.id,
+    })),
   };
 }
 

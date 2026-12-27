@@ -1,8 +1,10 @@
 import type { Browser } from 'playwright-core';
 import type { BugCheck, Finding, ReplayAction } from '@probe/contract';
-import { areAllChecksTrue } from '../browser/bug-checks.ts';
+import { areAllChecksTrue, countMatches } from '../browser/bug-checks.ts';
 import type { BrowserState } from '../browser/browser-state.ts';
 import { type BrowserTab, openTab } from '../browser/browser-tab.ts';
+import { pagePath } from '../exploration/page-identity.ts';
+import { newAccountId, renameAccount } from '../shared/made-up-account.ts';
 import { assertUrlInScope } from '../safety/network-scope.ts';
 
 /** Checks that may be true from the first load. The others must be seen to change during the replay. */
@@ -22,7 +24,7 @@ export interface ReplayRequest {
   targetUrl: string;
   localOnly: boolean;
   instructions: string;
-  /** The saved sign-in, when the session used it. */
+  /** Of the user that found it. */
   signInState?: BrowserState;
   /** With the values as typed: the copy stored in the finding is masked. */
   actions: ReplayAction[];
@@ -90,24 +92,43 @@ async function replayOnce(browser: Browser, request: ReplayRequest): Promise<Rep
 }
 
 /** The checks must be false at some point after the entry page loads, or they do not depend on the actions. */
-async function replayActions(
-  tab: BrowserTab,
-  { finding, actions, signal, regression }: ReplayRequest,
-): Promise<ReplayResult> {
-  const { checks } = finding.repro;
+async function replayActions(tab: BrowserTab, request: ReplayRequest): Promise<ReplayResult> {
+  const { targetUrl, signal, regression } = request;
+  const { actions, checks } = withFreshAccount(request);
   let wereChecksFalse = checks.every((check) => MAY_HOLD_FROM_START.includes(check.type));
+  const firstCounts = new Map<string, number[]>();
   const observeChecks = async () => {
-    if (!wereChecksFalse) wereChecksFalse = !(await areAllChecksTrue(tab.page, checks, tab.logs));
+    if (wereChecksFalse) return;
+    wereChecksFalse = !(await areAllChecksTrue(tab.page, checks, tab.logs));
+    const path = pagePath(tab.page.url());
+    if (!firstCounts.has(path)) firstCounts.set(path, await countAllMatches(tab, checks));
   };
+  // Only a page is opened, for example one that this user should not see: compare it with the start page.
+  if (!wereChecksFalse && actions.length === 1 && !opensStartPage(actions[0]!, targetUrl)) {
+    await tab.act({ do: 'goto', path: startPath(targetUrl) });
+    await observeChecks();
+    forgetActivity(tab);
+  }
   for (const [index, action] of actions.entries()) {
     signal.throwIfAborted();
     const hasEntryPageLoaded = index > 0;
     if (hasEntryPageLoaded) await observeChecks();
-    const keyPresses = await tab.act(action, undefined, observeChecks);
-    if (keyPresses?.missedControl) throw Error(`Focus did not reach "${keyPresses.missedControl}".`);
+    try {
+      const keyPresses = await tab.act(action, undefined, observeChecks);
+      if (keyPresses?.missedControl) throw Error(`Focus did not reach "${keyPresses.missedControl}".`);
+    } catch (error) {
+      throw Error(`Step ${index + 1} of ${actions.length}, ${describeAction(action)}: ${explainFailure(error)}`, {
+        cause: error,
+      });
+    }
   }
+  // Data of an earlier replay may show the bug from the start. The actions then add to it, on the same page.
+  const haveActionsAddedMatch = async () => {
+    const before = firstCounts.get(pagePath(tab.page.url()));
+    return !!before && (await countAllMatches(tab, checks)).some((count, index) => count > before[index]!);
+  };
   if (await areAllChecksTrue(tab.page, checks, tab.logs))
-    return wereChecksFalse
+    return wereChecksFalse || (await haveActionsAddedMatch())
       ? { outcome: 'reproduced' }
       : { outcome: 'unclear', reason: 'Checks already held on entry and never became false.' };
   if (regression) {
@@ -116,4 +137,39 @@ async function replayActions(
     if (!regression.passed) return { outcome: 'absent', reason: 'Expected text was not visible after replay.' };
   }
   return { outcome: 'absent', reason: 'The final checks did not hold.' };
+}
+
+function countAllMatches({ page }: BrowserTab, checks: BugCheck[]) {
+  return Promise.all(checks.map((check) => countMatches(page, check)));
+}
+
+function withFreshAccount({ finding, actions }: ReplayRequest) {
+  const { accountId, checks } = finding.repro;
+  return accountId ? renameAccount({ actions, checks }, accountId, newAccountId()) : { actions, checks };
+}
+
+function startPath(targetUrl: string) {
+  const { pathname, search, hash } = new URL(targetUrl);
+  return pathname + search + hash;
+}
+
+function opensStartPage(action: ReplayAction, targetUrl: string) {
+  return action.do === 'goto' && new URL(action.path, targetUrl).href === new URL(targetUrl).href;
+}
+
+/** Checks on requests and errors are about the page of the bug only. */
+function forgetActivity({ logs }: BrowserTab) {
+  logs.network.length = 0;
+  logs.console.length = 0;
+}
+
+function describeAction(action: ReplayAction) {
+  if (action.do === 'goto') return 'open ' + action.path;
+  const name = 'target' in action && action.target?.name;
+  return name ? `${action.do} "${name}"` : action.do;
+}
+
+function explainFailure(error: unknown) {
+  const [firstLine = ''] = String(error).split('\n');
+  return /^TimeoutError.*exceeded/.test(firstLine) ? 'it was not there or did not react.' : firstLine;
 }

@@ -20,7 +20,7 @@ Build the Mac app: `pnpm --filter @probe/desktop package`, then open `apps/deskt
 ```sh
 pnpm probe models
 pnpm probe run http://localhost:3000 --model pi:openai-codex/gpt-6-luna --testers 3 --instructions "Book a crossing, then try to break it"
-pnpm probe sign-in http://localhost:3000   # once, for an app behind a login; then add --signed-in to "probe run"
+pnpm probe sign-in http://localhost:3000   # for an app behind a login; add --as Admin here and to "probe run" to name the user
 pnpm probe findings
 pnpm probe verify F1        # exits 0 for no reproduction, 1 for any reproduction, 2 for an error or interruption
 ```

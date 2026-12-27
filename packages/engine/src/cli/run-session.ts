@@ -1,5 +1,13 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { LaunchInput, SessionDetail, Settings, Strategy, ViewportName } from '@probe/contract';
+import type {
+  LaunchInput,
+  Project,
+  SessionDetail,
+  SessionTarget,
+  Settings,
+  Strategy,
+  ViewportName,
+} from '@probe/contract';
 import { type CommandContext, printOutput, toColumns } from './commands.ts';
 
 const POLL_INTERVAL_MS = 500;
@@ -8,15 +16,25 @@ const DEFAULT_MAX_TOKENS = 10_000_000;
 /** Launches a session on a URL, waits for it and its verifications, and prints the result. */
 export async function runSession(context: CommandContext, targetUrl: string) {
   const { rpc, options } = context;
-  const { settings } = await rpc('app.bootstrap', {});
+  const { settings, projects } = await rpc('app.bootstrap', {});
+  const target = chooseTarget(projects, targetUrl, options.project);
   const modelRef = options.model ?? (await chooseFreeModel(context, settings));
   if (!modelRef) throw Error('Select a model explicitly with --model. See probe models.');
 
-  const { id } = await rpc('session.launch', buildLaunchInput(context, targetUrl, modelRef, settings));
+  const { id } = await rpc('session.launch', buildLaunchInput(context, target, modelRef, settings));
   if (!options.json) console.error('Session ' + id);
   const session = await waitForResult(context, id);
   printOutput(context, session, describeResult(session));
   if (hasFailed(session)) process.exitCode = 1;
+}
+
+function chooseTarget(projects: Project[], targetUrl: string, projectId?: string): SessionTarget {
+  if (!projectId) return { mode: 'url', url: targetUrl };
+  const project = projects.find((candidate) => candidate.id === projectId);
+  if (!project) throw Error('There is no project with this ID.');
+  if (URL.parse(targetUrl)?.href !== new URL(project.url).href)
+    throw Error(`The address of this project is ${project.url}.`);
+  return { mode: 'project', projectId };
 }
 
 /** Never picks a model that may cost extra: that needs --model. */
@@ -34,16 +52,16 @@ async function chooseFreeModel({ rpc }: CommandContext, settings: Settings) {
 
 function buildLaunchInput(
   { options }: CommandContext,
-  targetUrl: string,
+  target: SessionTarget,
   modelRef: string,
   settings: Settings,
 ): LaunchInput {
   const maxTokens = options['max-tokens'];
   return {
     modelRef,
-    target: { mode: 'url', url: targetUrl },
+    target,
     instructions: options.instructions ?? '',
-    useSignIn: options['signed-in'],
+    signInAs: options.as?.split(','),
     testers: Number(options.testers ?? settings.testers),
     strategies: (options.strategy || 'exploratory,functional,responsive').split(',') as Strategy[],
     viewports: (options.viewport || 'desktop,phone').split(',') as ViewportName[],
@@ -65,7 +83,10 @@ async function waitForResult({ rpc }: CommandContext, id: string) {
 function describeResult({ id, endReason, events, testers, findings, review }: SessionDetail) {
   return [
     `${id} ${endReason} ${events.length} steps`,
-    ...testers.map((tester) => `${tester.name} ${tester.status} ${tester.statusReason || ''}`),
+    ...testers.map(
+      (tester) =>
+        `${tester.name}${tester.signInAs ? ' as ' + tester.signInAs : ''} ${tester.status} ${tester.statusReason || ''}`,
+    ),
     ...findings.map((finding) => toColumns(finding.label, finding.verification, finding.title)),
     ...(review?.length ? ['What limited this run:', ...review.map((note) => '- ' + note.text)] : []),
   ];

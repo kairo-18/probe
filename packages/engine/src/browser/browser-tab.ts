@@ -19,6 +19,8 @@ export interface OpenTabOptions extends ActivityListeners {
   maskSecrets?: boolean;
   /** Starts signed in. Signing out is then refused: it would end the sign-in of every tester. */
   signInState?: BrowserState;
+  /** Tokens to hide besides those of `signInState`. */
+  secretTokens?: string[];
   /** Repeats recorded actions, so it waits longer for what is known to have been there. */
   isReplay?: boolean;
   /** A value is about to be typed into a password field, or is a card number. */
@@ -51,7 +53,8 @@ export async function openTab(browser: Browser, options: OpenTabOptions): Promis
   const page = await context.newPage();
 
   const mask = new SecretMask(options.maskSecrets ?? true, options.onSecretTyped);
-  for (const token of options.signInState ? findTokens(options.signInState) : []) mask.secretValues.add(token);
+  const ownTokens = options.signInState ? findTokens(options.signInState) : [];
+  for (const token of [...ownTokens, ...(options.secretTokens ?? [])]) mask.secretValues.add(token);
   const scopeGuard = new ScopeGuard(origin, localOnly);
   await scopeGuard.install(context, page);
   const activity = new PageActivity(mask, options, options.saveBodies ?? false);

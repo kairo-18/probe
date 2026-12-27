@@ -22,6 +22,12 @@ export class StepHistory {
     return [...this.actions].filter(([number]) => number >= stepNumber).map(([, action]) => action);
   }
 
+  /** True when the text was first typed at this step or later. */
+  isFirstTypedSince(stepNumber: number, text: string) {
+    const firstTyped = [...this.actions].find(([, action]) => action.do === 'fill' && action.value.includes(text));
+    return !!firstTyped && firstTyped[0] >= stepNumber;
+  }
+
   isEntryStep(stepNumber: number) {
     return this.actions.get(stepNumber)?.do === 'goto';
   }

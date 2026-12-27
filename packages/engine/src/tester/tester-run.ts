@@ -49,6 +49,8 @@ export interface TesterRunOptions {
   publishFrame: (testerId: string, jpeg: Buffer) => void;
   publishAction: (sessionId: string, action: StartedAction) => void;
   readSignInState: () => BrowserState | undefined;
+  /** Of every user of the session: the app may show one user what belongs to another. */
+  listSignInTokens: () => string[];
   /** What may be stored of something the user wrote. */
   maskUserText: (text: string) => string;
   /** Hides what any tester of the session typed as a secret. */
@@ -191,6 +193,7 @@ export class TesterRun {
       saveBodies: settings.saveBodies,
       maskSecrets: settings.maskSecrets,
       signInState: this.options.readSignInState(),
+      secretTokens: this.options.listSignInTokens(),
       onSecretTyped: this.options.onSecretTyped,
       onRequest: (request) => {
         if (isRecording()) store.saveNetworkEntry(session.id, { ...request, ...this.timelinePosition() });
@@ -265,10 +268,10 @@ export class TesterRun {
   }
 
   private async beginExploring() {
-    const { session, instructions } = this.options;
+    const { session, tester, instructions } = this.options;
     this.setStatus('running', 'Starting exploration');
     const knowledge = this.guide.describeSessionKnowledge();
-    await this.harness!.prompt(firstPrompt(session, instructions, knowledge, this.takeQueuedNotes()));
+    await this.harness!.prompt(firstPrompt(session, tester, instructions, knowledge, this.takeQueuedNotes()));
   }
 
   /** The model ended its turn without calling finish. */

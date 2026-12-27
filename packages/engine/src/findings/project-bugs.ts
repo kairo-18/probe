@@ -18,10 +18,12 @@ export function listProjectBugs(
     // Reports of one run are different defects: testers confirmed that. So only groups of newer runs can match.
     const newerGroups = [...groups];
     for (const finding of findingsOf(session.id)) {
-      const group = newerGroups.find(
+      const matches = newerGroups.filter(
         (known) =>
           known.at(-1)!.session !== session && known.some((sighting) => isSameDefect(sighting.finding, finding)),
       );
+      // One run may have reported it for two users, as different defects. Each goes with its own.
+      const group = matches.find((known) => known[0]!.finding.signInAs === finding.signInAs) ?? matches[0];
       if (group) group.push({ finding, session });
       else groups.push([{ finding, session }]);
     }

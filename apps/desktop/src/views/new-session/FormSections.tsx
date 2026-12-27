@@ -161,7 +161,7 @@ export function LimitFields({
   const [initialLimit] = useState(maxMillionTokens);
   const { testers, budgetUsd } = input;
   return (
-    <FormSection title="Limits" gap={12}>
+    <FormSection title="Limits" field="testers" gap={12}>
       <Slider
         name="Testers"
         min={1}

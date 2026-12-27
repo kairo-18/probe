@@ -79,8 +79,15 @@ export interface Project {
   /** 'url' projects group URL-only sessions and are hidden from the project picker. */
   kind: 'project' | 'url';
   createdAt: number;
-  /** When its sign-in was saved. The sign-in itself never leaves the engine. Absent or null = none. */
-  signInSavedAt?: number | null;
+  /** Users of the app that testers can be, in the order they were added. */
+  signIns: SignInUser[];
+}
+/** A user of the app under test, whose sign-in is saved. The sign-in itself never leaves the engine. */
+export interface SignInUser {
+  id: string;
+  /** Chosen by the user, e.g. "Admin". Unique in the project, whatever the case. */
+  name: string;
+  savedAt: number;
 }
 export interface TesterPlan {
   name: string;
@@ -89,6 +96,8 @@ export interface TesterPlan {
   viewport: ViewportName;
   w: number;
   h: number;
+  /** Name of the saved user it is signed in as. Absent = signed out. */
+  signInAs?: string;
 }
 
 export type SessionTarget =
@@ -107,8 +116,11 @@ export interface LaunchInput {
   /** Session total over all testers: input, output and cached input. 100,000 to 100,000,000; null = no limit. */
   maxTokens: number | null;
   maxMinutes: number; // 5..60
-  /** Testers start with the project's saved sign-in. Launch refuses it when there is none. Absent = signed out. */
-  useSignIn?: boolean;
+  /**
+   * Names of saved users. Testers take turns through them, and all of them work at the same time.
+   * Launch refuses a name without a saved sign-in, and more users than testers. Absent or empty = signed out.
+   */
+  signInAs?: string[];
 }
 
 export interface LaunchPlan {
@@ -139,6 +151,10 @@ export interface Tester {
   viewport: ViewportName;
   w: number;
   h: number;
+  /** Name of the saved user it is signed in as. Absent = signed out. */
+  signInAs?: string;
+  /** ID of that user. A user that was removed and added again under the same name may be another account. */
+  signInId?: string;
   modelLabel: string;
   status: TesterStatus;
   /** Why it ended or is blocked, e.g. "Usage limit reached. Resets at 14:00." */
@@ -161,8 +177,6 @@ export interface SessionSummary {
   name: string;
   targetUrl: string;
   instructions: string;
-  /** Its testers and replays start with the project's saved sign-in. */
-  isSignedIn?: boolean;
   createdAt: number;
   endedAt: number | null;
   endReason: 'completed' | 'user-stopped' | 'budget' | 'time-limit' | 'token-limit' | 'usage-limit' | 'error' | null;
@@ -372,6 +386,8 @@ export interface Finding {
   sessionId: string;
   testerId: string;
   testerName: string;
+  /** Name of the saved user that found it. Its replays use the sign-in of its tester. Absent = signed out. */
+  signInAs?: string;
   eventId: string | null;
   k: number;
   t: number;
@@ -399,7 +415,12 @@ export interface Finding {
   screenshot: string | null;
   box: Box | null;
   /** Starts with a 'goto'. Every check must hold. Masked values are stored as "[masked]". */
-  repro: { actions: ReplayAction[]; checks: BugCheck[] };
+  repro: {
+    actions: ReplayAction[];
+    checks: BugCheck[];
+    /** ID in the made-up account that the actions sign up with. Each replay uses another: an address is taken once. */
+    accountId?: string;
+  };
   /** Why it is not verified, for people. */
   verificationNote: string | null;
   mapNodeId: string | null;
@@ -508,18 +529,19 @@ export interface RpcMethods {
   /** The bugs of all runs, each defect once, most severe first. */
   'project.bugs': { params: { projectId: string }; result: ProjectBug[] };
   /**
-   * Opens a browser window on the app, in which the user signs in. Creates the project of a new target.
+   * Opens a browser window on the app, in which the user signs in, or signs up. Creates the project of a new target.
+   * `name` says as whom: a new user, or a saved one to renew. Absent = the next free "User 1", "User 2" ...
    * Answers when the window is open. One window at a time: an open one is closed first.
    */
-  'signIn.open': { params: { target: SessionTarget }; result: Project };
+  'signIn.open': { params: { target: SessionTarget; name?: string }; result: Project };
   /** Answers when the window of `signIn.open` has closed, saved or not. At once when there is none. */
   'signIn.closed': { params: {}; result: null };
   /** Saves the sign-in of the open window, and closes it. Refused while the page still asks for a password. */
   'signIn.save': { params: {}; result: Project };
   /** Closes the window without saving. */
   'signIn.cancel': { params: {}; result: null };
-  /** Forgets the saved sign-in. */
-  'signIn.remove': { params: { projectId: string }; result: Project };
+  /** Forgets a saved user. */
+  'signIn.remove': { params: { projectId: string; userId: string }; result: Project };
   'session.plan': { params: LaunchInput; result: LaunchPlan };
   'session.launch': { params: LaunchInput; result: SessionSummary };
   'session.get': { params: { id: string }; result: SessionDetail };

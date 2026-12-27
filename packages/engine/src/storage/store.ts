@@ -17,6 +17,7 @@ import type {
 } from '@probe/contract';
 import { reviewSession } from '../review/session-review.ts';
 import { defaultSettings } from './default-settings.ts';
+import { upgradeProject, upgradeSession } from './single-sign-in-upgrade.ts';
 import { cleanUpAfterLastRun } from './startup-cleanup.ts';
 
 const SETTINGS_ID = 'settings';
@@ -33,7 +34,7 @@ export interface FrameRecord {
 interface Tables {
   sessions: SessionSummary;
   projects: Project;
-  /** Encrypted, by project. */
+  /** Encrypted, by ID of the user. */
   signins: string;
   testers: Tester;
   settings: Settings;
@@ -88,7 +89,7 @@ export class Store {
   get<T extends TableName>(table: T, id: string): Tables[T] {
     const row = this.database.prepare(`SELECT data FROM ${table} WHERE id=?`).get(id);
     if (!row) throw Error('Unknown ' + table + ' id');
-    return JSON.parse(String(row.data));
+    return parseRow(table, row.data);
   }
 
   /** Rows in the order they were first saved, of one session or of all. */
@@ -96,7 +97,7 @@ export class Store {
     const rows = sessionId
       ? this.database.prepare(`SELECT data FROM ${table} WHERE sid=? ORDER BY rowid`).all(sessionId)
       : this.database.prepare(`SELECT data FROM ${table} ORDER BY rowid`).all();
-    return rows.map((row) => JSON.parse(String(row.data)));
+    return rows.map((row) => parseRow(table, row.data));
   }
 
   /** The process that last wrote a row. Another engine may be using the same database. */
@@ -148,24 +149,38 @@ export class Store {
     return this.listSessions().filter((session) => session.projectId === projectId);
   }
 
+  /** All or nothing, also for the sign-ins that `change` saves or removes. */
+  updateProject(id: string, change: (current: Project) => Project) {
+    const project = this.transaction(() => {
+      const changed = change(this.get('projects', id));
+      this.put('projects', id, changed);
+      return changed;
+    });
+    this.publish({ type: 'projects', projects: this.listProjects() });
+    return project;
+  }
+
   removeProject(id: string) {
-    if (this.listRegressions(id).length) throw Error('Remove saved regression checks before removing this project.');
-    this.removeSignIn(id);
-    this.database.prepare('DELETE FROM projects WHERE id=?').run(id);
+    this.transaction(() => {
+      if (this.listRegressions(id).length) throw Error('Remove saved regression checks before removing this project.');
+      const project = this.listProjects().find((candidate) => candidate.id === id);
+      for (const user of project?.signIns ?? []) this.removeSignIn(user.id);
+      this.database.prepare('DELETE FROM projects WHERE id=?').run(id);
+    });
     this.publish({ type: 'projects', projects: this.listProjects() });
   }
 
-  findSignIn(projectId: string) {
-    const isSaved = this.database.prepare('SELECT 1 FROM signins WHERE id=?').get(projectId);
-    return isSaved ? this.get('signins', projectId) : null;
+  findSignIn(userId: string) {
+    const isSaved = this.database.prepare('SELECT 1 FROM signins WHERE id=?').get(userId);
+    return isSaved ? this.get('signins', userId) : null;
   }
 
-  saveSignIn(projectId: string, encrypted: string) {
-    this.put('signins', projectId, encrypted);
+  saveSignIn(userId: string, encrypted: string) {
+    this.put('signins', userId, encrypted);
   }
 
-  removeSignIn(projectId: string) {
-    this.database.prepare('DELETE FROM signins WHERE id=?').run(projectId);
+  removeSignIn(userId: string) {
+    this.database.prepare('DELETE FROM signins WHERE id=?').run(userId);
   }
 
   // ---------- sessions ----------
@@ -341,6 +356,13 @@ export class Store {
       .prepare('INSERT OR IGNORE INTO settings(id,data) VALUES(?,?)')
       .run(SETTINGS_ID, JSON.stringify(defaultSettings(dataDir)));
   }
+}
+
+function parseRow<T extends TableName>(table: T, data: unknown): Tables[T] {
+  const value = JSON.parse(String(data));
+  if (table === 'projects') return upgradeProject(value) as Tables[T];
+  if (table === 'sessions') return upgradeSession(value) as Tables[T];
+  return value;
 }
 
 function countOpenBugs(findings: Finding[]) {

@@ -43,7 +43,8 @@ export function FindingDetail({ finding }: { finding: Finding }) {
             {verification}, {finding.runsText}
           </span>
           <span>
-            Found by {finding.testerName} at {formatClock(finding.t)}
+            Found by {finding.testerName}
+            {finding.signInAs && ` as ${finding.signInAs}`} at {formatClock(finding.t)}
           </span>
           <span className="m">{finding.path}</span>
           {sentHistory.length > 0 && <span>{sentToText(finding)}</span>}

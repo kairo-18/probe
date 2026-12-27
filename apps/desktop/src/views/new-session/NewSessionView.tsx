@@ -32,7 +32,9 @@ export function NewSessionView() {
   const plan = useLaunchPlan(input);
   // Until the engine has answered, Probe's own preview is shown.
   const canPlan = formState.strategies.length > 0 && formState.viewports.length > 0;
-  const previewedTesters = canPlan ? planTesters(formState.strategies, formState.viewports, input.testers) : [];
+  const previewedTesters = canPlan
+    ? planTesters(formState.strategies, formState.viewports, input.testers, input.signInAs)
+    : [];
   const testers = canPlan && plan?.testers.length === input.testers ? plan.testers : previewedTesters;
   const targetName =
     effectiveTargetMode(formState, projects) === 'project'

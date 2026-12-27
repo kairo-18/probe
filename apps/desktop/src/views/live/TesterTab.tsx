@@ -1,7 +1,7 @@
 import { memo, useMemo } from 'react';
 import type { Finding, ProbeEvent, Tester } from '@probe/contract';
 import { Ticks } from '../../components/Ticks.tsx';
-import { plural, reasonText, TESTER_STATUS, testerLine } from '../../lib/format.ts';
+import { plural, reasonText, TESTER_STATUS, testerLine, testerRole } from '../../lib/format.ts';
 import { buildTicks, toTickSources } from '../../lib/ticks.ts';
 
 interface TesterTabProps {
@@ -44,8 +44,16 @@ export const TesterTab = memo(function TesterTab(props: TesterTabProps) {
           }}
         />
         <b style={{ fontWeight: 600 }}>{tester.name}</b>
-        <span className="e" style={{ color: 'var(--tx3)', flex: 1 }}>
-          {tester.role}
+        <span
+          className="e"
+          title={testerRole(tester)}
+          style={{ color: 'var(--tx3)', flex: 1, display: 'flex', gap: 4 }}
+        >
+          {/* A long name gives way, so that the strategy stays readable. */}
+          {tester.signInAs && <span className="e">{tester.signInAs}</span>}
+          <span className="e" style={tester.signInAs ? { flex: 'none', maxWidth: '80%' } : undefined}>
+            {tester.signInAs ? '· ' + tester.role : tester.role}
+          </span>
         </span>
         <span style={{ fontSize: 12, color: status.color }}>{status.label}</span>
       </span>

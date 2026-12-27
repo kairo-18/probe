@@ -11,7 +11,7 @@ Probe is a local-first desktop app (macOS first) where developers launch autonom
 | Everything in [FEATURES.md](FEATURES.md) | Cloud sync, accounts, team features |
 | OpenCode and PI harnesses | Codex, Claude Code, Antigravity, direct APIs as *testers* (the adapter allows them later) |
 | Chromium, viewport emulation for tablet and phone | Real devices, Firefox, WebKit, native apps |
-| Apps reachable without login, with a sign-in the user saves once per project, or via pages a tester can sign in to with details in the instructions | Stored passwords, several accounts per project, apps that keep the sign-in only in session storage |
+| Apps reachable without login, with a sign-in the user saves once for each user of the app, or via pages a tester can sign in to with details in the instructions | Stored passwords, replays in which several users act, apps that keep the sign-in only in session storage |
 | macOS packaging (unsigned) | Signing, notarization, auto update |
 
 **Differences from the approved design**
@@ -23,7 +23,7 @@ Probe is a local-first desktop app (macOS first) where developers launch autonom
 | Settings "Agent CLIs" | OpenCode and PI status, path, Locate | Same layout |
 | Dollar budget always shown | Dollars only for pay-per-use models. Others show tokens, cached input included, and the Budget slider becomes a token limit (1 to 50 million, default 10) | Contradiction C-10; long runs used a plan without any cap |
 | Findings shows bugs only | Above the bugs, "What limited this run" lists where testers got stuck or did not look | "0 bugs" looked the same for a clean app and a stuck run |
-| New session has no sign-in | A Sign-in section below Target | Without it, bugs behind a login fail to replay and SSO is out of reach |
+| New session has no sign-in | A Sign-in section below Target, with a row for each saved user. The user comes before the role of a tester in the plan and the live tabs | Without it, bugs behind a login fail to replay and SSO is out of reach. Apps with roles need testers that are different users at the same time |
 | Verification verdict | Interrupted and Verification error appear alongside the existing verdicts, with retry available | An incomplete replay cannot establish whether a bug still occurs |
 | New session | Order: target, sign-in, instructions, model. The model is one line until **Change model**. Empty instructions offer starters. Advanced settings hold strategies, viewports and limits, and open by themselves when something in them must be corrected. The terminal command has its own disclosure. | Most sessions keep their model, and a problem in a closed section could not be found |
 | Live | Start with the dock closed unless saved. Reveal new console errors for the selected tester. Name tester controls and show step counts. | Keep the recording visible and distinguish local actions from session controls |
@@ -51,7 +51,7 @@ A previously verified finding offers **Save regression check** under More. Enter
 
 While Probe is open, the page shows how many checks finished in a stopped or interrupted run. Rows skipped by that run label their previous verdict as **Earlier result**. After restarting Probe, **Latest saved results** summarizes each check’s last recorded verdict across runs.
 
-Editing the expected text resets the result. Checks use the original session’s address, viewport and sign-in choice. Replays requiring masked values cannot be saved. Remove checks before deleting their source session or project.
+Editing the expected text resets the result. Checks use the original session’s address and viewport, and run as the user that found the bug. Replays requiring masked values cannot be saved. Remove checks before deleting their source session or project.
 
 ## Bugs of a project
 

@@ -19,6 +19,7 @@ import { createLaunchPlan } from './launch-plan.ts';
 import { createSession } from './new-session.ts';
 import { findOrCreateProject, resolveTargetUrl } from '../projects/target-project.ts';
 import type { SavedSignIns } from '../sign-in/saved-sign-ins.ts';
+import { findSavedUsers } from '../shared/sign-in-users.ts';
 import type { ProjectServers } from '../projects/project-servers.ts';
 import { TesterStartQueue } from './tester-start-queue.ts';
 
@@ -54,17 +55,19 @@ export class SessionManager {
     return createLaunchPlan(input, targetUrl, model);
   }
 
-  async launch(input: LaunchInput): Promise<SessionSummary> {
+  async launch(request: LaunchInput): Promise<SessionSummary> {
     const { store, harnesses, shutdown } = this.options;
-    const targetUrl = resolveTargetUrl(store, input.target);
+    assertEveryUserGetsTester(request);
+    const targetUrl = resolveTargetUrl(store, request.target);
     const settings = this.readSettings();
-    const model = await harnesses.findModel(input.modelRef);
+    const model = await harnesses.findModel(request.modelRef);
     assertModelUsable(model);
     await assertUrlInScope(targetUrl, settings.localOnly);
     shutdown.throwIfAborted();
 
-    const project = findOrCreateProject(store, input.target, input.useSignIn);
-    if (input.useSignIn && !project.signInSavedAt) throw Error('This project has no saved sign-in.');
+    const project = findOrCreateProject(store, request.target, request.signInAs);
+    const users = findSavedUsers(project.signIns, request.signInAs ?? []);
+    const input = { ...request, signInAs: users.map((user) => user.name) };
     const { testers: testerPlans } = createLaunchPlan(input, targetUrl, model);
     const usedNames = store.listProjectSessions(project.id).map((known) => known.name);
     const session = createSession({ input, project, targetUrl, model, testerPlans, usedNames });
@@ -79,13 +82,16 @@ export class SessionManager {
     return store.summarize(session);
   }
 
-  /** The app must run, and accept the saved sign-in, before the first tester opens it. */
+  /** The app must run, and accept the sign-in of every user, before the first tester opens it. */
   private async prepareTarget(project: Project, activeSession: ActiveSession) {
     const { projectServers, signIns } = this.options;
     const { session } = activeSession;
     await projectServers.ensureReady(project, () => activeSession.areAllStopped());
-    if (session.isSignedIn && !activeSession.areAllStopped())
-      activeSession.signInState = await signIns.readWorkingState(project.id, session.targetUrl);
+    for (const tester of session.testers) {
+      const { signInId } = tester;
+      if (!signInId || activeSession.signInStates.has(signInId) || activeSession.areAllStopped()) continue;
+      activeSession.signInStates.set(signInId, await signIns.readWorkingState(project.id, tester, session.targetUrl));
+    }
   }
 
   isActive(sessionId: string) {
@@ -177,6 +183,12 @@ export class SessionManager {
     store.saveSession(session);
     return activeSession;
   }
+}
+
+/** Otherwise a user that was asked for would silently not be tested. */
+function assertEveryUserGetsTester({ signInAs = [], testers }: LaunchInput) {
+  if (signInAs.length > testers)
+    throw Error(`${signInAs.length} users need at least ${signInAs.length} testers. Add testers, or use fewer users.`);
 }
 
 function assertModelUsable(model: ModelInfo | undefined): asserts model is ModelInfo {

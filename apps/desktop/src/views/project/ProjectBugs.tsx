@@ -92,8 +92,9 @@ function ProjectBugRow({ bug: { finding, standing, sightings } }: { bug: Project
       <span style={{ flex: 1, minWidth: 0 }}>
         <span style={{ display: 'block', fontWeight: 600, overflowWrap: 'anywhere' }}>{finding.title}</span>
         <span style={{ display: 'block', fontSize: 12, color: 'var(--tx3)', overflowWrap: 'anywhere' }}>
-          <span className="m">{finding.path}</span> · {plural(sightings.length, 'run')}, last in “{latest.sessionName}”{' '}
-          {age === 'now' ? 'just now' : age + ' ago'}
+          <span className="m">{finding.path}</span>
+          {finding.signInAs && ` · as ${finding.signInAs}`} · {plural(sightings.length, 'run')}, last in “
+          {latest.sessionName}” {age === 'now' ? 'just now' : age + ' ago'}
         </span>
       </span>
       <span style={{ flex: 'none', textAlign: 'right', fontSize: 12 }}>

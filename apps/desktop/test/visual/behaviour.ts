@@ -261,7 +261,7 @@ const checks: Record<string, () => Promise<void>> = {
     const page = await open('&late');
     const instructions = page.getByLabel('Testing instructions');
     const launch = page.getByRole('button', { name: /^Launch/ });
-    const isOn = () => page.getByRole('switch', { name: 'Start signed in' }).getAttribute('aria-checked');
+    const isOn = () => page.getByRole('switch', { name: 'Test as User 1' }).getAttribute('aria-checked');
     const setUpRerun = async () => {
       await stopAll(page);
       await page.keyboard.press('3');
@@ -279,20 +279,55 @@ const checks: Record<string, () => Promise<void>> = {
     await launch.click();
     await page.getByRole('alert').getByText('real value').waitFor();
     await instructions.fill('Check the orders');
-    await page.getByRole('switch', { name: 'Start signed in' }).click();
+    await page.getByRole('switch', { name: 'Test as User 1' }).click();
     await launch.click();
     await setUpRerun();
     assert.equal(await isOn(), 'false');
 
-    await page.getByRole('switch', { name: 'Start signed in' }).click();
+    await page.getByRole('switch', { name: 'Test as User 1' }).click();
     await launch.click();
     await page.getByRole('button', { name: 'Stop all' }).waitFor();
     await page.keyboard.press('n');
-    await page.getByRole('button', { name: 'Remove' }).click();
+    await page.getByRole('button', { name: 'Remove User 1' }).click();
     await page.getByRole('button', { name: 'Sign in…' }).waitFor();
     await page.keyboard.press('1');
     await setUpRerun();
     await page.getByRole('alert').getByText('that sign-in is gone').waitFor();
+  },
+  async 'testers are different users at the same time, and a rerun keeps who'() {
+    const page = await open('&late');
+    const launch = page.getByRole('button', { name: /^Launch/ });
+    const plan = page.getByRole('complementary', { name: 'Launch plan' });
+    const isOn = (name: string) => page.getByRole('switch', { name: `Test as ${name}` }).getAttribute('aria-checked');
+    const addUser = async (name: string) => {
+      await page.getByLabel('Name of the user').fill(name);
+      await page.keyboard.press('Enter');
+      await page.getByText(`sign up as ${name}`).waitFor();
+      await page.getByRole('button', { name: 'Save sign-in' }).click();
+      await page.getByRole('switch', { name: `Test as ${name}` }).waitFor();
+    };
+    await page.keyboard.press('n');
+    await page.getByLabel('Testing instructions').fill('Check the orders');
+    for (const name of ['Admin', 'Member', 'Guest', 'Auditor']) await addUser(name);
+    await launch.click();
+    await page.getByRole('alert').getByText('4 users need at least 4 testers').waitFor();
+    await page.waitForFunction(() => document.activeElement?.matches('[data-field=testers] input')); // where to correct it
+    await page.getByRole('switch', { name: 'Test as Auditor' }).click();
+    await page.getByRole('switch', { name: 'Test as Guest' }).click();
+    await plan.getByText('Admin · First-time visitor').waitFor();
+    await plan.getByText('Member · Edge cases').waitFor();
+    await plan.getByText("--as='Admin,Member'").waitFor({ state: 'attached' });
+    await launch.click();
+    await page.getByRole('tab', { name: /Member · Edge cases/ }).waitFor();
+    await stopAll(page);
+    await page.keyboard.press('3');
+    await page.getByRole('button', { name: 'Set up rerun' }).click();
+    assert.deepEqual(await Promise.all(['Admin', 'Member', 'Guest', 'Auditor'].map(isOn)), [
+      'true',
+      'true',
+      'false',
+      'false',
+    ]);
   },
   async 'panel sizes persist, narrow windows keep the choice'() {
     const p = await open();

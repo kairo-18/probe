@@ -30,11 +30,28 @@ export function createLaunchPlan(input: LaunchInput, targetUrl: string, model?: 
 }
 
 /** Testers take turns through the strategies. */
-function planTester({ strategies, viewports }: LaunchInput, index: number): TesterPlan {
+function planTester({ strategies, viewports, signInAs = [] }: LaunchInput, index: number): TesterPlan {
   const strategy = strategies[index % strategies.length]!;
   const round = Math.floor(index / strategies.length);
   const viewport = strategy === 'responsive' ? smallestViewport(viewports) : largeViewportForRound(viewports, round);
-  return { name: TESTER_NAMES[index]!, role: ROLES[strategy], strategy, viewport, ...VIEWPORTS[viewport] };
+  return {
+    name: TESTER_NAMES[index]!,
+    role: ROLES[strategy],
+    strategy,
+    viewport,
+    ...VIEWPORTS[viewport],
+    signInAs: signInAs.length ? signInAs[userForTester(index, strategies.length, signInAs.length)] : undefined,
+  };
+}
+
+/**
+ * Testers take turns through the users too. When both turns would start over together, the users move on by one,
+ * so that a user does not get the same strategy every time.
+ */
+function userForTester(index: number, strategyCount: number, userCount: number) {
+  let sharedTurn = Math.max(strategyCount, userCount);
+  while (sharedTurn % strategyCount || sharedTurn % userCount) sharedTurn++;
+  return (index + Math.floor(index / sharedTurn)) % userCount;
 }
 
 function smallestViewport(viewports: ViewportName[]): ViewportName {
@@ -53,9 +70,12 @@ function estimateCost({ testers, maxMinutes, budgetUsd }: LaunchInput) {
 }
 
 function equivalentCommand(input: LaunchInput, targetUrl: string) {
-  const { instructions, modelRef, testers, strategies, viewports, maxMinutes, budgetUsd, maxTokens, useSignIn } = input;
+  const { target, instructions, modelRef, testers, strategies, viewports, maxMinutes, budgetUsd, maxTokens, signInAs } =
+    input;
   return [
     `probe run ${shellQuote(targetUrl)}`,
+    // Another project on this address may have a user with the same name.
+    ...(target.mode === 'project' ? [`--project=${shellQuote(target.projectId)}`] : []),
     `--instructions=${shellQuote(instructions)}`,
     `--model ${shellQuote(modelRef)}`,
     `--testers ${testers}`,
@@ -64,6 +84,6 @@ function equivalentCommand(input: LaunchInput, targetUrl: string) {
     `--max-minutes ${maxMinutes}`,
     `--budget ${budgetUsd}`,
     `--max-tokens ${maxTokens ?? 'none'}`,
-    ...(useSignIn ? ['--signed-in'] : []),
+    ...(signInAs?.length ? [`--as=${shellQuote(signInAs.join(','))}`] : []),
   ].join(' ');
 }

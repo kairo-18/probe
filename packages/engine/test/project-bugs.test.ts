@@ -47,6 +47,20 @@ test('a defect is listed once per project, with its standing after the last fini
   );
 });
 
+test('the same words for two users stay two bugs, also across runs', () => {
+  const seenAs = (signInAs: string, createdAt: number) => bug('Customers are listed', createdAt, { signInAs });
+  const bugs = listProjectBugs([run(2), run(1)], (id) =>
+    id === 'run2' ? [seenAs('Admin', 2), seenAs('Member', 2)] : [seenAs('Member', 1), seenAs('Admin', 1)],
+  );
+  assert.deepEqual(
+    bugs.map(({ finding, sightings }) => [finding.signInAs, sightings.length]),
+    [
+      ['Admin', 2],
+      ['Member', 2],
+    ],
+  );
+});
+
 test('gone and returned follow the latest replay, not the oldest', () => {
   const gone = bug('Total ignores discount', 1, { verification: 'No longer reproduces', checkedAt: 10 });
   assert.deepEqual(standings([run(1)], { run1: [gone] })[0]?.[1], 'Gone');

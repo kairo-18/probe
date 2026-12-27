@@ -77,6 +77,7 @@ async function createWorld(query: URLSearchParams, push: MockWorld['push']): Pro
     sessions: sampleSessions(scripts, { scenario, isLate: query.has('late'), passes, now }),
     settings: createSettings(query, scenario),
     signInProjectId: '',
+    signInUserName: '',
     onSignInClosed: () => {},
     createId: (prefix) => prefix + ++lastId,
     push,
