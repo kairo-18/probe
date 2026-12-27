@@ -13,6 +13,17 @@ const MAY_HOLD_FROM_START: BugCheck['type'][] = [
   'requestStatus',
 ];
 
+/** The checks do not depend on what the tester did. A longer reproduction must not hide that. */
+const NEVER_FALSE = 'Checks already held on entry and never became false.';
+
+/** More of what the tester did, for when the reported steps are not enough. */
+export interface LongerRepro {
+  /** With the values as typed. */
+  actions: ReplayAction[];
+  /** What is stored in the finding when these actions are the reproduction. */
+  maskedActions: ReplayAction[];
+}
+
 export interface ReplayRequest {
   finding: Finding;
   regression?: { expectedText: string; passed: boolean };
@@ -25,6 +36,8 @@ export interface ReplayRequest {
   signInState?: BrowserState;
   /** With the values as typed: the copy stored in the finding is masked. */
   actions: ReplayAction[];
+  /** Used for all replays when the first replay of `actions` does not show the bug and one of these does. */
+  longerRepro?: LongerRepro;
   /** Called whenever the finding's verification progress changes. */
   onProgress: () => void;
   signal: AbortSignal;
@@ -36,8 +49,10 @@ export async function verifyByReplay(browser: Browser, request: ReplayRequest) {
   await assertUrlInScope(targetUrl, localOnly);
 
   const { replays } = finding;
+  const first = await replayFirst(browser, request);
+  finding.repro.actions = first.maskedActions;
   for (let replay = 0; replay < replays.planned && !signal.aborted; replay++) {
-    const failure = await replayOnce(browser, request);
+    const failure = replay === 0 ? first.failure : await replayOnce(browser, { ...request, actions: first.actions });
     if (signal.aborted) break;
     if (failure) finding.verificationNote = failure;
     else replays.reproduced++;
@@ -55,6 +70,19 @@ export async function verifyByReplay(browser: Browser, request: ReplayRequest) {
   }
   onProgress();
   return finding;
+}
+
+/**
+ * Finds out which reproduction to use: the reported steps, or everything since the first page when only that shows the
+ * bug. Either way the bug must show in every planned replay of the one that is used.
+ */
+async function replayFirst(browser: Browser, request: ReplayRequest) {
+  const { actions, longerRepro, signal } = request;
+  const failure = await replayOnce(browser, request);
+  const mayNeedMoreSteps = failure !== null && failure !== NEVER_FALSE && !signal.aborted;
+  if (longerRepro && mayNeedMoreSteps && !(await replayOnce(browser, { ...request, actions: longerRepro.actions })))
+    return { ...longerRepro, failure: null };
+  return { actions, maskedActions: request.finding.repro.actions, failure };
 }
 
 /** Returns why the bug did not reproduce, or null when it did. */
@@ -92,7 +120,9 @@ async function replayActions(tab: BrowserTab, { finding, actions, signal, regres
   const { checks } = finding.repro;
   let wereChecksFalse = checks.every((check) => MAY_HOLD_FROM_START.includes(check.type));
   const observeChecks = async () => {
-    if (!wereChecksFalse) wereChecksFalse = !(await areAllChecksTrue(tab.page, checks, tab.logs));
+    if (wereChecksFalse) return;
+    // On another page a check can fit several elements. That does not show that it was false.
+    wereChecksFalse = !(await areAllChecksTrue(tab.page, checks, tab.logs).catch(() => true));
   };
   for (const [index, action] of actions.entries()) {
     signal.throwIfAborted();
@@ -101,8 +131,7 @@ async function replayActions(tab: BrowserTab, { finding, actions, signal, regres
     const keyPresses = await tab.act(action, undefined, observeChecks);
     if (keyPresses?.missedControl) throw Error(`Focus did not reach "${keyPresses.missedControl}".`);
   }
-  if (await areAllChecksTrue(tab.page, checks, tab.logs))
-    return wereChecksFalse ? null : 'Checks already held on entry and never became false.';
+  if (await areAllChecksTrue(tab.page, checks, tab.logs)) return wereChecksFalse ? null : NEVER_FALSE;
   if (regression) {
     regression.passed =
       (await tab.page.getByText(regression.expectedText, { exact: true }).filter({ visible: true }).count()) > 0;

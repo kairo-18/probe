@@ -6,6 +6,9 @@ export class StepHistory {
   /** What was done to the page, by step number: what a replay repeats. Holds values as typed, unmasked. */
   private readonly actions = new Map<number, ReplayAction>();
 
+  /** What the page said when the last action was over, unmasked: messages can fade before the tester reports. */
+  textAfterLastAction = '';
+
   get nextStepNumber() {
     return this.events.length;
   }
@@ -20,6 +23,13 @@ export class StepHistory {
 
   actionsSince(stepNumber: number) {
     return [...this.actions].filter(([number]) => number >= stepNumber).map(([, action]) => action);
+  }
+
+  /** Everything done since the first page was opened: it always works from a fresh browser. */
+  allActions() {
+    const actions = [...this.actions.values()];
+    const firstOpen = actions.findIndex((action) => action.do === 'goto');
+    return firstOpen < 0 ? [] : actions.slice(firstOpen);
   }
 
   isEntryStep(stepNumber: number) {

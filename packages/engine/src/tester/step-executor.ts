@@ -9,6 +9,7 @@ import type {
   Tester,
 } from '@probe/contract';
 import type { BrowserTab } from '../browser/browser-tab.ts';
+import { readPageText } from '../browser/bug-checks.ts';
 import { DropdownLeftOpenError } from '../browser/choose-option.ts';
 import { findCoveringElement, locateByRef, measureBox } from '../browser/elements.ts';
 import type { ActivityLogs } from '../browser/page-activity.ts';
@@ -201,6 +202,7 @@ export class StepExecutor {
       outcome.box = (await measureBox(call.element)) ?? (isSamePage ? outcome.box : null);
     }
     history.addAction(step.number, keyPresses?.recorded ?? action);
+    history.textAfterLastAction = await readPageText(tab.page).catch(() => '');
   }
 
   /**

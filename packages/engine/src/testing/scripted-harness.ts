@@ -6,7 +6,7 @@ import { describeModel } from '../harness/model-info.ts';
 
 export const SCRIPTED_MODEL_REF = 'pi:fake/script';
 
-type CallTool = (name: string, args?: Record<string, unknown>) => Promise<string>;
+export type CallTool = (name: string, args?: Record<string, unknown>) => Promise<string>;
 /** Plays the model's part: called once per prompt with the tools a real model would get. */
 export type TesterScript = (
   callTool: CallTool,

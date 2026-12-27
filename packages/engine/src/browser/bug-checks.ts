@@ -1,9 +1,12 @@
-import type { Page } from 'playwright-core';
+import type { Locator as PageElement, Page } from 'playwright-core';
 import type { BugCheck } from '@probe/contract';
 import { findCoveringElement, locate, scrollsSideways } from './elements.ts';
 import type { ActivityLogs } from './page-activity.ts';
 
 type CheckOf<T extends BugCheck['type']> = Extract<BugCheck, { type: T }>;
+
+const MAX_SHOWN_TEXTS = 6;
+const MAX_SHOWN_TEXT_LENGTH = 60;
 
 /** True when the bug the check describes is present right now. */
 export async function isCheckTrue(page: Page, check: BugCheck, logs: ActivityLogs): Promise<boolean> {
@@ -40,19 +43,37 @@ export async function areAllChecksTrue(page: Page, checks: BugCheck[], logs: Act
   return checks.length > 0;
 }
 
-/** For a refused report: which checks fail right now, and what would hold instead. Null when all hold. */
-export async function explainFalseChecks(page: Page, checks: BugCheck[], logs: ActivityLogs) {
+/**
+ * For a refused report: which checks fail right now, and what would hold instead. Null when all hold.
+ * `textAfterLastAction` is what the page said when the last action was over: a message may have faded since, faster than
+ * a model answers. A replay looks right after its last action, so it sees the message if there is one.
+ */
+export async function explainFalseChecks(
+  page: Page,
+  checks: BugCheck[],
+  logs: ActivityLogs,
+  textAfterLastAction: string,
+) {
   const explanations: string[] = [];
   for (const check of checks) {
-    if (await isCheckTrue(page, check, logs)) continue;
-    const hint = await suggestCorrection(page, check, logs);
+    if (check.type === 'textVisible' && textAfterLastAction.includes(check.text)) continue;
+    if (await isTrueForOneElement(page, check, logs)) continue;
+    const hint = await suggestCorrection(page, check, logs, textAfterLastAction);
     explanations.push(`This check is false: ${JSON.stringify(check)}.${hint}`);
   }
   if (!explanations.length) return null;
   return explanations.join('\n') + '\nFix the checks and call report_bug again.';
 }
 
-async function suggestCorrection(page: Page, check: BugCheck, logs: ActivityLogs) {
+/** Checks about an element throw when several fit. */
+function isTrueForOneElement(page: Page, check: BugCheck, logs: ActivityLogs) {
+  return isCheckTrue(page, check, logs).catch((error: Error) => {
+    if (error.message.includes('strict mode violation')) return false;
+    throw error;
+  });
+}
+
+async function suggestCorrection(page: Page, check: BugCheck, logs: ActivityLogs, textAfterLastAction: string) {
   switch (check.type) {
     case 'textVisible':
       if (logs.console.some((entry) => entry.message.includes(check.text)))
@@ -60,7 +81,7 @@ async function suggestCorrection(page: Page, check: BugCheck, logs: ActivityLogs
       if (await isPageBlank(page)) return ' The page is blank: use {"type":"blankPage"}.';
       return ' Copy visible text exactly from read_page.';
     case 'elementText':
-      return ' Its text or value differs, or no single element matches.';
+      return suggestTextCorrection(page, check, textAfterLastAction);
     case 'requestCount':
     case 'requestStatus':
       return ` Seen since from_step: ${describeRecentRequests(logs)}.`;
@@ -69,13 +90,32 @@ async function suggestCorrection(page: Page, check: BugCheck, logs: ActivityLogs
   }
 }
 
+async function suggestTextCorrection(page: Page, check: CheckOf<'elementText'>, textAfterLastAction: string) {
+  const expected = check.equals || check.includes || '';
+  if (expected && textAfterLastAction.includes(expected))
+    return ` That text was shown after the last action: use ${JSON.stringify({ type: 'textVisible', text: expected })}.`;
+  const element = locate(page, check.target);
+  const count = await element.count();
+  if (!count) return ' No element matches.';
+  const texts = await Promise.all(
+    Array.from({ length: Math.min(count, MAX_SHOWN_TEXTS) }, (_, nth) => readElementText(element.nth(nth))),
+  );
+  const shownTexts = texts.map((text) => JSON.stringify(text.slice(0, MAX_SHOWN_TEXT_LENGTH))).join(', ');
+  return count === 1 ? ` Its text is ${shownTexts}.` : ` ${count} elements match, with the texts ${shownTexts}.`;
+}
+
 function describeRecentRequests(logs: ActivityLogs) {
   const requests = logs.network.filter((request) => !/\.(js|css)$/.test(request.path)).slice(-5);
   return requests.map(({ method, path, status }) => `${method} ${path} ${status}`).join(', ') || 'none';
 }
 
 async function pageContainsText(page: Page, text: string) {
-  return (await page.locator('body').innerText()).includes(text);
+  return (await readPageText(page)).includes(text);
+}
+
+/** Everything a visitor can read, as text checks see it. */
+export function readPageText(page: Page) {
+  return page.locator('body').innerText();
 }
 
 function isPageBlank(page: Page) {
@@ -137,10 +177,15 @@ async function elementHasState(page: Page, { target, state }: CheckOf<'elementSt
 async function elementTextMatches(page: Page, { target, equals, includes }: CheckOf<'elementText'>) {
   const element = locate(page, target);
   if (!(await element.count())) return false;
-  const text = await element.evaluate((node) => {
+  const text = await readElementText(element);
+  return (equals === undefined || text === equals) && (includes === undefined || text.includes(includes));
+}
+
+/** The value of a field, or the text of another element. */
+function readElementText(element: PageElement) {
+  return element.evaluate((node) => {
     const isField =
       node instanceof HTMLInputElement || node instanceof HTMLSelectElement || node instanceof HTMLTextAreaElement;
     return isField ? node.value : node.textContent?.trim() || '';
   });
-  return (equals === undefined || text === equals) && (includes === undefined || text.includes(includes));
 }

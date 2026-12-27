@@ -1,13 +1,26 @@
-import type { ConsoleEntry, Finding, NetworkEntry, ReplayAction, SessionSummary, Tester } from '@probe/contract';
+import type {
+  BugCheck,
+  ConsoleEntry,
+  Finding,
+  NetworkEntry,
+  ReplayAction,
+  SessionSummary,
+  Tester,
+} from '@probe/contract';
 import type { BrowserTab } from '../browser/browser-tab.ts';
 import { explainFalseChecks } from '../browser/bug-checks.ts';
+import { pinAmbiguousChecks } from '../browser/pin-checks.ts';
 import { isDuplicate, isSimilar } from '../findings/duplicates.ts';
 import { describeEvidence } from '../findings/evidence.ts';
+import type { LongerRepro } from '../findings/replay-verification.ts';
 import { explainWeakChecks } from '../findings/weak-checks.ts';
 import type { Store } from '../storage/store.ts';
 import type { StepHistory } from './step-history.ts';
 import { elapsedMs } from './tester-clock.ts';
 import type { BugReport } from './tools/tool-definitions.ts';
+
+const MAX_LONGER_REPRO_ACTIONS = 40;
+const LOG_CHECKS: BugCheck['type'][] = ['requestCount', 'requestStatus', 'consoleError'];
 
 export interface BugReporterOptions {
   session: SessionSummary;
@@ -23,6 +36,7 @@ export interface AcceptedReport {
   finding: Finding;
   /** The reproduction with values as typed: the copy in the finding is masked. */
   actions: ReplayAction[];
+  longerRepro?: LongerRepro;
 }
 
 interface RecordedLogs {
@@ -45,19 +59,29 @@ export class BugReporter {
 
     const firstStep = history.events[report.from_step]!.k;
     const logs = this.readLogsSince(firstStep);
-    const falseChecks = await explainFalseChecks(tab.page, report.checks, {
-      network: logs.network,
-      console: logs.errors,
-    });
+    const activity = { network: logs.network, console: logs.errors };
+    const checks = await pinAmbiguousChecks(tab.page, report.checks, activity);
+    const falseChecks = await explainFalseChecks(tab.page, checks, activity, history.textAfterLastAction);
     if (falseChecks) throw Error(falseChecks);
 
     this.assertNotDismissedBefore(report, path);
     if (!report.distinct) this.assertNotSimilarToKnown(report, path);
 
     const actions = history.actionsSince(firstStep);
-    const weakness = explainWeakChecks(report.checks, actions);
+    const weakness = explainWeakChecks(checks, actions);
     if (weakness) throw Error(weakness);
-    return { finding: this.createFinding(report, stepNumber, path, actions, logs), actions };
+    const finding = this.createFinding({ ...report, checks }, stepNumber, path, actions, logs);
+    return { finding, actions, longerRepro: this.findLongerRepro(checks, actions) };
+  }
+
+  /** The reproduction from the very first page, for a tester that left out what the bug needs, such as a filled cart. */
+  private findLongerRepro(checks: BugCheck[], actions: ReplayAction[]): LongerRepro | undefined {
+    const { history, tab } = this.options;
+    const allActions = history.allActions();
+    const isLonger = allActions.length > actions.length && allActions.length <= MAX_LONGER_REPRO_ACTIONS;
+    // Logs look back over the whole replay, so what happened before the reported steps could satisfy these checks.
+    if (!isLonger || checks.some((check) => LOG_CHECKS.includes(check.type))) return undefined;
+    return { actions: allActions, maskedActions: tab.mask.maskDeep(allActions) };
   }
 
   /** The finding of this session that already describes the same defect. Testers work at the same time. */

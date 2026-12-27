@@ -5,7 +5,6 @@ import type {
   LaunchInput,
   LaunchPlan,
   ModelInfo,
-  ReplayAction,
   SessionSummary,
   Settings,
   StartedAction,
@@ -14,6 +13,7 @@ import { emptyMap } from '../exploration/exploration-map.ts';
 import type { HarnessRegistry } from '../harness/harness-registry.ts';
 import { assertUrlInScope } from '../safety/network-scope.ts';
 import type { Store } from '../storage/store.ts';
+import type { AcceptedReport } from '../tester/bug-reporter.ts';
 import { ActiveSession } from './active-session.ts';
 import { createLaunchPlan } from './launch-plan.ts';
 import { createSession } from './new-session.ts';
@@ -34,7 +34,7 @@ export interface SessionManagerOptions {
   getBrowser: () => Promise<Browser>;
   publishFrame: (testerId: string, jpeg: Buffer) => void;
   publishAction: (sessionId: string, action: StartedAction) => void;
-  verifyFinding: (finding: Finding, actions: ReplayAction[]) => Promise<Finding>;
+  verifyFinding: (report: AcceptedReport) => Promise<Finding>;
 }
 
 /** Plans and launches sessions, and finds the testers that are active in this engine. */

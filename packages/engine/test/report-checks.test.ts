@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import test, { type TestContext } from 'node:test';
+import type { CallTool } from '../src/testing/scripted-harness.ts';
+import { setup } from './helpers.ts';
+
+const PAGE = `<h1>Shop</h1><p id=out></p>
+  <button onclick="sessionStorage.cart=1;location='/filled'">Add</button>
+  <button onclick="toast.textContent='Something broke';setTimeout(()=>toast.textContent='',600)">Fade</button>
+  <div role=alert id=toast></div>
+  <table><tr><td>Lamp</td><td>$5</td><td id=total></td></tr></table>
+  <script>if(location.pathname=='/cart')total.textContent=sessionStorage.cart?'$0':'';</script>`;
+
+async function serveShop(t: TestContext) {
+  const server = createServer((_, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    res.end(PAGE);
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string') throw Error('Missing port');
+  return 'http://127.0.0.1:' + address.port;
+}
+
+/** Runs one tester with this script and returns what became of its session. */
+async function runTester(t: TestContext, script: (call: CallTool) => Promise<void>) {
+  const url = await serveShop(t);
+  const { input, rpc, done } = await setup(t, script);
+  const { id } = await rpc('session.launch', { ...input, target: { mode: 'url', url } });
+  const session = await done(id);
+  assert.equal(session.endReason, 'completed', JSON.stringify(session.testers));
+  return session;
+}
+
+const REPORT = { title: 'Broken', severity: 'High', expected: 'Works', actual: 'Does not', steps: ['Do it'] };
+
+async function click(call: CallTool, page: string, name: string) {
+  return call('click', { ref: page.match(new RegExp(`button "${name}".*?ref=(\\w+)`))?.[1] });
+}
+
+test('a message that faded before the report is accepted, and the replays must see it themselves', async (t) => {
+  const answers: string[] = [];
+  const session = await runTester(t, async (call) => {
+    await click(call, await call('open', { url: '/' }), 'Fade');
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    const report = (checks: unknown[]) => call('report_bug', { ...REPORT, from_step: 0, checks });
+    answers.push(await report([{ type: 'elementText', target: { role: 'alert' }, equals: 'Something broke' }]));
+    answers.push(await report([{ type: 'textVisible', text: 'Something else' }]));
+    answers.push(await report([{ type: 'textVisible', text: 'Something broke' }]));
+    await call('finish');
+    await call('finish');
+  });
+  assert.match(answers[0]!, /ERROR[\s\S]*was shown after the last action: use \{"type":"textVisible"/);
+  assert.match(answers[1]!, /ERROR[\s\S]*Copy visible text/);
+  assert.match(answers[2]!, /OK/);
+  assert.equal(session.findings.length, 1);
+  assert.equal(session.findings[0]!.verification, 'Verified', JSON.stringify(session.findings[0]));
+});
+
+test('a message counts only until the next action', async (t) => {
+  let answer = '';
+  const session = await runTester(t, async (call) => {
+    await click(call, await call('open', { url: '/' }), 'Fade');
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    await call('reload');
+    answer = await call('report_bug', {
+      ...REPORT,
+      from_step: 0,
+      checks: [{ type: 'textVisible', text: 'Something broke' }],
+    });
+    await call('finish');
+    await call('finish');
+  });
+  assert.match(answer, /ERROR/);
+  assert.equal(session.findings.length, 0);
+});
+
+test('a check that fits several elements is pinned, and a repro without its first steps is completed', async (t) => {
+  const session = await runTester(t, async (call) => {
+    await click(call, await call('open', { url: '/' }), 'Add');
+    const page = await call('open', { url: '/cart' });
+    const checks = [{ type: 'elementText', target: { role: 'cell' }, equals: '$0' }];
+    const answer = await call('report_bug', { ...REPORT, from_step: Number(page.match(/^Step (\d+)/)?.[1]), checks });
+    assert.match(answer, /OK/, answer);
+    await call('finish');
+    await call('finish');
+  });
+  const finding = session.findings[0]!;
+  assert.equal(finding.verification, 'Verified', JSON.stringify(finding));
+  assert.deepEqual(finding.replays, { planned: 3, completed: 3, reproduced: 3 });
+  assert.deepEqual(finding.repro.checks, [{ type: 'elementText', target: { role: 'cell', nth: 2 }, equals: '$0' }]);
+  assert.deepEqual(
+    finding.repro.actions.map((action) => action.do),
+    ['goto', 'click', 'goto'],
+  );
+});
+
+test('earlier steps never rescue a claim about requests or about what was there all along', async (t) => {
+  const session = await runTester(t, async (call) => {
+    await call('open', { url: '/' });
+    await call('open', { url: '/' });
+    const request = { type: 'requestCount', method: 'GET', path: '/', min: 1 };
+    const heading = { type: 'textVisible', text: 'Shop' };
+    await call('report_bug', { ...REPORT, from_step: 1, checks: [request, { type: 'textVisible', text: 'Lamp' }] });
+    await call('report_bug', { ...REPORT, title: 'Wrong heading', from_step: 1, checks: [heading] });
+    await call('finish');
+    await call('finish');
+  });
+  assert.equal(session.findings.length, 2);
+  for (const finding of session.findings) {
+    assert.equal(finding.verification, 'Not verified', JSON.stringify(finding));
+    assert.equal(finding.repro.actions.length, 1);
+  }
+});

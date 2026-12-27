@@ -4,7 +4,7 @@ import { assertUrlInScope } from '../safety/network-scope.ts';
 import type { ProjectServers } from '../projects/project-servers.ts';
 import type { Store } from '../storage/store.ts';
 import type { SavedSignIns } from '../sign-in/saved-sign-ins.ts';
-import { type ReplayRequest, verifyByReplay } from './replay-verification.ts';
+import { type LongerRepro, type ReplayRequest, verifyByReplay } from './replay-verification.ts';
 
 const MAX_CONCURRENT = 2;
 
@@ -20,6 +20,7 @@ export interface VerificationQueueOptions {
 export interface VerificationRequest {
   finding: Finding;
   actions: ReplayAction[];
+  longerRepro?: LongerRepro;
   /** Another deployment to replay against. The outcome is then returned but not saved. */
   otherUrl?: string;
   regression?: ReplayRequest['regression'];
@@ -82,7 +83,8 @@ export class VerificationQueue {
     }
   }
 
-  private async replay({ finding, actions, otherUrl, regression }: VerificationRequest, session: SessionSummary) {
+  private async replay(request: VerificationRequest, session: SessionSummary) {
+    const { finding, actions, longerRepro, otherUrl, regression } = request;
     const { store, signIns, shutdown, getBrowser } = this.options;
     const isSaved = !otherUrl && !regression;
     const targetUrl = otherUrl || session.targetUrl;
@@ -99,6 +101,7 @@ export class VerificationQueue {
         blockedPaths: session.blockedPaths,
         signInState,
         actions,
+        longerRepro,
         regression,
         onProgress: () => {
           if (isSaved) this.saveProgress(finding);
@@ -128,9 +131,9 @@ export class VerificationQueue {
   /** The user may have triaged or sent the finding while it was replayed: keep that. */
   private saveProgress(finding: Finding) {
     const { store } = this.options;
-    const { verification, verificationNote, replays, runsText, verifiedAt } = finding;
+    const { verification, verificationNote, replays, runsText, verifiedAt, repro } = finding;
     const saved = store.updateFinding(finding.id, (current) => {
-      Object.assign(current, { verification, verificationNote, replays, runsText, verifiedAt });
+      Object.assign(current, { verification, verificationNote, replays, runsText, verifiedAt, repro });
     });
     Object.assign(finding, saved);
   }

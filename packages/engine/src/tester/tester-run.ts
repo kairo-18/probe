@@ -3,7 +3,6 @@ import type {
   ExplorationMap,
   Finding,
   ModelInfo,
-  ReplayAction,
   SessionSummary,
   Settings,
   StartedAction,
@@ -60,7 +59,7 @@ export interface TesterRunOptions {
   onEnd: (reason: EndReason) => void;
   /** Every run of the session, this one included. */
   listRuns: () => TesterRun[];
-  verifyFinding: (finding: Finding, actions: ReplayAction[]) => Promise<Finding>;
+  verifyFinding: (report: AcceptedReport) => Promise<Finding>;
 }
 
 /** One tester from start to end: its browser tab, its model session, and the gate every tool call passes. */
@@ -316,9 +315,9 @@ export class TesterRun {
     setImmediate(() => void this.stop('completed'));
   }
 
-  private verifyInBackground({ finding, actions }: AcceptedReport) {
+  private verifyInBackground(report: AcceptedReport) {
     this.options
-      .verifyFinding(finding, actions)
+      .verifyFinding(report)
       .then((verified) => this.steps!.announceVerdict(verified))
       .catch(() => {});
   }
