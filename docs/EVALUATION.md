@@ -21,6 +21,94 @@ Each completed run atomically replaces the results file with all completed rows,
 - **Bug guide.** The shop serves its own bug guide. Testers and replays cannot load it (`blockedPaths`), and a run in which one could is thrown away.
 - Public addresses are allowed only in the temporary data folder of the evaluation. "Local addresses only" stays on in Probe.
 
+## DeepSeek v4.1 Flash through OpenCode, 2026-12-28
+
+`opencode:opencode-go/deepseek-v4.1-flash`, 3 testers, 5 minutes, 3 replays, one session at a time. Before = commit `7e8d6dc`, after = `d8f81d1`. Every verified finding was read by hand; `reviews.json` in the folder of the results has each correction with its reason.
+
+| Measure | Before | After | Reading |
+|---|---|---|---|
+| Toolshop: median time to first functional bug | 25.1 s | 28 s | Same: 3 s in 4 runs. Goal of 60 s met |
+| Toolshop: functional bugs per run | 5.8 | 7.8 | **Better** |
+| Toolshop: precision | 43 of 44 (98%) | 55 of 56 (98%) | Same |
+| Toolshop: listed precision | 32 of 44 (73%) | 39 of 56 (70%) | Same: the new code reports more real bugs that the owner does not list |
+| Toolshop: input tokens per run | 7905 k | 5875 k | **26% fewer** |
+| Toolshop, clean: false alarms | 1 of 2 (50%) | 0 of 3 (0%) | Better, but only 1 run after and 2 before |
+| Skerry: seeded bugs per run, of 6 | 3.8 | 4.2 | Slightly better |
+| Skerry: precision | 25 of 28 (89%) | 26 of 31 (84%) | Slightly lower: 5 false claims in 6 runs, from 3 |
+| Skerry: input tokens per run | 5283 k | 4524 k | **14% fewer** |
+
+`node eval/compare.ts eval/baselines/deepseek-2026-12-28` prints these tables. The number of runs was decided on the way: Skerry went from 4 to 6 a side because it was the measure in doubt. Clean runs of the final code: one on the shop, none on Skerry, because the user ended the evaluation there. The version before (`trial-b`) had one clean Skerry run without a false alarm.
+
+### Every run
+
+Before:
+
+| Run | First functional bug | Functional bugs | Verified: listed, unlisted, false | Input tokens | Steps |
+|---|---|---|---|---|---|
+| before-skerry-1 | 47.3 s | F2 F3 F4 F6 | 4, 0, 0 | 5872 k | 378 |
+| before-skerry-2 | 106.8 s | F2 F3 F4 | 3, 1, 0 | 5552 k | 365 |
+| before-skerry-3 | 53.9 s | F2 F3 F4 F6 | 4, 0, 0 | 5374 k | 356 |
+| before-skerry-4 | 50.7 s | F2 F3 F4 F6 | 4, 1, 0 | 6012 k | 378 |
+| before-skerry-5 | 44.2 s | F2 F3 F4 F6 | 4, 0, 3 | 6365 k | 421 |
+| before-skerry-6 | 43.2 s | F2 F3 F4 F6 | 4, 0, 0 | 2523 k | 245 |
+| before-skerry-clean-1 |  | none | 0, 0, 0 | 5717 k | 360 |
+| before-toolshop-1 | 33.3 s | T2 T29 T40 T52 T8 | 7, 4, 0 | 7458 k | 315 |
+| before-toolshop-2 | 20.7 s | T2 T29 T40 T43 T52 T8 | 9, 3, 1 | 7817 k | 342 |
+| before-toolshop-3 | 22.4 s | T2 T29 T40 T43 T52 T8 | 7, 1, 0 | 8017 k | 329 |
+| before-toolshop-4 | 27.8 s | T2 T29 T40 T43 T52 T8 | 9, 3, 0 | 8330 k | 339 |
+| before-toolshop-clean-1 |  | none | 0, 0, 0 | 7594 k | 327 |
+| before-toolshop-clean-2 |  | none | 0, 1, 1 | 7659 k | 358 |
+
+After. `after-toolshop-frozen` is shown but not counted, see below:
+
+| Run | First functional bug | Functional bugs | Verified: listed, unlisted, false | Input tokens | Steps |
+|---|---|---|---|---|---|
+| after-skerry-1 | 27.4 s | F2 F3 F4 F6 | 4, 1, 2 | 4549 k | 407 |
+| after-skerry-2 | 63 s | F2 F3 F4 F6 | 4, 0, 1 | 4526 k | 408 |
+| after-skerry-3 | 33.4 s | F2 F3 F4 F6 | 4, 0, 1 | 4436 k | 393 |
+| after-skerry-4 | 70 s | F1 F2 F3 F4 F6 | 5, 0, 0 | 4736 k | 410 |
+| after-skerry-5 | 69.1 s | F2 F3 F4 F6 | 4, 0, 0 | 3907 k | 354 |
+| after-skerry-6 | 26.4 s | F2 F3 F4 F6 | 4, 0, 1 | 4991 k | 419 |
+| after-toolshop-1 | 18.7 s | T2 T25 T29 T3 T40 T43 T52 T60 T8 | 12, 4, 1 | 5832 k | 416 |
+| after-toolshop-2 | 28.5 s | T2 T25 T29 T3 T40 T43 T52 T8 | 9, 6, 0 | 5936 k | 431 |
+| after-toolshop-3 | 37.5 s | T2 T29 T40 T43 T52 T60 T8 | 9, 4, 0 | 6284 k | 426 |
+| after-toolshop-4 | 27.5 s | T2 T25 T29 T40 T43 T52 T8 | 9, 2, 0 | 5448 k | 417 |
+| after-toolshop-clean-1 |  | none | 0, 3, 0 | 3767 k | 339 |
+| after-toolshop-frozen | 27.7 s | T2 T25 T29 T40 T43 T52 T8 | 8, 1, 0 | 4069 k | 382 |
+
+Trials of earlier versions, which count for neither side: `trial-a` = `1c963ab`, `trial-b` = `ca4a210`. `trial-b-skerry-2` and `trial-b-toolshop-4` were frozen.
+
+| Run | First functional bug | Functional bugs | Verified: listed, unlisted, false | Input tokens | Steps |
+|---|---|---|---|---|---|
+| trial-a-skerry-1 | 43.7 s | F2 F3 F4 F6 | 5, 0, 2 | 4329 k | 385 |
+| trial-a-skerry-2 | 98.8 s | F2 F3 F4 F6 | 4, 0, 1 | 4160 k | 390 |
+| trial-a-toolshop-1 | 22.2 s | T2 T25 T29 T40 T52 T8 | 7, 3, 0 | 2879 k | 307 |
+| trial-a-toolshop-2 | 36.7 s | T2 T25 T29 T40 T43 T52 T8 | 9, 2, 0 | 4288 k | 360 |
+| trial-a-toolshop-clean-1 |  | none | 0, 3, 0 | 4726 k | 390 |
+| trial-b-skerry-1 | 50.6 s | F2 F4 F6 | 3, 0, 1 | 4415 k | 401 |
+| trial-b-skerry-2 | 34.4 s | F3 | 1, 0, 0 | 354 k | 97 |
+| trial-b-skerry-3 | 96.8 s | F2 F3 F4 F5 | 4, 0, 1 | 4092 k | 383 |
+| trial-b-skerry-4 | 88.6 s | F2 F3 F4 | 3, 1, 1 | 4497 k | 389 |
+| trial-b-skerry-clean-1 |  | none | 0, 1, 0 | 4650 k | 393 |
+| trial-b-toolshop-1 | 33.9 s | T2 T25 T29 T3 T40 T43 T47 T52 T8 | 12, 4, 0 | 5840 k | 392 |
+| trial-b-toolshop-2 | 28.3 s | T2 T29 T40 T43 T52 T8 | 7, 3, 0 | 5838 k | 410 |
+| trial-b-toolshop-3 | 23.7 s | T2 T25 T29 T3 T40 T43 T52 T8 | 11, 6, 0 | 5843 k | 443 |
+| trial-b-toolshop-4 | 41.1 s | T2 T40 T43 T8 | 6, 1, 0 | 831 k | 118 |
+| trial-b-toolshop-clean-1 |  | none | 0, 3, 1 | 5308 k | 409 |
+| trial-b-toolshop-clean-2 |  | none | 0, 1, 0 | 5197 k | 415 |
+
+### What limits it
+
+- **The rate limit of the provider.** OpenCode Go refuses requests when three testers work fast. OpenCode repeats them with growing pauses, which can last until the end: three sessions stood still that way. A session counts as frozen when no tester did a step in its last minute; it is then repeated. In the final runs a tester still waited up to 88 s. Three sessions at a time do not work at all.
+- **Guessed rules.** The false claims on Skerry are mostly rules that the app does not state, such as nine passengers in all where it says "9 at most" for each kind. Asking for a quote in `expected` did not end this.
+- **The first bug is not found faster.** Skerry's median is 48 to 49 s before and after.
+- **DeepSeek uses the whole time limit**, so the advice for testers that finish early hardly matters with it. It was made for `gpt-6-luna`, with which only two runs were completed before the plan limit: 3 and 2 of 6 bugs on Skerry.
+
+### What to try next
+
+1. Two testers instead of three on OpenCode Go: fewer refusals may mean more steps for each.
+2. Shorten what the model itself wrote in old turns. Without old pages that is most of the conversation.
+
 ## Time to the first verified bug, 2026-12-27
 
 `pi:openai-codex/gpt-6-luna`, 3 testers, 5 minutes at most, 3 replays, one run at a time. Before = commit `7e8d6dc` (only the measuring was added), after = `cefc4ec`. **The goal was not fully reached: two of its quality conditions failed in the final set, and a third number is a point lower.**
@@ -104,7 +192,7 @@ Model turns are the largest part, and most turns were wasted on refusals: Probe 
 
 - **Two runs on Skerry and five on Toolshop are few.** One bug more or less decides a condition. The four trials and two final runs with the new code found 3, 3, 2, 4, 2 and 2 of 6 bugs on Skerry, the two runs before found 2 and 3: this says neither better nor worse.
 - **False claims about a stated limit.** All three come from one product that allows "only one per customer". The model expects a violation, sees none, and reports one with a check that proves something else. The replays confirm the check, not the claim.
-- **Testers stop early.** Runs end after 80 to 124 s of 300, and Skerry now uses 37% of the tokens it did. There is room to test more.
+- **Testers stop early.** (Changed on 2026-12-28.) Runs end after 80 to 124 s of 300, and Skerry now uses 37% of the tokens it did. There is room to test more.
 
 ### What to try next
 
@@ -162,3 +250,10 @@ Raw results: `eval/baselines/`. In `oc-glm-3` the infants bug is labelled F5 bec
 | Every turn repeated about 4,000 tokens (estimated) of tool schemas and rules, and pages named the same thing up to three times | Flat schemas without limits, remark rule once, no repeated text, long option lists cut, old pages shortened (PI) | Fixed part 1,900 tokens (measured). Input tokens per run: 25% fewer on Toolshop, 63% fewer on Skerry |
 | Forms took one turn per field, and three testers repeated the same test | Several `type` calls in one turn, and testers hear at once what others reported | Not measured alone |
 | A dropped connection to the model ended two testers | PI repeats the turn first | No tester was lost since |
+| "One per customer" was reported as broken with the rule itself, or the typed value, as the proof | Refuse checks that only show text from before the last action or a typed value | No such claim since, on either site |
+| Titles claimed what the tester had expected, not what it saw | The report asks for what was seen first and for the title last | Not measured alone |
+| Testers of `gpt-6-luna` finished after a third of the time | The first `finish` is answered with controls that nobody used, different ones for each tester | Not measured alone. DeepSeek does not finish early |
+| Only PI shortened old pages | A small OpenCode plugin does the same | Input tokens per run: 26% fewer on Toolshop, 14% fewer on Skerry |
+| The second of two equal lists lost its options, so a tester took a chosen port for a blank one | Every list keeps its options | The false claim did not come back |
+| A real bug was reported with "the next page opened" as proof, and did not count | Ask once whether the page itself is the defect | None in 6 runs on Skerry, from 2 in 3 |
+| Testers stood still for minutes and nothing said why | The tester shows that it waits for the provider, and the review says how long | |

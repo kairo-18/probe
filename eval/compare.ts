@@ -1,6 +1,7 @@
-// Prints the tables of docs/EVALUATION.md from result files, with the corrections of eval/toolshop/reviews.json.
+// Prints the tables of docs/EVALUATION.md from result files. Corrections come from reviews.json in the same folder, or
+// else from eval/toolshop/reviews.json. Runs that something outside Probe spoiled are named there too: shown, not counted.
 //   node eval/compare.ts [folder]
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { scoreRun } from './scoring.ts';
 
@@ -25,11 +26,14 @@ interface ReviewedRun {
 
 const LIMIT_SECONDS = 300;
 const folder = process.argv[2] ?? path.join(import.meta.dirname, 'baselines/first-bug-2026-12-27');
-const { reviews } = JSON.parse(readFileSync(path.join(import.meta.dirname, 'toolshop/reviews.json'), 'utf8')) as {
+const ownReviews = path.join(folder, 'reviews.json');
+const reviewFile = existsSync(ownReviews) ? ownReviews : path.join(import.meta.dirname, 'toolshop/reviews.json');
+const { reviews, spoiled = [] } = JSON.parse(readFileSync(reviewFile, 'utf8')) as {
   reviews: Review[];
+  spoiled?: string[];
 };
 const runs = readdirSync(folder)
-  .filter((name) => name.endsWith('.json'))
+  .filter((name) => name.endsWith('.json') && name !== 'reviews.json')
   .sort()
   .map((name) => reviewRun(name.replace('.json', '')));
 
@@ -72,10 +76,14 @@ function printRuns(group: ReviewedRun[]) {
 
 function printSummary() {
   const select = (phase: string, fixture: string, clean = false) =>
-    runs.filter(({ file, row }) => file.startsWith(phase) && row.fixture === fixture && row.clean === clean);
+    runs.filter(
+      ({ file, row }) =>
+        file.startsWith(phase) && !spoiled.includes(file) && row.fixture === fixture && row.clean === clean,
+    );
   const share = (group: ReviewedRun[], accepted: Verdict[]) => {
     const verdicts = group.flatMap((run) => run.verdicts);
     const hits = verdicts.filter((verdict) => accepted.includes(verdict)).length;
+    if (!verdicts.length) return '0 of 0';
     return `${hits} of ${verdicts.length} (${Math.round((100 * hits) / verdicts.length)}%)`;
   };
   const bugsPerRun = (group: ReviewedRun[]) => mean(group.map(({ bugs }) => bugs.length)).toFixed(1);
@@ -86,11 +94,9 @@ function printSummary() {
     ['Toolshop: precision', (phase) => share(select(phase, 'toolshop'), ['listed', 'unlisted'])],
     ['Toolshop: listed precision', (phase) => share(select(phase, 'toolshop'), ['listed'])],
     ['Toolshop: input tokens per run', (phase) => tokens(select(phase, 'toolshop'))],
-    [
-      'Toolshop, clean: false alarms',
-      (phase) => String(select(phase, 'toolshop', true).flatMap((run) => run.verdicts).length),
-    ],
+    ['Toolshop, clean: false alarms', (phase) => share(select(phase, 'toolshop', true), ['false'])],
     ['Skerry: seeded bugs per run, of 6', (phase) => bugsPerRun(select(phase, 'skerry'))],
+    ['Skerry: precision', (phase) => share(select(phase, 'skerry'), ['listed', 'unlisted'])],
     ['Skerry: input tokens per run', (phase) => tokens(select(phase, 'skerry'))],
   ];
   console.log('\n| Measure | Before | After |\n|---|---|---|');
@@ -98,9 +104,13 @@ function printSummary() {
 }
 
 function median(group: ReviewedRun[]) {
-  return group.map(({ firstBugSeconds }) => firstBugSeconds).sort((one, other) => one - other)[
-    Math.floor(group.length / 2)
-  ];
+  const seconds = group.map(({ firstBugSeconds }) => firstBugSeconds).sort((one, other) => one - other);
+  const middle = seconds.length / 2;
+  return round((seconds.at(Math.floor(middle))! + seconds.at(Math.ceil(middle) - 1)!) / 2);
+}
+
+function round(value: number) {
+  return Math.round(value * 10) / 10;
 }
 
 function mean(values: number[]) {

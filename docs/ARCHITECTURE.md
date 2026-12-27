@@ -137,7 +137,7 @@ When the option is missing or disabled the tester hears so within about half a s
 
 **Spreading out:** `coverage` and nudges say where the other testers are, and the next tool result names what another tester just reported. After 40 steps on one page, and every 25 after that, Probe suggests moving on if others are there too or known pages are unopened.
 
-**What a turn costs:** the model reads the whole conversation again at every turn. So the compact page says nothing twice (`compact-snapshot.ts`), tools are listed without the limits of their inputs, which are still enforced, and in PI the results of older calls are shortened, six at a time so that the provider's cache stays useful (`forget-old-pages.ts`).
+**What a turn costs:** the model reads the whole conversation again at every turn. So the compact page says nothing twice (`compact-snapshot.ts`), tools are listed without the limits of their inputs, which are still enforced, and in PI (extension) and OpenCode (plugin in the temporary folder of the tester) the results of older calls are shortened, six at a time so that the provider's cache stays useful (`forget-old-pages.ts`).
 
 **Token limit:** `maxTokens` caps the session total over all testers, cached input and reasoning included; `null` = none. The turn in flight still counts, so a run ends slightly above it.
 
