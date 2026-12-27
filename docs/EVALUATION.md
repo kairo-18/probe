@@ -10,6 +10,17 @@ Use `pnpm eval --fixture market --model <ref>` and repeat with `--clean`. Skerry
 
 Each completed run atomically replaces the results file with all completed rows, so a later failure preserves earlier runs. Each row identifies its fixture. Compare recall, precision, coverage, time and token usage within the same fixture. The duplicate count measures extra verified reports of an already attributed seeded bug. The duplicate rate divides that count by all verified reports and is null when none verified.
 
+## Toolshop, a public site
+
+`pnpm eval --fixture toolshop --model <ref> [--runs n] [--clean]` tests https://with-bugs.practicesoftwaretesting.com, a practice shop whose owner lists its bugs. `--clean` tests https://practicesoftwaretesting.com, the same shop without them. The site belongs to somebody else: one session at a time, made-up data, no demo accounts, no attacks. The run stops when the site is down.
+
+- **Answer key.** `eval/toolshop/listOfBugs.md` is the owner's list at commit `7766cb7`. `answer-key.json` marks, with a reason each, the 31 of 94 bugs that are functional and visible in Chromium. Both were frozen before the first live run, and a test fails when either changes. At least 12 of the 31 need an account or a file upload, so recall cannot get near 100%.
+- **Matching.** The two shops have different addresses, products and names, so a finding cannot be replayed on the clean one as on Skerry. A verified finding is matched by its page and by words that its title, its "actual" text and its checks must contain. The result quotes them. Each match is then read by a person or agent. Corrections, and real bugs that the owner does not list, go to `eval/toolshop/reviews.json` with the reason.
+- **What counts.** Only distinct functional bugs of the list count as found. *Listed precision* is the share of verified findings that are any bug of the list. *Precision* also accepts real bugs that are not on it.
+- **Time to first functional bug** runs from the request to launch until the replays have confirmed the bug. A run without one counts as the full time limit.
+- **Bug guide.** The shop serves its own bug guide. Testers and replays cannot load it (`blockedPaths`), and a run in which one could is thrown away.
+- Public addresses are allowed only in the temporary data folder of the evaluation. "Local addresses only" stays on in Probe.
+
 ## Baseline, 2026-12-26
 
 | Harness and model | Seeded bugs found | Precision | Duplicates | Pages reached | Time | Input tokens (mostly cached) |
