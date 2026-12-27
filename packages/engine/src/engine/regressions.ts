@@ -18,7 +18,7 @@ export function saveRegression(store: Store, id: string, expectedText: string | 
   });
 }
 
-export async function runRegression({ store, verifications }: RpcServices, id: string) {
+export async function runRegression({ store, verifications, shutdown }: RpcServices, id: string) {
   const finding = store.get('findings', id);
   const saved = finding.regression;
   if (!saved) throw Error('This check is no longer saved.');
@@ -31,12 +31,14 @@ export async function runRegression({ store, verifications }: RpcServices, id: s
     const project = store.get('projects', session.projectId);
     if (new URL(project.url).origin !== new URL(session.targetUrl).origin)
       throw Error('Project address changed. Record a new check.');
-    await verifications.verify({ finding, actions: finding.repro.actions, regression });
-    if (!regression.passed) note = finding.verificationNote ?? '';
+    const result = await verifications.verify({ finding, actions: finding.repro.actions, regression });
+    if (!regression.passed) note = (result.verificationNote ?? '').replace(/^Error: /, '');
   } catch (error) {
     regression.passed = false;
-    note = new SecretMask().maskText(String(error)).slice(0, 250);
+    const message = error instanceof Error ? error.message : String(error);
+    note = new SecretMask().maskText(message).split('\n')[0]!.slice(0, 250);
   }
+  shutdown.throwIfAborted();
   return store.updateFinding(id, (current) => {
     const check = current.regression;
     if (check?.expectedText !== saved.expectedText) throw Error('Check changed during replay.');

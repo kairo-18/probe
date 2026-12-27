@@ -27,6 +27,7 @@ const ENGINE_VERSION = '0.1.0';
 type Handlers = { [M in RpcMethod]: (params: RpcParams<M>) => RpcResult<M> | Promise<RpcResult<M>> };
 
 export interface RpcServices {
+  shutdown: AbortSignal;
   dataDir: string;
   store: Store;
   harnesses: HarnessRegistry;
@@ -37,6 +38,10 @@ export interface RpcServices {
 
 /** Returns the function behind every call of the UI and the CLI. */
 export function createRpc(services: RpcServices): CallRpc {
+  const runningChecks = new Set<string>();
+  function assertIdle(id: string) {
+    if (runningChecks.has(id)) throw Error('This check is already running.');
+  }
   const handlers: Handlers = {
     ...createAppHandlers(services),
     ...createProjectHandlers(services),
@@ -44,9 +49,23 @@ export function createRpc(services: RpcServices): CallRpc {
     ...createSessionHandlers(services),
     ...createFindingHandlers(services),
     'regression.list': ({ projectId }) => services.store.listRegressions(requiredText.parse(projectId)),
-    'regression.save': ({ id, expectedText }) =>
-      saveRegression(services.store, id, expectedText === null ? null : requiredText.max(300).parse(expectedText)),
-    'regression.run': ({ id }) => runRegression(services, id),
+    'regression.save': ({ id, expectedText }) => {
+      assertIdle(id);
+      return saveRegression(
+        services.store,
+        id,
+        expectedText === null ? null : requiredText.max(300).parse(expectedText),
+      );
+    },
+    'regression.run': async ({ id }) => {
+      assertIdle(id);
+      runningChecks.add(id);
+      try {
+        return await runRegression(services, id);
+      } finally {
+        runningChecks.delete(id);
+      }
+    },
   };
   return async (method, params) => {
     if (!Object.hasOwn(handlers, method)) throw Error('Unknown method');

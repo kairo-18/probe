@@ -97,8 +97,8 @@ async function replayActions(tab: BrowserTab, { finding, actions, signal, regres
     const keyPresses = await tab.act(action, undefined, observeChecks);
     if (keyPresses?.missedControl) throw Error(`Focus did not reach "${keyPresses.missedControl}".`);
   }
-  if (!wereChecksFalse) return 'Checks already held on entry and never became false.';
-  if (await areAllChecksTrue(tab.page, checks, tab.logs)) return null;
+  if (await areAllChecksTrue(tab.page, checks, tab.logs))
+    return wereChecksFalse ? null : 'Checks already held on entry and never became false.';
   if (regression) {
     regression.passed =
       (await tab.page.getByText(regression.expectedText, { exact: true }).filter({ visible: true }).count()) > 0;

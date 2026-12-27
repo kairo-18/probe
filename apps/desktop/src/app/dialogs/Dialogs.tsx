@@ -12,7 +12,7 @@ export function Dialogs() {
     case undefined:
       return null;
     case 'checks':
-      return <ChecksDialog projectId={dialog.id} />;
+      return <ChecksDialog key={dialog.id} projectId={dialog.id} />;
     case 'saveCheck':
       return <SaveCheckDialog id={dialog.id} initial={dialog.expectedText} />;
     case 'project':

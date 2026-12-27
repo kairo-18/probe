@@ -31,6 +31,7 @@ export class VerificationQueue {
   /** Unfinished verifications, with the project each one needs. */
   private readonly unfinished = new Map<Promise<Finding>, string>();
   private readonly waiting: (() => void)[] = [];
+  private readonly idleTimers = new Map<string, NodeJS.Timeout>();
   private activeCount = 0;
 
   constructor(options: VerificationQueueOptions) {
@@ -40,11 +41,21 @@ export class VerificationQueue {
   verify(request: VerificationRequest): Promise<Finding> {
     const { store, projectServers } = this.options;
     const session = store.get('sessions', request.finding.sessionId);
+    clearTimeout(this.idleTimers.get(session.projectId));
+    this.idleTimers.delete(session.projectId);
     const verification = this.runWhenFree(() => this.replay(request, session));
     this.unfinished.set(verification, session.projectId);
     const finish = () => {
       this.unfinished.delete(verification);
-      projectServers.stopIfUnused(session.projectId);
+      // Leave a short gap for the next sequential Run all request.
+      const { projectId } = session;
+      if (this.usesProject(projectId)) return;
+      if (!request.regression || this.options.shutdown.aborted) return projectServers.stopIfUnused(projectId);
+      const timer = setTimeout(() => {
+        this.idleTimers.delete(projectId);
+        projectServers.stopIfUnused(projectId);
+      }, 1000);
+      this.idleTimers.set(projectId, timer.unref());
     };
     void verification.then(finish, finish);
     return verification;
@@ -56,6 +67,8 @@ export class VerificationQueue {
 
   async settled() {
     await Promise.allSettled(this.unfinished.keys());
+    for (const timer of this.idleTimers.values()) clearTimeout(timer);
+    this.idleTimers.clear();
   }
 
   private async runWhenFree<T>(job: () => Promise<T>) {

@@ -170,8 +170,11 @@ export function createMockRpc(world: MockWorld, onLaunch: () => void): MockRpc {
       world.sessions
         .filter((session) => session.projectId === projectId)
         .flatMap((session) => session.findings.filter((finding) => finding.regression)),
-    'regression.save': ({ id, expectedText }) =>
-      updateFinding(world, id, { regression: expectedText ? { expectedText } : undefined }),
+    'regression.save': ({ id, expectedText }) => {
+      const { finding } = findFinding(world, id);
+      if (expectedText === finding.regression?.expectedText) return { ...finding };
+      return updateFinding(world, id, { regression: expectedText ? { expectedText } : undefined });
+    },
     'regression.run': ({ id }) => {
       const { finding } = findFinding(world, id);
       return updateFinding(world, id, {

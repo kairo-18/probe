@@ -159,10 +159,14 @@ const shots: Shot[] = [
       await btn(page, /^Critical/);
       await btn(page, 'Save regression check');
       await page.getByPlaceholder('Total $60').fill('Booking confirmed');
-      await btn(page, 'Save check');
+      await page.getByPlaceholder('Total $60').press('Enter');
       await btn(page, 'Regression checks');
+      await page.getByText('Not run yet').waitFor();
       await btn(page, 'Run all');
       await page.getByText('Bug present', { exact: true }).waitFor();
+      await btn(page, 'Edit');
+      await btn(page, 'Save check');
+      await page.getByRole('dialog').getByText('Bug present', { exact: true }).waitFor();
     },
   },
   { name: '15-findings-dark', q: L, go: (p) => tab(p, 'Findings') },

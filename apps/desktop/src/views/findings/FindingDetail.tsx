@@ -80,7 +80,7 @@ export function FindingDetail({ finding }: { finding: Finding }) {
               {finding.regression ? 'Edit regression check' : 'Save regression check'}
             </button>
             {finding.regression && (
-              <span>
+              <span style={{ overflowWrap: 'anywhere' }}>
                 {finding.regression.lastRun?.status ?? 'Not run'} · Expect “{finding.regression.expectedText}”
               </span>
             )}
