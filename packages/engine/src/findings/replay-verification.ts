@@ -15,6 +15,7 @@ const MAY_HOLD_FROM_START: BugCheck['type'][] = [
 
 export interface ReplayRequest {
   finding: Finding;
+  regression?: { expectedText: string; passed: boolean };
   targetUrl: string;
   localOnly: boolean;
   instructions: string;
@@ -83,7 +84,7 @@ async function replayOnce(browser: Browser, request: ReplayRequest): Promise<str
 }
 
 /** The checks must be false at some point after the entry page loads, or they do not depend on the actions. */
-async function replayActions(tab: BrowserTab, { finding, actions, signal }: ReplayRequest) {
+async function replayActions(tab: BrowserTab, { finding, actions, signal, regression }: ReplayRequest) {
   const { checks } = finding.repro;
   let wereChecksFalse = checks.every((check) => MAY_HOLD_FROM_START.includes(check.type));
   const observeChecks = async () => {
@@ -97,5 +98,11 @@ async function replayActions(tab: BrowserTab, { finding, actions, signal }: Repl
     if (keyPresses?.missedControl) throw Error(`Focus did not reach "${keyPresses.missedControl}".`);
   }
   if (!wereChecksFalse) return 'Checks already held on entry and never became false.';
-  return (await areAllChecksTrue(tab.page, checks, tab.logs)) ? null : 'The final checks did not hold.';
+  if (await areAllChecksTrue(tab.page, checks, tab.logs)) return null;
+  if (regression) {
+    regression.passed =
+      (await tab.page.getByText(regression.expectedText, { exact: true }).filter({ visible: true }).count()) > 0;
+    if (!regression.passed) return 'Expected text was not visible after replay.';
+  }
+  return 'The final checks did not hold.';
 }

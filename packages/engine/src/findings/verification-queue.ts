@@ -4,7 +4,7 @@ import { assertUrlInScope } from '../safety/network-scope.ts';
 import type { ProjectServers } from '../projects/project-servers.ts';
 import type { Store } from '../storage/store.ts';
 import type { SavedSignIns } from '../sign-in/saved-sign-ins.ts';
-import { verifyByReplay } from './replay-verification.ts';
+import { type ReplayRequest, verifyByReplay } from './replay-verification.ts';
 
 const MAX_CONCURRENT = 2;
 
@@ -22,6 +22,7 @@ export interface VerificationRequest {
   actions: ReplayAction[];
   /** Another deployment to replay against. The outcome is then returned but not saved. */
   otherUrl?: string;
+  regression?: ReplayRequest['regression'];
 }
 
 /** Replays findings in the background, a few at a time. */
@@ -68,13 +69,13 @@ export class VerificationQueue {
     }
   }
 
-  private async replay({ finding, actions, otherUrl }: VerificationRequest, session: SessionSummary) {
+  private async replay({ finding, actions, otherUrl, regression }: VerificationRequest, session: SessionSummary) {
     const { store, signIns, shutdown, getBrowser } = this.options;
-    const isSaved = !otherUrl;
+    const isSaved = !otherUrl && !regression;
     const targetUrl = otherUrl || session.targetUrl;
     try {
       shutdown.throwIfAborted();
-      if (isSaved) await this.startProjectIfNeeded(session);
+      if (!otherUrl) await this.startProjectIfNeeded(session);
       // A signed-out replay would miss the bug, which would then look fixed.
       const signInState = session.isSignedIn ? await signIns.readWorkingState(session.projectId, targetUrl) : undefined;
       return await verifyByReplay(await getBrowser(), {
@@ -84,6 +85,7 @@ export class VerificationQueue {
         instructions: session.instructions,
         signInState,
         actions,
+        regression,
         onProgress: () => {
           if (isSaved) this.saveProgress(finding);
         },

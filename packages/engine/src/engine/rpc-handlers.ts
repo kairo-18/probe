@@ -1,3 +1,4 @@
+import { runRegression, saveRegression } from './regressions.ts';
 import { mkdirSync } from 'node:fs';
 import type { RpcMethod, RpcParams, RpcResult, Settings } from '@probe/contract';
 import { buildFixPrompt, exportFindings } from '../findings/export-findings.ts';
@@ -42,6 +43,10 @@ export function createRpc(services: RpcServices): CallRpc {
     ...createSignInHandlers(services),
     ...createSessionHandlers(services),
     ...createFindingHandlers(services),
+    'regression.list': ({ projectId }) => services.store.listRegressions(requiredText.parse(projectId)),
+    'regression.save': ({ id, expectedText }) =>
+      saveRegression(services.store, id, expectedText === null ? null : requiredText.max(300).parse(expectedText)),
+    'regression.run': ({ id }) => runRegression(services, id),
   };
   return async (method, params) => {
     if (!Object.hasOwn(handlers, method)) throw Error('Unknown method');

@@ -1,3 +1,4 @@
+import { ChecksDialog, SaveCheckDialog } from './ChecksDialog.tsx';
 import { useStore } from '../../state/store.ts';
 import { ui } from '../../state/ui.ts';
 import { DeleteSessionDialog } from './DeleteSessionDialog.tsx';
@@ -10,6 +11,10 @@ export function Dialogs() {
   switch (dialog?.mode) {
     case undefined:
       return null;
+    case 'checks':
+      return <ChecksDialog projectId={dialog.id} />;
+    case 'saveCheck':
+      return <SaveCheckDialog id={dialog.id} initial={dialog.expectedText} />;
     case 'project':
       return <ProjectDialog id={dialog.id} />;
     case 'delete':

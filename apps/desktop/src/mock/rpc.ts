@@ -166,6 +166,18 @@ export function createMockRpc(world: MockWorld, onLaunch: () => void): MockRpc {
       return { ...note };
     },
 
+    'regression.list': ({ projectId }) =>
+      world.sessions
+        .filter((session) => session.projectId === projectId)
+        .flatMap((session) => session.findings.filter((finding) => finding.regression)),
+    'regression.save': ({ id, expectedText }) =>
+      updateFinding(world, id, { regression: expectedText ? { expectedText } : undefined }),
+    'regression.run': ({ id }) => {
+      const { finding } = findFinding(world, id);
+      return updateFinding(world, id, {
+        regression: { ...finding.regression!, lastRun: { at: Date.now(), status: 'Bug present', note: '' } },
+      });
+    },
     'finding.triage': ({ id, triage }) => updateFinding(world, id, { triage }),
     'finding.verify': ({ id }) => {
       const verified = { verification: 'Verified', runsText: '3 of 3 replays', verificationNote: null } as const;

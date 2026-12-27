@@ -98,6 +98,15 @@ function ProjectGroup({
           {project.kind === 'project' ? portOf(project.url) : ''}
         </span>
       </button>
+      {isOpen && sessions.length > 0 && (
+        <button
+          className="r"
+          style={{ ...actionStyle, width: '100%', paddingLeft: 24 }}
+          onClick={() => ui.set({ dialog: { mode: 'checks', id: project.id } })}
+        >
+          Regression checks
+        </button>
+      )}
       {isOpen &&
         sessions.map((session) => (
           <SessionRow key={session.id} session={session} isCurrent={session.id === currentSessionId} />

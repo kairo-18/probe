@@ -10,6 +10,8 @@ const SAVE_DELAY_MS = 200;
 const STORAGE_KEY = 'probe.ui';
 
 export type Dialog =
+  | { mode: 'checks'; id: string }
+  | { mode: 'saveCheck'; id: string; expectedText: string }
   | { mode: 'agent'; ids: string[]; choice: string; text: string | null }
   | { mode: 'export'; ids: string[]; choice: string; text: string | null }
   | { mode: 'project'; id: string }

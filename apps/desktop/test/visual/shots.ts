@@ -151,6 +151,20 @@ const shots: Shot[] = [
       await p.keyboard.press('ArrowLeft');
     },
   },
+  {
+    name: 'regression-checks-dark',
+    q: L,
+    go: async (page) => {
+      await tab(page, 'Findings');
+      await btn(page, /^Critical/);
+      await btn(page, 'Save regression check');
+      await page.getByPlaceholder('Total $60').fill('Booking confirmed');
+      await btn(page, 'Save check');
+      await btn(page, 'Regression checks');
+      await btn(page, 'Run all');
+      await page.getByText('Bug present', { exact: true }).waitFor();
+    },
+  },
   { name: '15-findings-dark', q: L, go: (p) => tab(p, 'Findings') },
   {
     name: '16-dialog-send-to-agent-dark',
