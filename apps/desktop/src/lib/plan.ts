@@ -123,7 +123,7 @@ export interface FormValues {
   instructions: string;
   strategies: Strategy[];
   viewports: ViewportName[];
-  customTesters?: readonly { task?: string }[] | null;
+  customTesters?: readonly { name?: string; task?: string }[] | null;
 }
 
 export type FormField = 'target' | 'instructions' | 'model' | 'strategies' | 'viewports' | 'testers';
@@ -131,25 +131,59 @@ export interface FormProblem {
   message: string;
   /** The section to correct, or null when it is not about one. */
   field: FormField | null;
+  /** Specific tester row to focus when the problem is on an individual task. */
+  testerIndex?: number;
 }
 
 /** One problem at a time, in the order the form reads. */
 export function formProblem(form: FormValues, hasModel: boolean, projectExists: boolean): FormProblem | null {
-  const allHaveOwnTask = !!form.customTesters?.length && form.customTesters.every((tester) => !!tester.task?.trim());
-  const maskedTaskError = form.customTesters?.map((tester) => maskedTextError(tester.task ?? '')).find(Boolean) ?? '';
-  const messages: Partial<Record<FormField, string>> = {
-    target: targetError(form, projectExists),
-    instructions:
-      form.instructions.trim() || allHaveOwnTask
-        ? maskedTextError(form.instructions)
-        : 'Write what the testers should do, or give each tester its own task.',
-    testers: maskedTaskError,
-    model: hasModel ? '' : 'Choose a model for the testers.',
-    strategies: form.strategies.length ? '' : 'Choose at least one strategy.',
-    viewports: form.viewports.length ? '' : 'Choose at least one viewport.',
-  };
-  const field = (Object.keys(messages) as FormField[]).find((candidate) => messages[candidate]);
-  return field ? { message: messages[field]!, field } : null;
+  const custom = form.customTesters;
+  const hasCustom = !!custom?.length;
+  const missingTaskIndexes = custom
+    ? custom.map((tester, index) => (tester.task?.trim() ? -1 : index)).filter((index) => index >= 0)
+    : [];
+  const allHaveOwnTask = hasCustom && missingTaskIndexes.length === 0;
+  const maskedTaskIndex = custom ? custom.findIndex((tester) => !!maskedTextError(tester.task ?? '')) : -1;
+
+  const targetMsg = targetError(form, projectExists);
+  if (targetMsg) return { message: targetMsg, field: 'target' };
+
+  if (!form.instructions.trim() && !allHaveOwnTask) {
+    if (hasCustom && missingTaskIndexes.length < custom.length) {
+      const names = missingTaskIndexes.map((index) => custom[index]?.name?.trim() || defaultTesterName(index));
+      return {
+        message: `Write shared instructions, or add a task for ${formatNameList(names)}.`,
+        field: 'testers',
+        testerIndex: missingTaskIndexes[0],
+      };
+    }
+    return {
+      message: 'Write what the testers should do, or give each tester its own task.',
+      field: 'instructions',
+    };
+  }
+
+  const instructionsMasked = maskedTextError(form.instructions);
+  if (instructionsMasked) return { message: instructionsMasked, field: 'instructions' };
+
+  if (maskedTaskIndex >= 0) {
+    return {
+      message: maskedTextError(custom![maskedTaskIndex]!.task ?? ''),
+      field: 'testers',
+      testerIndex: maskedTaskIndex,
+    };
+  }
+
+  if (!hasModel) return { message: 'Choose a model for the testers.', field: 'model' };
+  if (!hasCustom && !form.strategies.length) return { message: 'Choose at least one strategy.', field: 'strategies' };
+  if (!hasCustom && !form.viewports.length) return { message: 'Choose at least one viewport.', field: 'viewports' };
+  return null;
+}
+
+function formatNameList(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
 /** Instructions of an earlier run come back without their passwords. Testers would type the placeholder. */

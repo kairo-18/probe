@@ -46,6 +46,10 @@ export interface FormState extends FormValues {
   testerCount: number | null;
   /** null = auto-planned from strategies, viewports, testerCount and saved users. */
   customTesters: CustomTesterDraft[] | null;
+  /** Trimmed custom drafts retained until launch or reset, so lowering and raising the count never loses work. */
+  stashedTesters: CustomTesterDraft[];
+  /** Whether the per-tester editor cards are expanded. */
+  isRosterExpanded: boolean;
   budgetUsd: number | null;
   maxMinutes: number;
   /** IDs of saved users that testers should not be. A new user takes part unless it is switched off. */
@@ -74,6 +78,8 @@ export const form = createStore<FormState>({
   viewports: ['desktop', 'phone'],
   testerCount: null,
   customTesters: null,
+  stashedTesters: [],
+  isRosterExpanded: false,
   budgetUsd: null,
   maxMinutes: 10,
   unusedUserIds: [],
@@ -148,11 +154,19 @@ export function toLaunchInput(formState: FormState): LaunchInput {
     signInAs: draft.signInAs && validUserNames.has(draft.signInAs) ? draft.signInAs : '',
     ...(draft.task.trim() ? { task: draft.task.trim() } : {}),
   }));
+  const strategies =
+    formState.strategies.length || !custom?.length
+      ? formState.strategies
+      : [...new Set(custom.map((draft) => draft.strategy))];
+  const viewports =
+    formState.viewports.length || !custom?.length
+      ? formState.viewports
+      : [...new Set(custom.map((draft) => draft.viewport))];
   return {
     target: toSessionTarget(formState, projects),
     instructions: formState.instructions.trim(),
-    strategies: formState.strategies,
-    viewports: formState.viewports,
+    strategies,
+    viewports,
     modelRef: model?.ref ?? '',
     testers: custom ? custom.length : (formState.testerCount ?? settings.testers),
     ...(customTesters ? { customTesters } : {}),
@@ -164,16 +178,19 @@ export function toLaunchInput(formState: FormState): LaunchInput {
 }
 
 let nextDraftNumber = 1;
-const nextDraftId = () => `draft-${nextDraftNumber++}`;
+const nextDraftId = () => `tester-new-${nextDraftNumber++}`;
 
-/** Materializes the current auto-planned testers into editable drafts. */
+/** Stable key shared by auto rows and materialized drafts so the first keystroke never remounts an input. */
+export const autoRowKey = (index: number): string => `tester-${index}`;
+
+/** Materializes the current auto-planned testers into editable drafts with matching stable keys. */
 function materializeTesters(formState: FormState): CustomTesterDraft[] {
   if (formState.customTesters) return formState.customTesters;
   const { projects, settings } = data.get();
   const count = formState.testerCount ?? settings.testers;
   const users = chosenUsers(formState, projects).map((user) => user.name);
-  return planTesters(formState.strategies, formState.viewports, count, users).map((plan) => ({
-    id: nextDraftId(),
+  return planTesters(formState.strategies, formState.viewports, count, users).map((plan, index) => ({
+    id: autoRowKey(index),
     name: plan.name,
     role: plan.role,
     strategy: plan.strategy,
@@ -187,7 +204,9 @@ function nextAutoDraft(formState: FormState, existing: CustomTesterDraft[]): Cus
   const { projects } = data.get();
   const users = chosenUsers(formState, projects).map((user) => user.name);
   const index = existing.length;
-  const planned = planTesters(formState.strategies, formState.viewports, index + 1, users)[index]!;
+  const strategies = formState.strategies.length ? formState.strategies : (['exploratory'] as const);
+  const viewports = formState.viewports.length ? formState.viewports : (['desktop'] as const);
+  const planned = planTesters(strategies, viewports, index + 1, users)[index]!;
   const usedNames = new Set(existing.map((draft) => draft.name.trim().toLowerCase()));
   let nameIndex = index;
   let candidate = planned.name;
@@ -203,7 +222,7 @@ function nextAutoDraft(formState: FormState, existing: CustomTesterDraft[]): Cus
   };
 }
 
-/** Changes the tester count while keeping any customized testers intact. */
+/** Changes the tester count while retaining trimmed custom drafts so accidental edits never lose work. */
 export function setTesterCount(nextCount: number): void {
   const clamped = Math.max(1, Math.min(MAX_TESTERS, Math.round(nextCount)));
   const current = form.get();
@@ -212,24 +231,41 @@ export function setTesterCount(nextCount: number): void {
     return;
   }
   const drafts = [...current.customTesters];
-  while (drafts.length < clamped) drafts.push(nextAutoDraft(current, drafts));
-  editForm({ testerCount: clamped, customTesters: drafts.slice(0, clamped) });
+  const stashed = [...current.stashedTesters];
+  if (clamped < drafts.length) {
+    const removed = drafts.splice(clamped);
+    editForm({ testerCount: clamped, customTesters: drafts, stashedTesters: [...removed, ...stashed] });
+    return;
+  }
+  while (drafts.length < clamped) {
+    drafts.push(stashed.shift() ?? nextAutoDraft(current, drafts));
+  }
+  editForm({ testerCount: clamped, customTesters: drafts, stashedTesters: stashed });
 }
 
-export function addCustomTester(): void {
+export function addCustomTester(): number | null {
   const current = form.get();
   const drafts = materializeTesters(current);
-  if (drafts.length >= MAX_TESTERS) return;
-  const next = [...drafts, nextAutoDraft(current, drafts)];
-  editForm({ customTesters: next, testerCount: next.length });
+  if (drafts.length >= MAX_TESTERS) return null;
+  const stashed = [...current.stashedTesters];
+  const next = [...drafts, stashed.shift() ?? nextAutoDraft(current, drafts)];
+  editForm({ customTesters: next, stashedTesters: stashed, testerCount: next.length, isRosterExpanded: true });
+  return next.length - 1;
 }
 
-export function removeCustomTester(index: number): void {
+export function removeCustomTester(index: number): number | null {
   const current = form.get();
   const drafts = materializeTesters(current);
-  if (drafts.length <= 1) return;
+  if (drafts.length <= 1 || !drafts[index]) return null;
+  const previous = current.customTesters;
+  const removed = drafts[index];
   const next = drafts.filter((_, draftIndex) => draftIndex !== index);
   editForm({ customTesters: next, testerCount: next.length });
+  showToast(`Removed ${removed.name.trim() || `tester ${index + 1}`}.`, {
+    label: 'Undo',
+    run: () => editForm({ customTesters: previous ?? drafts, testerCount: drafts.length, isRosterExpanded: true }),
+  });
+  return Math.min(index, next.length - 1);
 }
 
 export function updateCustomTester(index: number, patch: Partial<Omit<CustomTesterDraft, 'id'>>): void {
@@ -246,7 +282,21 @@ export function updateCustomTester(index: number, patch: Partial<Omit<CustomTest
 }
 
 export function resetCustomTesters(): void {
-  editForm({ customTesters: null });
+  const current = form.get();
+  const previous = current.customTesters;
+  if (!previous) return;
+  const previousStashed = current.stashedTesters;
+  editForm({ customTesters: null, stashedTesters: [] });
+  showToast('Restored automatic tester assignments.', {
+    label: 'Undo',
+    run: () =>
+      editForm({
+        customTesters: previous,
+        stashedTesters: previousStashed,
+        testerCount: previous.length,
+        isRosterExpanded: true,
+      }),
+  });
 }
 
 /** Opens the form on a project. A bare address is not in the project list: its URL is filled in. */
@@ -278,9 +328,11 @@ export function prepareRetry(session: SessionSummary): void {
     strategies: session.strategies,
     viewports: session.viewports,
     testerCount: Math.max(1, Math.min(MAX_TESTERS, session.testers.length)),
+    stashedTesters: [],
+    isRosterExpanded: hasCustomTesters(session),
     customTesters: hasCustomTesters(session)
-      ? session.testers.map((tester) => ({
-          id: nextDraftId(),
+      ? session.testers.map((tester, index) => ({
+          id: autoRowKey(index),
           name: tester.name,
           role: tester.role,
           strategy: tester.strategy,
@@ -304,7 +356,8 @@ export function prepareRetry(session: SessionSummary): void {
 }
 
 function hasCustomTesters(session: SessionSummary): boolean {
-  const auto = planTesters(session.strategies, session.viewports, session.testers.length);
+  const uniqueUsers = [...new Set(session.testers.flatMap((tester) => tester.signInAs ?? []))];
+  const auto = planTesters(session.strategies, session.viewports, session.testers.length, uniqueUsers);
   return session.testers.some((tester, index) => {
     const expected = auto[index];
     return (
@@ -313,7 +366,8 @@ function hasCustomTesters(session: SessionSummary): boolean {
       tester.name !== expected.name ||
       tester.role !== expected.role ||
       tester.strategy !== expected.strategy ||
-      tester.viewport !== expected.viewport
+      tester.viewport !== expected.viewport ||
+      (tester.signInAs ?? '') !== (expected.signInAs ?? '')
     );
   });
 }
@@ -329,8 +383,14 @@ function retryProblem(formState: FormState, usersOfRun: Set<string>): FormProble
     };
   const message = maskedTextError(formState.instructions);
   if (message) return { message, field: 'instructions' };
-  const taskMessage = formState.customTesters?.map((tester) => maskedTextError(tester.task)).find(Boolean);
-  return taskMessage ? { message: taskMessage, field: 'testers' } : null;
+  const maskedIndex = formState.customTesters?.findIndex((tester) => !!maskedTextError(tester.task)) ?? -1;
+  return maskedIndex >= 0
+    ? {
+        message: maskedTextError(formState.customTesters![maskedIndex]!.task),
+        field: 'testers',
+        testerIndex: maskedIndex,
+      }
+    : null;
 }
 
 export async function launchSession(): Promise<void> {
@@ -345,13 +405,18 @@ export async function launchSession(): Promise<void> {
     usersProblem(input.signInAs?.length ?? 0, input.testers);
   if (problem) {
     const isInAdvanced = !!problem.field && ['strategies', 'viewports'].includes(problem.field);
-    form.set({ problem, ...(isInAdvanced ? { isAdvancedOpen: true } : {}) });
+    const shouldExpandRoster = problem.testerIndex !== undefined;
+    form.set({
+      problem,
+      ...(isInAdvanced ? { isAdvancedOpen: true } : {}),
+      ...(shouldExpandRoster ? { isRosterExpanded: true } : {}),
+    });
     return;
   }
   form.set({ problem: null, launching: true });
   try {
     const session = await client().call('session.launch', input);
-    form.set({ launching: false });
+    form.set({ launching: false, stashedTesters: [] });
     // The new project exists now: launching again must not create it twice.
     if (mode === 'create') form.set({ mode: 'project', projectId: session.projectId, newName: '', newPath: '' });
     showLaunchedSession(session);

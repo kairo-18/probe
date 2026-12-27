@@ -324,13 +324,33 @@ test('launch plan rules and form errors', () => {
     formProblem({ ...g, url: 'http://a', instructions: '', customTesters: [{ task: 'Check cart' }] }, true, false),
     null,
   );
-  assert.equal(
+  assert.deepEqual(
     formProblem(
-      { ...g, url: 'http://a', instructions: '', customTesters: [{ task: 'Check cart' }, { task: '' }] },
+      {
+        ...g,
+        url: 'http://a',
+        instructions: '',
+        customTesters: [
+          { name: 'Aria', task: 'Check cart' },
+          { name: 'Devon', task: '' },
+        ],
+      },
       true,
       false,
-    )?.field,
-    'instructions',
+    ),
+    {
+      message: 'Write shared instructions, or add a task for Devon.',
+      field: 'testers',
+      testerIndex: 1,
+    },
+  );
+  assert.equal(
+    formProblem(
+      { ...g, url: 'http://a', strategies: [], viewports: [], customTesters: [{ task: 'Check cart' }] },
+      true,
+      false,
+    ),
+    null,
   );
   assert.equal(
     formProblem({ ...g, url: 'http://a', customTesters: [{ task: 'Use password [masked]' }] }, true, false)?.field,

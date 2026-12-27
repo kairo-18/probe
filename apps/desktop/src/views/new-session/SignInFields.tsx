@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import type { SignInUser } from '@probe/contract';
 import { Switch } from '../../components/controls.tsx';
-import { formatAge } from '../../lib/format.ts';
+import { formatAge, plural } from '../../lib/format.ts';
 import { data, engineNow } from '../../state/data-store.ts';
 import { editForm, type FormState, signInProject } from '../../state/form.ts';
 import {
@@ -20,6 +20,7 @@ export function SignInFields({ formState }: { formState: FormState }) {
   const { window, userName, error } = useStore(signIn, wholeState);
   const projects = useStore(data, (state) => state.projects);
   const project = signInProject(formState, projects);
+  const customTesters = formState.customTesters;
   return (
     <FormSection title="Sign-in">
       {project?.signIns.map((user) => (
@@ -28,11 +29,14 @@ export function SignInFields({ formState }: { formState: FormState }) {
           projectId={project.id}
           user={user}
           unusedUserIds={formState.unusedUserIds}
+          customAssignedCount={
+            customTesters ? customTesters.filter((tester) => tester.signInAs === user.name).length : null
+          }
           isWindowOpen={window !== 'closed'}
         />
       ))}
       {window === 'closed' ? (
-        <NewUser hasUsers={!!project?.signIns.length} />
+        <NewUser hasUsers={!!project?.signIns.length} isCustomRoster={!!customTesters} />
       ) : (
         <OpenWindow window={window} userName={userName} />
       )}
@@ -47,15 +51,17 @@ export function SignInFields({ formState }: { formState: FormState }) {
 
 const wholeState = (state: SignInState) => state;
 
-function NewUser({ hasUsers }: { hasUsers: boolean }) {
+function NewUser({ hasUsers, isCustomRoster }: { hasUsers: boolean; isCustomRoster: boolean }) {
   const [name, setName] = useState('');
   const open = () => openSignInWindow(name.trim());
   return (
     <Row
       text={
-        hasUsers
-          ? 'Add a user for each role. Testers take turns and work at the same time.'
-          : 'Does the app need a sign-in? Sign in once yourself, also through SSO. Testers start from there.'
+        isCustomRoster
+          ? 'Add a saved user, then assign it to individual testers below.'
+          : hasUsers
+            ? 'Add a user for each role. Testers take turns and work at the same time.'
+            : 'Does the app need a sign-in? Sign in once yourself, also through SSO. Testers start from there.'
       }
     >
       <input
@@ -96,26 +102,38 @@ interface SavedUserProps {
   projectId: string;
   user: SignInUser;
   unusedUserIds: string[];
+  /** Non-null when custom testers are active: shows how many custom testers use this account. */
+  customAssignedCount: number | null;
   /** One window at a time. */
   isWindowOpen: boolean;
 }
 
-function SavedUser({ projectId, user, unusedUserIds, isWindowOpen }: SavedUserProps) {
+function SavedUser({ projectId, user, unusedUserIds, customAssignedCount, isWindowOpen }: SavedUserProps) {
   const { id, name, savedAt } = user;
   const isUsed = !unusedUserIds.includes(id);
   const age = formatAge(savedAt, engineNow());
   const toggle = () =>
     editForm({ unusedUserIds: isUsed ? [...unusedUserIds, id] : unusedUserIds.filter((other) => other !== id) });
+  const usageNote =
+    customAssignedCount !== null
+      ? customAssignedCount > 0
+        ? ` Assigned to ${plural(customAssignedCount, 'tester')}.`
+        : ' Not assigned.'
+      : !isUsed
+        ? ' Not used.'
+        : '';
   return (
     <Row
       text={
         <>
           <b style={{ fontWeight: 600, color: 'var(--tx)', overflowWrap: 'anywhere' }}>{name}</b>{' '}
           {age === 'now' ? 'Saved just now.' : `Saved ${age} ago.`}
-          {!isUsed && ' Not used.'}
+          {usageNote}
         </>
       }
-      control={<Switch isOn={isUsed} label={`Test as ${name}`} onToggle={toggle} />}
+      control={
+        customAssignedCount === null ? <Switch isOn={isUsed} label={`Test as ${name}`} onToggle={toggle} /> : undefined
+      }
     >
       <Action label={`Sign in again as ${name}`} onClick={() => openSignInWindow(name)} isDisabled={isWindowOpen}>
         Sign in again…

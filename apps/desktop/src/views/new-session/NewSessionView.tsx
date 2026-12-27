@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect } from 'react';
-import { type FormField, planTesters } from '../../lib/plan.ts';
+import { planTesters } from '../../lib/plan.ts';
 import { data } from '../../state/data-store.ts';
 import {
   effectiveTargetMode,
@@ -32,16 +32,17 @@ export function NewSessionView() {
   const input = toLaunchInput(formState);
   const plan = useLaunchPlan(input);
   // Until the engine has answered, Probe's own preview is shown.
-  const canPlan = formState.strategies.length > 0 && formState.viewports.length > 0;
+  const canPlan =
+    !!formState.customTesters?.length || (formState.strategies.length > 0 && formState.viewports.length > 0);
   const previewedTesters = canPlan
-    ? planTesters(formState.strategies, formState.viewports, input.testers, input.signInAs, input.customTesters)
+    ? planTesters(input.strategies, input.viewports, input.testers, input.signInAs, input.customTesters)
     : [];
   const testers = canPlan && plan?.testers.length === input.testers ? plan.testers : previewedTesters;
   const targetName =
     effectiveTargetMode(formState, projects) === 'project'
       ? (selectedProject(formState, projects)?.name ?? '')
       : formState.url;
-  useEffect(() => pointAt(formState.problem?.field), [formState.problem]);
+  useEffect(() => pointAt(formState.problem), [formState.problem]);
   return (
     <form
       className="ask"
@@ -103,9 +104,17 @@ export function NewSessionView() {
 }
 
 /** Brings the section that has to be corrected into view, with the focus in it. */
-function pointAt(field: FormField | null | undefined): void {
-  if (!field) return;
-  const section = document.querySelector(`[data-field=${field}]`);
+function pointAt(problem: FormState['problem']): void {
+  if (!problem) return;
+  if (problem.testerIndex !== undefined) {
+    const taskField = document.querySelector<HTMLElement>(`[data-tester-task="${problem.testerIndex}"]`);
+    if (taskField) {
+      taskField.focus();
+      return;
+    }
+  }
+  if (!problem.field) return;
+  const section = document.querySelector(`[data-field=${problem.field}]`);
   const control =
     section?.querySelector<HTMLElement>('input, textarea') ??
     section?.querySelector<HTMLElement>('button[aria-pressed=true], button');

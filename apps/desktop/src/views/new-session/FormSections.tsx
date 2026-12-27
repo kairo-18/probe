@@ -30,31 +30,40 @@ const VIEWPORTS: { id: ViewportName; name: string; size: string }[] = [
 const toggleItem = <T,>(list: readonly T[], item: T): T[] =>
   list.includes(item) ? list.filter((other) => other !== item) : [...list, item];
 
-export const InstructionsField = ({ formState }: { formState: FormState }) => (
-  <FormSection title="Instructions" field="instructions">
-    <label>
-      <span className="sr">Testing instructions</span>
-      <textarea
-        className="in"
-        rows={4}
-        value={formState.instructions}
-        onChange={(event) => editForm({ instructions: event.target.value })}
-        placeholder="Sign up the way a first-time visitor would, then try to break the form."
-        style={{ height: 'auto', padding: '9px 10px', resize: 'vertical', lineHeight: 1.5, display: 'block' }}
-      />
-    </label>
-    {!formState.instructions.trim() && (
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-        <span style={{ color: 'var(--tx3)' }}>Start from</span>
-        {STARTERS.map(({ name, instructions }) => (
-          <button key={name} type="button" className="b" onClick={() => startFrom(instructions)}>
-            {name}
-          </button>
-        ))}
-      </div>
-    )}
-  </FormSection>
-);
+export const InstructionsField = ({ formState }: { formState: FormState }) => {
+  const hasRosterContext = formState.isRosterExpanded || !!formState.customTesters;
+  return (
+    <FormSection title={hasRosterContext ? 'Shared instructions' : 'Instructions'} field="instructions">
+      <label>
+        <span className="sr">Testing instructions</span>
+        <textarea
+          className="in"
+          rows={4}
+          value={formState.instructions}
+          onChange={(event) => editForm({ instructions: event.target.value })}
+          placeholder="Sign up the way a first-time visitor would, then try to break the form."
+          style={{ height: 'auto', padding: '9px 10px', resize: 'vertical', lineHeight: 1.5, display: 'block' }}
+        />
+      </label>
+      {hasRosterContext && (
+        <span style={{ color: 'var(--tx3)', fontSize: 12 }}>
+          All testers receive these instructions. Individual tasks add to them (or leave blank if every tester has its
+          own task).
+        </span>
+      )}
+      {!formState.instructions.trim() && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+          <span style={{ color: 'var(--tx3)' }}>Start from</span>
+          {STARTERS.map(({ name, instructions }) => (
+            <button key={name} type="button" className="b" onClick={() => startFrom(instructions)}>
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+    </FormSection>
+  );
+};
 
 const STARTERS = [
   {
@@ -80,8 +89,13 @@ function startFrom(instructions: string): void {
   document.querySelector<HTMLElement>('[data-field=instructions] textarea')?.focus();
 }
 
-export const StrategyFields = ({ formState: { strategies } }: { formState: FormState }) => (
+export const StrategyFields = ({ formState: { strategies, customTesters } }: { formState: FormState }) => (
   <FormSection title="Strategies" field="strategies" gap={0}>
+    {customTesters && (
+      <span style={{ color: 'var(--tx3)', fontSize: 12, marginBottom: 6 }}>
+        Defaults for newly added testers. Existing custom testers keep their own strategies.
+      </span>
+    )}
     {STRATEGIES.map(({ id, name, description }) => {
       const isChosen = strategies.includes(id);
       return (
@@ -125,8 +139,13 @@ const CheckMark = ({ isChecked }: { isChecked: boolean }) => (
   </span>
 );
 
-export const ViewportFields = ({ formState: { viewports } }: { formState: FormState }) => (
+export const ViewportFields = ({ formState: { viewports, customTesters } }: { formState: FormState }) => (
   <FormSection title="Viewports" field="viewports">
+    {customTesters && (
+      <span style={{ color: 'var(--tx3)', fontSize: 12 }}>
+        Defaults for newly added testers. Existing custom testers keep their own viewports.
+      </span>
+    )}
     <SegmentedControl
       label="Viewports"
       value={viewports}
