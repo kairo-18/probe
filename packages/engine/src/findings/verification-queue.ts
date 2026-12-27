@@ -4,7 +4,7 @@ import { assertUrlInScope } from '../safety/network-scope.ts';
 import type { ProjectServers } from '../projects/project-servers.ts';
 import type { Store } from '../storage/store.ts';
 import type { SavedSignIns } from '../sign-in/saved-sign-ins.ts';
-import { verifyByReplay } from './replay-verification.ts';
+import { type ReplayRequest, verifyByReplay } from './replay-verification.ts';
 
 const MAX_CONCURRENT = 2;
 
@@ -22,6 +22,7 @@ export interface VerificationRequest {
   actions: ReplayAction[];
   /** Another deployment to replay against. The outcome is then returned but not saved. */
   otherUrl?: string;
+  regression?: ReplayRequest['regression'];
 }
 
 /** Replays findings in the background, a few at a time. */
@@ -30,6 +31,7 @@ export class VerificationQueue {
   /** Unfinished verifications, with the project each one needs. */
   private readonly unfinished = new Map<Promise<Finding>, string>();
   private readonly waiting: (() => void)[] = [];
+  private readonly idleTimers = new Map<string, NodeJS.Timeout>();
   private activeCount = 0;
 
   constructor(options: VerificationQueueOptions) {
@@ -39,11 +41,21 @@ export class VerificationQueue {
   verify(request: VerificationRequest): Promise<Finding> {
     const { store, projectServers } = this.options;
     const session = store.get('sessions', request.finding.sessionId);
+    clearTimeout(this.idleTimers.get(session.projectId));
+    this.idleTimers.delete(session.projectId);
     const verification = this.runWhenFree(() => this.replay(request, session));
     this.unfinished.set(verification, session.projectId);
     const finish = () => {
       this.unfinished.delete(verification);
-      projectServers.stopIfUnused(session.projectId);
+      // Leave a short gap for the next sequential Run all request.
+      const { projectId } = session;
+      if (this.usesProject(projectId)) return;
+      if (!request.regression || this.options.shutdown.aborted) return projectServers.stopIfUnused(projectId);
+      const timer = setTimeout(() => {
+        this.idleTimers.delete(projectId);
+        projectServers.stopIfUnused(projectId);
+      }, 1000);
+      this.idleTimers.set(projectId, timer.unref());
     };
     void verification.then(finish, finish);
     return verification;
@@ -55,6 +67,8 @@ export class VerificationQueue {
 
   async settled() {
     await Promise.allSettled(this.unfinished.keys());
+    for (const timer of this.idleTimers.values()) clearTimeout(timer);
+    this.idleTimers.clear();
   }
 
   private async runWhenFree<T>(job: () => Promise<T>) {
@@ -68,13 +82,13 @@ export class VerificationQueue {
     }
   }
 
-  private async replay({ finding, actions, otherUrl }: VerificationRequest, session: SessionSummary) {
+  private async replay({ finding, actions, otherUrl, regression }: VerificationRequest, session: SessionSummary) {
     const { store, signIns, shutdown, getBrowser } = this.options;
-    const isSaved = !otherUrl;
+    const isSaved = !otherUrl && !regression;
     const targetUrl = otherUrl || session.targetUrl;
     try {
       shutdown.throwIfAborted();
-      if (isSaved) await this.startProjectIfNeeded(session);
+      if (!otherUrl) await this.startProjectIfNeeded(session);
       // A signed-out replay would miss the bug, which would then look fixed.
       const signInState = session.isSignedIn ? await signIns.readWorkingState(session.projectId, targetUrl) : undefined;
       return await verifyByReplay(await getBrowser(), {
@@ -84,6 +98,7 @@ export class VerificationQueue {
         instructions: session.instructions,
         signInState,
         actions,
+        regression,
         onProgress: () => {
           if (isSaved) this.saveProgress(finding);
         },

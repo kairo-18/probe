@@ -6,6 +6,7 @@ import { Screenshot } from '../../components/Screenshot.tsx';
 import { formatClock, sentToText, SEVERITY_COLOR } from '../../lib/format.ts';
 import { openAgentDialog, openExportDialog } from '../../state/finding-dialogs.ts';
 import { triageSelected, verifyAgain } from '../../state/findings.ts';
+import { ui } from '../../state/ui.ts';
 import { replayFinding } from '../../state/replay.ts';
 
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
@@ -66,6 +67,25 @@ export function FindingDetail({ finding }: { finding: Finding }) {
           <div style={{ color: 'var(--tx2)' }}>{finding.verificationNote}</div>
         )}
         <FindingActions finding={finding} />
+        {(verification === 'Verified' || finding.wasVerified) && (
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button
+              className="b"
+              onClick={() =>
+                ui.set({
+                  dialog: { mode: 'saveCheck', id: finding.id, expectedText: finding.regression?.expectedText ?? '' },
+                })
+              }
+            >
+              {finding.regression ? 'Edit regression check' : 'Save regression check'}
+            </button>
+            {finding.regression && (
+              <span style={{ overflowWrap: 'anywhere' }}>
+                {finding.regression.lastRun?.status ?? 'Not run'} · Expect “{finding.regression.expectedText}”
+              </span>
+            )}
+          </div>
+        )}
       </div>
       <div
         style={{

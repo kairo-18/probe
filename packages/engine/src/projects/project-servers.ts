@@ -9,7 +9,7 @@ const POLL_INTERVAL_MS = 300;
 /** Runs the start command of projects under test while a session or a verification needs them. */
 export class ProjectServers {
   private readonly servers = new Map<string, ChildProcess>();
-  private readonly stopping = new Set<Promise<void>>();
+  private readonly stopping = new Map<string, Promise<void>>();
   private readonly shutdown: AbortSignal;
   private readonly isProjectInUse: (projectId: string) => boolean;
 
@@ -21,6 +21,7 @@ export class ProjectServers {
   /** Resolves once the project answers, starting it if it does not. Returns early when `isCancelled`. */
   async ensureReady(project: Project, isCancelled: () => boolean = () => false) {
     if (!project.startCommand || !project.path) return;
+    await this.stopping.get(project.id);
     const shouldGiveUp = () => this.shutdown.aborted || isCancelled();
 
     const deadline = Date.now() + READY_TIMEOUT_MS;
@@ -39,13 +40,13 @@ export class ProjectServers {
     if (!server || this.isProjectInUse(projectId)) return;
     this.servers.delete(projectId);
     const stopped = terminateProcessGroup(server);
-    this.stopping.add(stopped);
-    void stopped.finally(() => this.stopping.delete(stopped));
+    this.stopping.set(projectId, stopped);
+    void stopped.finally(() => this.stopping.delete(projectId));
   }
 
   async stopAll() {
     for (const projectId of this.servers.keys()) this.stopIfUnused(projectId);
-    await Promise.allSettled(this.stopping);
+    await Promise.allSettled(this.stopping.values());
   }
 
   private async start(projectId: string, command: string, cwd: string) {

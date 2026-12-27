@@ -50,11 +50,11 @@ function isOlderThan({ endedAt }: SessionSummary, ageMs: number) {
   return !!endedAt && Date.now() - endedAt > ageMs;
 }
 
-/** Accepted findings keep their recording as evidence. */
+/** Saved checks depend on their original session, even for untriaged findings. */
 function mustKeep(store: Store, session: SessionSummary) {
   return store
     .list('findings', session.id)
-    .some((finding) => finding.triage === 'accepted' || finding.verification === 'Verifying');
+    .some((finding) => finding.triage === 'accepted' || finding.verification === 'Verifying' || !!finding.regression);
 }
 
 function isProcessAlive(pid: number) {

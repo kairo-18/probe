@@ -86,6 +86,7 @@ test('CLI verifies persisted finding by label, accepts masked value, preserves a
   const d = await done(id);
   assert.equal(d.findings[0]?.verification, 'Verified', JSON.stringify(d.testers));
   assert.doesNotMatch(JSON.stringify(d), /mysecret/);
+  await assert.rejects(rpc('regression.save', { id: d.findings[0].id, expectedText: 'Valid' }), /masked values/);
   await rpc('finding.triage', { id: d.findings[0].id, triage: 'accepted' });
   await close();
   await checkFailedRetry(dataDir, d.findings[0].id);

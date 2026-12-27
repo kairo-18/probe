@@ -345,7 +345,19 @@ export type BugCheck =
   | { type: 'blankPage' }
   | { type: 'horizontalOverflow' };
 
+export interface Regression {
+  expectedText: string;
+  passedAt?: number;
+  lastRun?: {
+    at: number;
+    status: 'Passed' | 'Bug present' | 'Returned' | 'Needs review';
+    note: string;
+  };
+}
+
 export interface Finding {
+  wasVerified?: boolean;
+  regression?: Regression;
   id: string;
   /** Short per-session label used by the CLI: F1, F2 ... */
   label: string;
@@ -486,6 +498,9 @@ export interface RpcMethods {
   'session.resume': { params: { id: string; testerId?: string }; result: null };
   'session.stop': { params: { id: string; testerId?: string }; result: null };
   'session.steer': { params: { id: string; testerId: string; text: string }; result: SteerNote };
+  'regression.list': { params: { projectId: string }; result: Finding[] };
+  'regression.save': { params: { id: string; expectedText: string | null }; result: Finding };
+  'regression.run': { params: { id: string }; result: Finding };
   'finding.triage': { params: { id: string; triage: Triage }; result: Finding };
   /**
    * Replays the finding. With `url`, replays against another deployment and returns the outcome WITHOUT saving it.
