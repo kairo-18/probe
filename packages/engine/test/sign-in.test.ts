@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SessionTarget } from '@probe/contract';
 import { setup } from './helpers.ts';
@@ -48,9 +49,11 @@ type Probe = Awaited<ReturnType<typeof setup>>;
 
 async function signInAndSave({ rpc, signInPage }: Probe, url: string) {
   await rpc('signIn.open', { target: { mode: 'url', url } });
-  await signInPage().getByLabel('Password').fill('hunter2');
-  await signInPage().getByRole('button').click();
-  await signInPage().getByText('Orders').waitFor();
+  const page = await signInPage();
+  assert.equal(await page.evaluate(() => navigator.webdriver), false); // Google refuses an automated browser
+  await page.getByLabel('Password').fill('hunter2');
+  await page.getByRole('button').click();
+  await page.getByText('Orders').waitFor();
   return rpc('signIn.save', {});
 }
 
@@ -130,12 +133,17 @@ test('the sign-in window saves only a finished sign-in', async (t) => {
   await assert.rejects(rpc('session.launch', { ...input, target, useSignIn: true }), /no saved sign-in/);
   await assert.rejects(rpc('signIn.save', {}), /window is closed/);
 
+  const { projects } = await rpc('app.bootstrap', {});
+  await rpc('settings.update', { patch: { localOnly: true } });
+  await assert.rejects(rpc('signIn.open', { target: { mode: 'url', url: 'https://1.1.1.1' } }), /Local addresses/);
+  assert.deepEqual((await rpc('app.bootstrap', {})).projects, projects);
+
   const { id: projectId } = await rpc('signIn.open', { target });
   await assert.rejects(rpc('signIn.save', {}), /still the sign-in page/);
-  await signInPage().goto('about:blank');
+  await (await signInPage()).goto('about:blank');
   await assert.rejects(rpc('signIn.save', {}), /Go back to/);
   const closed = rpc('signIn.closed', {});
-  await signInPage().close();
+  await (await signInPage()).close();
   await closed;
   await assert.rejects(rpc('signIn.save', {}), /window is closed/);
 
@@ -150,6 +158,29 @@ test('the sign-in window saves only a finished sign-in', async (t) => {
   const moved = await rpc('project.update', { id: projectId, patch: { url: 'http://localhost:1' } });
   assert.equal(moved.signInSavedAt, null);
   assert.equal((await rpc('signIn.remove', { projectId })).signInSavedAt, null);
+});
+
+test('cancelling reaches a window that waits for the previous one to close', async (t) => {
+  const app = await startMemberApp(t);
+  const { rpc } = await setup(t, async (call) => {
+    await call('finish');
+  });
+  const target: SessionTarget = { mode: 'url', url: app.url };
+  await rpc('signIn.open', { target });
+  const reopened = assert.rejects(rpc('signIn.open', { target }), /cancelled/);
+  await new Promise((resolve) => setImmediate(resolve)); // the address check comes first
+  await rpc('signIn.cancel', {});
+  await reopened;
+  await assert.rejects(rpc('signIn.save', {}), /window is closed/);
+  const profiles = readdirSync(tmpdir()).filter((name) => name.startsWith(`probe-sign-in-${process.pid}-`));
+  assert.deepEqual(profiles, []);
+
+  // Of two requests at once, the last one wins, and one cancel ends it.
+  const replaced = assert.rejects(rpc('signIn.open', { target }), /cancelled|abort/i);
+  await rpc('signIn.open', { target });
+  await replaced;
+  await rpc('signIn.cancel', {});
+  await assert.rejects(rpc('signIn.save', {}), /window is closed/);
 });
 
 test('what is kept of a browser, and what counts as signing out', () => {

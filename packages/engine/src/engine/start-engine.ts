@@ -1,7 +1,8 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { Settings } from '@probe/contract';
-import { launchVisibleBrowser } from '../browser/launch-browser.ts';
+import { removeAbandonedProfiles } from '../browser/temporary-profile.ts';
+import { VisibleBrowser } from '../browser/visible-browser.ts';
 import { SharedBrowser } from '../browser/shared-browser.ts';
 import { VerificationQueue } from '../findings/verification-queue.ts';
 import type { HarnessAdapter } from '../harness/harness-adapter.ts';
@@ -24,7 +25,7 @@ export interface EngineOptions {
   harnesses?: HarnessAdapter[];
   verifyReplays?: Settings['verifyReplays'];
   /** Replaces the Keychain and the visible window of saved sign-ins, for tests. */
-  signIn?: Pick<SavedSignInsOptions, 'readKey' | 'launchVisibleBrowser'>;
+  signIn?: Pick<SavedSignInsOptions, 'readKey' | 'openVisibleBrowser'>;
 }
 
 export function defaultDataDir() {
@@ -37,6 +38,7 @@ export async function startEngine(options: EngineOptions) {
   const token = options.token || crypto.randomUUID();
   const shutdown = new AbortController();
 
+  removeAbandonedProfiles();
   const liveClients = new LiveClients();
   const store = new Store(dataDir, (message) => liveClients.broadcast(message));
   const browser = new SharedBrowser();
@@ -96,10 +98,13 @@ export async function startEngine(options: EngineOptions) {
   return { url: server.url, token, rpc, close };
 }
 
-type SignInServices = Omit<SavedSignInsOptions, 'readKey' | 'launchVisibleBrowser'>;
+type SignInServices = Omit<SavedSignInsOptions, 'readKey' | 'openVisibleBrowser'>;
 
 function createSignIns({ dataDir, signIn }: EngineOptions, services: SignInServices) {
-  const access = signIn ?? { readKey: createKeychainKeyReader(dataDir), launchVisibleBrowser };
+  const access = signIn ?? {
+    readKey: createKeychainKeyReader(dataDir),
+    openVisibleBrowser: (url: string, signal: AbortSignal) => VisibleBrowser.open(url, signal),
+  };
   return new SavedSignIns({ ...services, ...access });
 }
 

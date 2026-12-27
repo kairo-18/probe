@@ -143,7 +143,7 @@ Actions are stored with durable locators (role + name, then CSS), not snapshot r
 
 ## Saved sign-in
 
-1. `signIn.open` starts a separate visible browser with an empty profile. The user signs in, through SSO if needed: this window has no address limits, and no tester uses it.
+1. `signIn.open` starts the installed Chrome with an empty temporary profile, like any other program. Google refuses a sign-in in a browser started for automation, so Probe connects only to save (a debugging port on 127.0.0.1, open while the window is). The user signs in, through SSO if needed: this window has no address limits, and no tester uses it.
 2. `signIn.save` keeps the cookies of the site (its parent and sibling hosts too), and the local storage and IndexedDB of its origin. Cookies of the identity provider are left out. It is refused on a sign-in page, and when a new browser with this state is asked to sign in again.
 3. Every tester and every replay of a session launched with `useSignIn` starts from this copy. Changes that testers make to their cookies are not written back.
 4. Before the first tester, and before each verification, Probe opens the page on which the sign-in was saved. A password field, a sign-in address or another site means that it expired: the session ends with that reason, and the finding gets `Verification error`. A signed-out replay would otherwise make the bug look fixed.
@@ -159,7 +159,7 @@ One sign-in per project, bound to its origin, so replaying against another addre
 | Destructive actions | The tester is told not to delete, and controls whose name matches delete/remove account/etc. are refused unless the instructions mention them |
 | Secrets | Password fields and card numbers (Luhn) are masked before storage and before the model. Published processor test cards are not. The user's own instructions and steering notes reach the tester as typed; only the stored copy is masked: first by how people write passwords in sentences, then, once a tester types a value into a password field, by that exact value. A password that no pattern recognises stays stored until then. This does not depend on "Hide passwords and card numbers", which is about recordings. Real typed values stay in memory for in-session replays only; after a restart, `probe verify` takes them with `--value`. `Authorization` and `Cookie` are never stored |
 | Saved sign-in | See [Saved sign-in](#saved-sign-in). Encrypted with a key in the macOS Keychain, never sent to a client or model, its tokens masked in recordings while "Hide passwords and card numbers" is on. Controls and addresses that sign out are refused |
-| Local attackers | Loopback bind, random token, Origin check, artifact path containment |
+| Local attackers | Loopback bind, random token, Origin check, artifact path containment. While the sign-in window is open, its debugging port has no token: a program on this computer could connect, a web page cannot. The temporary profile is removed when the window closes, or at the next start after a crash |
 
 ## Storage
 
