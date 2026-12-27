@@ -44,8 +44,8 @@ export class PageActivity {
   }
 
   /** Waits until no request is in flight, or until the page has had long enough. */
-  async waitUntilSettled() {
-    const deadline = Date.now() + 1800;
+  async waitUntilSettled(longestMs = 1800) {
+    const deadline = Date.now() + longestMs;
     do {
       await sleep(70);
     } while (this.startTimes.size && Date.now() < deadline);

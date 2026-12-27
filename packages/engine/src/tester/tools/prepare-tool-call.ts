@@ -31,11 +31,12 @@ export async function prepareToolCall(
   context: ToolCallContext,
 ): Promise<PreparedToolCall> {
   const { ref, url, key, value, text } = args as Record<string, string>;
+  const { times, until } = args as { times?: number; until?: string };
   const resolved = ref ? await resolveSnapshotRef(tab.page, ref, context.snapshot) : null;
   if (resolved && isForbiddenDestructiveControl(resolved.label, context.instructions))
     throw Error('Destructive action blocked');
 
-  const input = { url, key, value, text, target: resolved?.locator } as ActionInput;
+  const input = { url, key, value, text, times, until, target: resolved?.locator } as ActionInput;
   const action = TOOLS[toolName]?.toAction?.(input);
   if (action?.do === 'goto') action.path = toPathOnTarget(action.path, context.targetUrl);
 

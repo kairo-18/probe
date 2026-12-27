@@ -4,6 +4,9 @@ import { bugChecksSchema, shortText, stepNumber } from './bug-check-schema.ts';
 
 // Changing a description here changes how testers behave: run the evaluation before and after (docs/EVALUATION.md).
 
+/** Enough for a menu or a form, and little enough to stay well within the time a step may take. */
+const MAX_KEY_REPEATS = 20;
+
 const ref = z.string().regex(/^(?:f\d+)?e\d+$/);
 
 const bugReportSchema = z.object({
@@ -32,6 +35,8 @@ export interface ActionInput {
   value: string;
   key: string;
   text: string;
+  times?: number;
+  until?: string;
   /** The element the ref points at. */
   target?: Locator;
 }
@@ -86,10 +91,19 @@ export const TOOLS: Record<string, ToolDefinition> = {
     toAction: ({ target, value }) => ({ do: 'select', target: required(target), value }),
   },
   press_key: {
-    description: 'Press Enter, Tab, etc., optionally on a control.',
-    input: z.object({ ref: ref.optional(), key: shortText }),
+    description:
+      'Press Enter, Tab, etc., optionally on a control. To move with Tab or an arrow key, do not call again for each stop: set until to the full name of the control to stop at, or times. With both, times is the limit. The result lists where focus went.',
+    input: z.object({
+      ref: ref.optional(),
+      key: shortText,
+      times: z.int().min(1).max(MAX_KEY_REPEATS).optional(),
+      until: shortText.optional(),
+    }),
     verb: 'press',
-    toAction: ({ target, key }) => ({ do: 'press', target, key }),
+    toAction: ({ target, key, times, until }) => {
+      if (until) return { do: 'press', target, key, times: times ?? MAX_KEY_REPEATS, until };
+      return { do: 'press', target, key, ...(times && times > 1 ? { times } : {}) };
+    },
   },
   go_back: {
     description: 'Browser Back.',

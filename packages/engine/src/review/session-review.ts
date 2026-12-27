@@ -75,7 +75,8 @@ function noteTestersCutShort({ testers }: Recording): ReviewNote[] {
 
 /** Controls that testers tried more than once without success, the most tried first. */
 function noteUnusableControls({ testers, actions }: Recording): ReviewNote[] {
-  const failed = actions.filter((action) => !action.ok && !/Stale ref|Repeated action/.test(action.detail));
+  // "Tab × 20": the keys were pressed, only the control named in until was not reached.
+  const failed = actions.filter((action) => !action.ok && !/Stale ref|Repeated action| × \d+$/.test(action.detail));
   const attemptsPerControl = Map.groupBy(failed, (action) => routeKey(action.path) + ' ' + action.target);
   return [...attemptsPerControl.values()]
     .filter((attempts) => attempts.length > 1)
@@ -94,17 +95,29 @@ function noteUnusableControls({ testers, actions }: Recording): ReviewNote[] {
 }
 
 function noteHeavyTabbing({ actions }: Recording): ReviewNote[] {
-  const tabPresses = actions.filter(
-    (action) => action.tool.name === 'press_key' && /^(Shift\+)?Tab$/.test(action.detail),
-  );
-  if (tabPresses.length < 20 || tabPresses.length < 0.15 * actions.length) return [];
+  const tabSteps = actions.filter(isTabStep);
+  const tabPresses = countPresses(tabSteps);
+  const allPresses = countPresses(actions);
+  if (tabPresses < 20 || tabPresses < 0.15 * allPresses) return [];
   return [
     {
       kind: 'keyboard',
-      at: positionOf(tabPresses[0]!),
-      text: `${percentage(tabPresses.length, actions.length)}% of actions (${tabPresses.length}) only pressed Tab. Testers had trouble reaching something by clicking, so parts of the page may be barely tested.`,
+      at: positionOf(tabSteps[0]!),
+      text: `${percentage(tabPresses, allPresses)}% of actions (${tabPresses}) only pressed Tab. Testers had trouble reaching something by clicking, so parts of the page may be barely tested.`,
     },
   ];
+}
+
+/** The detail of a key step is the key, and how often it was pressed: "Tab × 6". */
+function isTabStep({ tool, detail }: ProbeEvent) {
+  return tool.name === 'press_key' && /^(Shift\+)?Tab( × \d+)?$/.test(detail);
+}
+
+/** One step can press a key several times: it counts as that many actions. */
+function countPresses(actions: ProbeEvent[]) {
+  const pressesOf = ({ tool, detail }: ProbeEvent) =>
+    tool.name === 'press_key' ? Number(/ × (\d+)$/.exec(detail)?.[1] ?? 1) : 1;
+  return actions.reduce((total, action) => total + pressesOf(action), 0);
 }
 
 function noteNarrowExploration({ steps, map }: Recording): ReviewNote[] {

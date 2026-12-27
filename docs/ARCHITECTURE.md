@@ -116,6 +116,10 @@ Each tester has its own process, scratch directory and MCP token. The readiness 
 
 **Timeline notes:** every action accepts `saw`, a first-person remark that becomes its own note without an extra model turn.
 
+**Repeated keys:** `press_key` takes `until`, the full name of the control to stop at, and `times` (up to 20), so moving to a control 14 stops away costs one model turn instead of 14. With both, `times` is the limit. The page gets to react after each press, the result lists the controls that had focus on the way, and the step is stored and replayed as one action. Enter and Space cannot be repeated, because each press can activate something else, however the key is written (`Shift+Enter`, `Enter+Shift`). It ends early when a press changes the address.
+
+Names come from the browser's accessibility data, as in the page snapshot, also inside iframes and for the active option of a combobox (`aria-activedescendant`), which is looked up in the component that has focus. A focusable box without a role goes by its text, but has no name when there is a control in it: that text may be the name of the control. They are masked before they are shortened, and field values are left out. When `until` is not reached the step fails and says so. What is recorded depends on that: a reached control is stored by its full name, and a replay that does not get there fails too. Otherwise, and when the name has a secret in it, only the number of presses is stored, which replays like that many single presses. A replay looks at a finding's checks after each press, as it does between steps.
+
 **What a tester can click:** the compact page keeps refs for controls, canvas nodes (`group`), list options, elements with a hand cursor (marked `clickable`) and cells that hold only an icon.
 
 **Spreading out:** `coverage` and nudges say where the other testers are. After 40 steps on one page, and every 25 after that, Probe suggests moving on if others are there too or known pages are unopened.

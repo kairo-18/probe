@@ -5,6 +5,7 @@ import { SecretMask } from '../safety/secret-mask.ts';
 import { type BrowserState, findTokens } from './browser-state.ts';
 import { type ActivityListeners, type ActivityLogs, PageActivity } from './page-activity.ts';
 import { assertActionAllowed, findActionElement, type PageActionContext, performAction } from './page-actions.ts';
+import { isRepeatedKey, type KeyPresses, pressRepeatedly } from './repeated-key.ts';
 import { ScopeGuard } from './scope-guard.ts';
 
 const LARGEST_TOUCH_WIDTH = 768;
@@ -27,8 +28,15 @@ export interface BrowserTab {
   page: Page;
   mask: SecretMask;
   logs: ActivityLogs;
-  /** Performs one action and waits for the page to settle. Pass the element when it is already known. */
-  act: (action: ReplayAction, knownElement?: PageElement) => Promise<void>;
+  /**
+   * Performs one action and waits for the page to settle. Pass the element when it is already known.
+   * For a repeated key it returns where that led, otherwise null, and calls `afterEachPress` on the way.
+   */
+  act: (
+    action: ReplayAction,
+    knownElement?: PageElement,
+    afterEachPress?: () => Promise<void>,
+  ) => Promise<KeyPresses | null>;
   close: () => Promise<void>;
 }
 
@@ -54,18 +62,24 @@ export async function openTab(browser: Browser, options: OpenTabOptions): Promis
     mayNotSignOut: !!options.signInState,
   };
 
-  async function act(action: ReplayAction, knownElement?: PageElement) {
+  async function act(action: ReplayAction, knownElement?: PageElement, afterEachPress?: () => Promise<void>) {
     scopeGuard.blockedNavigation = '';
     const element = knownElement ?? (await findActionElement(page, action));
     await assertActionAllowed(actionContext, action, element);
+    let keyPresses: KeyPresses | null = null;
     try {
-      await performAction(actionContext, action, element);
-      await activity.waitUntilSettled();
+      if (isRepeatedKey(action))
+        keyPresses = await pressRepeatedly(actionContext, action, activity, element, afterEachPress);
+      else {
+        await performAction(actionContext, action, element);
+        await activity.waitUntilSettled();
+      }
     } catch (error) {
       scopeGuard.throwIfNavigationBlocked();
       throw error;
     }
     scopeGuard.throwIfNavigationBlocked();
+    return keyPresses;
   }
 
   return { page, mask, logs: activity.logs, act, close: () => context.close().catch(() => {}) };
