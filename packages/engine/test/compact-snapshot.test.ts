@@ -39,3 +39,14 @@ test('long native lists are cut, options that can be clicked are not', () => {
   assert.match(native, /Land 11"\n- option "Peru" \[selected\]\n- \(28 more options\)\n- text: End$/);
   assert.equal(compactSnapshot(list(' [ref=e5]')).split('\n').length, 40);
 });
+
+test('a second list with the same options keeps them, and which one is selected', () => {
+  const list = (name: string, selected: string) =>
+    [
+      `- generic [ref=e1]: ${name}`,
+      `- combobox "${name}" [ref=e2]:`,
+      ...['Ada', 'Bo'].map((port) => `  - option "${port}"${port === selected ? ' [selected]' : ''}`),
+    ].join('\n');
+  const text = compactSnapshot(list('From', 'Ada') + '\n' + list('To', 'Bo'));
+  assert.match(text, /"From"[\s\S]*"Ada" \[selected\][\s\S]*"Bo"\n[\s\S]*"To"[\s\S]*"Ada"\n[\s\S]*"Bo" \[selected\]/);
+});

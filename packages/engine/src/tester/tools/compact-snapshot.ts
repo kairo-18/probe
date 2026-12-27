@@ -69,13 +69,16 @@ function joinAddresses(lines: SnapshotLine[]) {
 /** Leaves out plain text that is the name of a control, or that the control or heading around it says already. */
 function dropRepeatedText(lines: SnapshotLine[]) {
   const controlNames = new Set(lines.filter(({ text }) => CONTROL_ROLES.test(text)).map(({ text }) => nameOf(text)));
-  const seenInside = new Set<string>();
+  /** Per control: two lists can offer the same options, and each has its own selected one. */
+  let seenInside = new Set<string>();
   let around: { name: string; depth: number } | null = null;
   return lines.filter(({ text, depth }) => {
     if (around && depth <= around.depth) around = null;
     const name = nameOf(text);
-    if (!around && name && (isUsable(text) || HEADING.test(text))) around = { name, depth };
-    else if (around && !isUsable(text)) {
+    if (!around && name && (isUsable(text) || HEADING.test(text))) {
+      around = { name, depth };
+      seenInside = new Set();
+    } else if (around && !isUsable(text)) {
       const ownText = name || unquote(/: (.+)$/.exec(text)?.[1] ?? '');
       const isRepeated = around.name.includes(ownText) || seenInside.has(ownText);
       seenInside.add(ownText);

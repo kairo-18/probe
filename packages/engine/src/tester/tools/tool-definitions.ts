@@ -14,7 +14,9 @@ const bugReportSchema = z.object({
   from_step: stepNumber,
   steps: z.array(shortText).min(1).max(50),
   actual: shortText.describe('Only what the page showed.'),
-  expected: shortText,
+  expected: shortText.describe(
+    'What the app itself says or promises, quoted, or what every visitor would expect. Never a rule you assume.',
+  ),
   checks: shownBugChecksSchema,
   title: shortText.describe('The defect that actual and checks prove, nothing more.'),
   severity: z.enum(['Critical', 'High', 'Medium', 'Low']),
