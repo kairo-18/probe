@@ -21,6 +21,98 @@ Each completed run atomically replaces the results file with all completed rows,
 - **Bug guide.** The shop serves its own bug guide. Testers and replays cannot load it (`blockedPaths`), and a run in which one could is thrown away.
 - Public addresses are allowed only in the temporary data folder of the evaluation. "Local addresses only" stays on in Probe.
 
+## Time to the first verified bug, 2026-12-27
+
+`pi:openai-codex/gpt-6-luna`, 3 testers, 5 minutes at most, 3 replays, one run at a time. Before = commit `7e8d6dc` (only the measuring was added), after = `cefc4ec`. **The goal was not fully reached: two of its quality conditions failed in the final set, and a third number is a point lower.**
+
+| Measure | Before | After | Goal |
+|---|---|---|---|
+| Toolshop: median time to first functional bug | 29.7 s | 27.7 s | Goal: 60 s or less. Met, and it was met before |
+| Toolshop: functional bugs per run | 1.4 | 2.0 | Met |
+| Toolshop: precision | 11 of 11 (100%) | 13 of 16 (81%) | **Missed.** 3 false claims, from 0 |
+| Toolshop: listed precision | 7 of 11 (64%) | 10 of 16 (63%) | **Missed** by one point |
+| Toolshop: input tokens per run | 559 k | 419 k | Met |
+| Toolshop, clean: false alarms | 1 | 0 | Met |
+| Skerry: seeded bugs per run, of 6 | 2.5 | 2.0 | **Missed.** One bug fewer in two runs |
+| Skerry: input tokens per run | 725 k | 269 k | Met |
+
+`node eval/compare.ts` prints these tables from `eval/baselines/first-bug-2026-12-27/` and `eval/toolshop/reviews.json`. Whenever a verdict was in doubt, it counts as false, before and after alike. With a mild reading of the three (each mentions a real symptom), precision after is still below the 100% before.
+
+### Every run
+
+Before:
+
+| Run | First functional bug | Functional bugs | Verified: listed, unlisted, false | Input tokens | Steps |
+|---|---|---|---|---|---|
+| before-skerry-1 | 18.2 s | F3 F4 | 2, 0, 0 | 654 k | 122 |
+| before-skerry-2 | 18.1 s | F2 F3 F4 | 3, 0, 0 | 796 k | 146 |
+| before-toolshop-1 | 29.1 s | T43 T8 | 2, 1, 0 | 337 k | 55 |
+| before-toolshop-2 | 25.9 s | T43 | 1, 2, 0 | 845 k | 97 |
+| before-toolshop-3 | 38.7 s | T8 | 1, 1, 0 | 774 k | 90 |
+| before-toolshop-4 | 29.7 s | T25 T43 T8 | 3, 0, 0 | 403 k | 60 |
+| before-toolshop-5 | none (300 s) | none | 0, 0, 0 | 436 k | 63 |
+| before-toolshop-clean-1 |  | none | 0, 0, 0 | 751 k | 86 |
+| before-toolshop-clean-2 |  | none | 0, 0, 1 | 1305 k | 128 |
+
+After:
+
+| Run | First functional bug | Functional bugs | Verified: listed, unlisted, false | Input tokens | Steps |
+|---|---|---|---|---|---|
+| after-skerry-1 | 29.2 s | F3 F4 | 2, 0, 0 | 345 k | 103 |
+| after-skerry-2 | 35.1 s | F3 F4 | 2, 0, 0 | 193 k | 80 |
+| after-toolshop-1 | 36 s | T25 T8 | 2, 1, 1 | 341 k | 90 |
+| after-toolshop-2 | 27.7 s | T25 T43 T8 | 3, 0, 0 | 323 k | 78 |
+| after-toolshop-3 | 51.5 s | T25 | 1, 0, 1 | 441 k | 103 |
+| after-toolshop-4 | 25 s | T2 T43 T8 | 3, 1, 1 | 449 k | 110 |
+| after-toolshop-5 | 25.9 s | T43 | 1, 1, 0 | 542 k | 136 |
+| after-toolshop-clean-1 |  | none | 0, 0, 0 | 1111 k | 201 |
+| after-toolshop-clean-2 |  | none | 0, 0, 0 | 729 k | 171 |
+
+Trials on the way, each on different code (1 to 6 in order), so they do not count for either side. In trial 1 the model provider dropped the connection of two testers.
+
+| Run | First functional bug | Functional bugs | Verified: listed, unlisted, false | Input tokens | Steps |
+|---|---|---|---|---|---|
+| trial-1-skerry-1 | 28.8 s | F3 F4 F6 | 3, 0, 0 | 506 k | 118 |
+| trial-1-toolshop-1 | 23.9 s | T43 | 1, 1, 0 | 573 k | 110 |
+| trial-2-skerry-1 | 26.7 s | F3 F4 F6 | 4, 0, 0 | 1080 k | 182 |
+| trial-2-toolshop-1 | 18.8 s | T2 T43 T8 | 3, 1, 0 | 929 k | 144 |
+| trial-3-skerry-1 | 34.5 s | F2 F4 | 2, 0, 0 | 352 k | 117 |
+| trial-3-toolshop-1 | 31 s | T43 T8 | 2, 1, 1 | 690 k | 135 |
+| trial-4-skerry-1 | 32.4 s | F1 F3 F4 F6 | 6, 0, 0 | 726 k | 163 |
+| trial-4-toolshop-1 | 24.4 s | T25 T40 T43 | 3, 0, 0 | 323 k | 81 |
+| trial-5-toolshop-clean-1 |  | none | 0, 0, 0 | 439 k | 106 |
+| trial-6-toolshop-1 | 34.7 s | T25 T8 | 2, 2, 0 | 431 k | 106 |
+| trial-6-toolshop-2 | 23 s | T43 | 1, 0, 0 | 279 k | 76 |
+
+These are 29 runs. The 30th and last was a `probe run` on Skerry, to see its output. No run was left out, no site refused a request, and no tester got the bug guide, used a demo account or created an account.
+
+### Where the time to the first bug goes
+
+Mean seconds of the runs that found one, as matched by the script (before: 4 runs, after: 5).
+
+| Part | Before | After |
+|---|---|---|
+| Startup: harness, browser, model session | 2.4 | 2.3 |
+| Model turns | 15.8 | 14.5 |
+| Browser actions | 1.2 | 1.4 |
+| Network | 2.8 | 2.2 |
+| Verification, 3 replays one after the other | 8.8 | 7.4 |
+
+Model turns are the largest part, and most turns were wasted on refusals: Probe refused 21 of 33 bug reports before, and 9 of 25 after.
+
+### What limits it
+
+- **Two runs on Skerry and five on Toolshop are few.** One bug more or less decides a condition. The four trials and two final runs with the new code found 3, 3, 2, 4, 2 and 2 of 6 bugs on Skerry, the two runs before found 2 and 3: this says neither better nor worse.
+- **False claims about a stated limit.** All three come from one product that allows "only one per customer". The model expects a violation, sees none, and reports one with a check that proves something else. The replays confirm the check, not the claim.
+- **Testers stop early.** Runs end after 80 to 124 s of 300, and Skerry now uses 37% of the tokens it did. There is room to test more.
+
+### What to try next
+
+1. Refuse a report whose checks were all true before the last action already, unless the report says that the action did nothing. This would have stopped one of the three false claims.
+2. Ask a tester once to go on when it finishes with most of its time and pages left. It should raise recall within the old token use.
+3. Measure Skerry with 10 runs a side. It is local and costs little, and only then can recall be compared.
+4. Start replays 2 and 3 together after the first one succeeded. It would save about 2 to 3 s, but needs care with apps that share state between visitors.
+
 ## Baseline, 2026-12-26
 
 | Harness and model | Seeded bugs found | Precision | Duplicates | Pages reached | Time | Input tokens (mostly cached) |
@@ -64,3 +156,9 @@ Raw results: `eval/baselines/`. In `oc-glm-3` the infants bug is labelled F5 bec
 | In two real sessions 19% of the steps pressed the same key as the step before, at about 2 s each | `press_key` takes `until` and `times` | Reaching a control 14 stops away: 3, 4 and 3 steps in 4.1, 5.9 and 4.2 s, from 16 to 17 steps and 23.3 s (3 runs each, `gpt-6-luna`). With `times` alone the model overshot: 5 to 7 steps. Skerry hardly needs the keyboard |
 | On a real canvas app, a third of all actions pressed Tab because canvas nodes had no ref | Keep refs for canvas nodes, options and hand-cursor elements | Not measured here: Skerry has no canvas |
 | On the same canvas app, all 10 `select_option` calls failed: custom dropdowns, stale refs and an option that did not exist | Open custom dropdowns, and name the options when one is missing | A task with one native and one custom dropdown: 3 steps and 3.4 s, from 6 steps and 8.2 s (3 runs each, `gpt-6-luna`). Skerry has native selects only: 3, 3 and 3 of 6 bugs, from 2, 2 and 2, and no false alarm on the clean app |
+| Error messages faded before the model answered, so correct reports were refused as false | `textVisible` also accepts what the page showed right after the last action. The replays still have to see it | Refused reports on Toolshop: 9 of 25, from 21 of 33 |
+| A reproduction began at the cart, which is empty in a fresh browser: 0 of 3 replays | When the first replay does not show the bug, everything since the first page is replayed instead, again with the full number of replays. Requests count from the first reported step only | Not measured alone |
+| Checks such as "the cell with $0.00" fitted 12 elements | The check is pinned to the element for which it holds, and refusals name the real text | Part of the refusals above |
+| Every turn repeated about 4,000 tokens (estimated) of tool schemas and rules, and pages named the same thing up to three times | Flat schemas without limits, remark rule once, no repeated text, long option lists cut, old pages shortened (PI) | Fixed part 1,900 tokens (measured). Input tokens per run: 25% fewer on Toolshop, 63% fewer on Skerry |
+| Forms took one turn per field, and three testers repeated the same test | Several `type` calls in one turn, and testers hear at once what others reported | Not measured alone |
+| A dropped connection to the model ended two testers | PI repeats the turn first | No tester was lost since |
