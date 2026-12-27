@@ -1,6 +1,7 @@
 import { memo, useMemo } from 'react';
 import type { ExplorationMap, MapNode } from '@probe/contract';
 import { Icon } from '../../components/icons.tsx';
+import { plural } from '../../lib/format.ts';
 import { connectorPath, isJourneyLeg, mapBounds, NODE_HEIGHT, NODE_WIDTH } from '../../lib/mapview.ts';
 import { useStore } from '../../state/store.ts';
 import { ui } from '../../state/ui.ts';
@@ -16,9 +17,11 @@ interface MapCanvasProps {
   /** The nodes of the highlighted journey, in order. */
   journeyNodeIds: string[] | null;
   testersByNode: Record<string, string>;
+  /** Bugs that were not dismissed. */
+  bugCounts: Record<string, number>;
 }
 
-export function MapCanvas({ map, selectedNode, journeyNodeIds, testersByNode }: MapCanvasProps) {
+export function MapCanvas({ map, selectedNode, journeyNodeIds, testersByNode, bugCounts }: MapCanvasProps) {
   const { canvasRef, view, startPanning, zoomBy, fit } = useMapViewport(map.nodes);
   const hiddenStatuses = useStore(ui, (state) => state.hiddenStatuses);
   const bounds = mapBounds(map.nodes);
@@ -67,6 +70,7 @@ export function MapCanvas({ map, selectedNode, journeyNodeIds, testersByNode }: 
             isSelected={node === selectedNode}
             opacity={nodeOpacity(node)}
             testerNames={testersByNode[node.id] ?? ''}
+            bugCount={bugCounts[node.id] ?? 0}
           />
         ))}
       </div>
@@ -122,24 +126,38 @@ function nodeBorderColor(node: MapNode, isSelected: boolean): string {
   return node.status === 'failed' ? 'var(--bug)' : 'var(--line2)';
 }
 
+/** On the upper edge of a node. */
+const badgeStyle = {
+  position: 'absolute',
+  top: -9,
+  color: 'var(--btx)',
+  fontSize: 11,
+  lineHeight: '16px',
+  fontWeight: 600,
+  padding: '0 6px',
+  borderRadius: 3,
+} as const;
+
 const NodeButton = memo(function NodeButton({
   node,
   isSelected,
   opacity,
   testerNames,
+  bugCount,
 }: {
   node: MapNode;
   isSelected: boolean;
   opacity: number;
   /** Testers that are here now. */
   testerNames: string;
+  bugCount: number;
 }) {
   const borderStyle = node.status === 'unexplored' ? 'dashed' : 'solid';
   return (
     <button
       onClick={() => ui.set({ selectedNodeId: node.id, showRightPanelWhenNarrow: true })}
       aria-pressed={isSelected}
-      title={node.name + '  ' + node.path}
+      title={node.name + '  ' + node.path + (bugCount ? '  ' + plural(bugCount, 'bug') : '')}
       style={{
         position: 'absolute',
         left: node.x,
@@ -171,22 +189,13 @@ const NodeButton = memo(function NodeButton({
         </span>
       </span>
       <span className="sr">{STATUS_LABELS[node.status]}</span>
+      {bugCount > 0 && node.kind === 'page' && (
+        <span style={{ ...badgeStyle, left: 6, background: 'var(--bug)' }}>{plural(bugCount, 'bug')}</span>
+      )}
       {testerNames && (
         <span
           className="e"
-          style={{
-            position: 'absolute',
-            right: 6,
-            top: -9,
-            maxWidth: 138,
-            background: 'var(--live)',
-            color: 'var(--btx)',
-            fontSize: 11,
-            lineHeight: '16px',
-            fontWeight: 600,
-            padding: '0 6px',
-            borderRadius: 3,
-          }}
+          style={{ ...badgeStyle, right: 6, maxWidth: bugCount ? 84 : 138, background: 'var(--live)' }}
         >
           {testerNames}
         </span>

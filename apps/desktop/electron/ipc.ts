@@ -7,6 +7,7 @@ interface NotificationRequest {
   title?: unknown;
   body?: unknown;
   findingId?: unknown;
+  sessionId?: unknown;
 }
 
 /** Answers what preload.ts exposes to the page. The page is not trusted: every argument is checked. */
@@ -42,6 +43,8 @@ function showNotification(mainWindow: MainWindow, request: NotificationRequest):
     mainWindow.focus();
     const findingId = textOr(request?.findingId, '');
     if (findingId) mainWindow.send('open-finding', findingId);
+    const sessionId = textOr(request?.sessionId, '');
+    if (sessionId) mainWindow.send('open-session', sessionId);
   });
   notification.show();
 }

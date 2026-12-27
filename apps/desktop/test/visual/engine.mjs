@@ -66,7 +66,7 @@ const steps = async (call, opts, message) => {
   await new Promise((r) => opts.signal.addEventListener('abort', r));
 };
 
-const app = await startSkerry({ port: 0 });
+let app = await startSkerry({ port: 0 });
 let engine = await startEngine({ dataDir, harnesses: [createScriptedHarness(script)] });
 await build({ root, logLevel: 'warn' });
 const web = await preview({ root, logLevel: 'warn', preview: { port: 0, host: '127.0.0.1' } });
@@ -165,6 +165,19 @@ try {
   await page.keyboard.press('3');
   await page.locator('article h2').waitFor();
   console.log('reconnected after an engine restart');
+
+  // The same address, with the bugs fixed. A replay may only call it gone after running every step.
+  await app.close();
+  app = await startSkerry({ port: Number(new URL(app.url).port), fixed: 'all' });
+  await page.getByRole('button', { name: /^Accepted/ }).click();
+  if (!(await page.locator('article h2').count())) await page.getByRole('button', { name: /^Open/ }).click();
+  await page.getByRole('button', { name: 'Check fix' }).click();
+  await page.getByText('Every replay ran the original steps').waitFor({ timeout: 30_000 });
+  await shot('10-fixed');
+  await page.getByRole('button', { name: /^All bugs/ }).click();
+  await page.getByRole('button', { name: /^Gone 1/ }).click();
+  await page.getByRole('button', { name: /Unknown booking reference/ }).waitFor();
+  console.log('a fixed bug is recognised');
   assert.deepEqual(
     errors.filter((e) => !/400|404|500|ERR_CONNECTION|WebSocket/.test(e)),
     [],

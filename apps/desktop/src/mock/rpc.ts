@@ -24,7 +24,8 @@ import {
   type MockWorld,
 } from './mock-world.ts';
 import { pushSession } from './playback.ts';
-import { toDetail, toSummaryWithTicks } from './recording.ts';
+import { listProjectBugs } from './project-bugs.ts';
+import { toDetail, toSummary, toSummaryWithTicks } from './recording.ts';
 
 const STORAGE_BYTES = 4.2 * 1024 ** 3;
 const VERIFICATION_MS = 2500;
@@ -77,6 +78,9 @@ export function createMockRpc(world: MockWorld, onLaunch: () => void): MockRpc {
       );
       return null;
     },
+
+    'project.bugs': ({ projectId }) =>
+      listProjectBugs(world.sessions.filter((session) => session.projectId === projectId)),
 
     // The window itself cannot be shown: it stays open until it is saved or cancelled.
     'signIn.open': ({ target, name }) => {
@@ -148,6 +152,12 @@ export function createMockRpc(world: MockWorld, onLaunch: () => void): MockRpc {
       world.push({ type: 'session.removed', id });
       return null;
     },
+    'session.rename': ({ id, name }) => {
+      const session = findSession(world, id);
+      session.name = name;
+      pushSession(world, session);
+      return toSummary(world, session);
+    },
     'session.pause': ({ id, testerId }) =>
       changeTesters(world, id, testerId, (tester) => {
         if (tester.status === 'running') tester.status = 'paused';
@@ -191,11 +201,20 @@ export function createMockRpc(world: MockWorld, onLaunch: () => void): MockRpc {
     },
     'finding.triage': ({ id, triage }) => updateFinding(world, id, { triage }),
     'finding.verify': ({ id }) => {
-      const verified = { verification: 'Verified', runsText: '3 of 3 replays', verificationNote: null } as const;
-      setTimeout(() => updateFinding(world, id, verified), VERIFICATION_MS);
+      // A bug that was sent to an agent counts as fixed.
+      const { sentHistory, verification, wasVerified = verification === 'Verified' } = findFinding(world, id).finding;
+      const isFixed = wasVerified && sentHistory.length > 0;
+      const result: Partial<Finding> = isFixed
+        ? { verification: 'No longer reproduces', runsText: '0 of 3 replays' }
+        : { verification: 'Verified', runsText: '3 of 3 replays' };
+      const patch = { ...result, wasVerified, verificationNote: null };
+      setTimeout(() => updateFinding(world, id, patch), VERIFICATION_MS);
       return updateFinding(world, id, { verification: 'Verifying', runsText: '0 of 3 replays' });
     },
     'finding.export': ({ ids, format }) => ({ text: exportText(world, ids, format) }),
+    'finding.openSource': () => {
+      throw new RpcFailure('mock', 'In the app, this opens the file in your editor.');
+    },
     'finding.agentPrompt': ({ id }) => ({ text: fixPrompt(world, id) }),
     'finding.send': ({ id, agent }) => {
       const { sentHistory } = findFinding(world, id).finding;

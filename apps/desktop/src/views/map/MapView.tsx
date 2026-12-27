@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { MapNode, ProbeEvent, SessionSummary, Tester } from '@probe/contract';
+import type { Finding, MapNode, ProbeEvent, SessionSummary, Tester } from '@probe/contract';
 import { EmptyState } from '../../components/EmptyState.tsx';
 import { isActive } from '../../lib/select.ts';
 import { data } from '../../state/data-store.ts';
@@ -19,6 +19,8 @@ export function MapView({ session }: { session: SessionSummary }) {
   }));
   const testersByNode = useMemo(() => locateTesters(session.testers, events), [session.testers, events]);
 
+  const bugCounts = useMemo(() => countBugs(map.nodes, findings), [map.nodes, findings]);
+
   if (!map.nodes.length)
     return (
       <EmptyState>
@@ -37,6 +39,7 @@ export function MapView({ session }: { session: SessionSummary }) {
           selectedNode={selectedNode}
           journeyNodeIds={journeyNodeIds}
           testersByNode={testersByNode}
+          bugCounts={bugCounts}
         />
       </div>
       {showInspector && (
@@ -48,6 +51,13 @@ export function MapView({ session }: { session: SessionSummary }) {
 
 const mostInterestingNode = (nodes: MapNode[]): MapNode =>
   nodes.find((node) => node.findingIds.length && node.kind === 'page') ?? nodes[0]!;
+
+function countBugs(nodes: MapNode[], findings: Finding[]): Record<string, number> {
+  const openIds = new Set(findings.filter(({ triage }) => triage !== 'dismissed').map(({ id }) => id));
+  return Object.fromEntries(
+    nodes.map(({ id, findingIds }) => [id, findingIds.filter((bug) => openIds.has(bug)).length]),
+  );
+}
 
 /** Names of the active testers by the node they are at. */
 function locateTesters(testers: Tester[], stepsByTester: Record<string, ProbeEvent[]>): Record<string, string> {

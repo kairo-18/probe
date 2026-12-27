@@ -1,7 +1,5 @@
-import { execFile } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
-import { promisify } from 'node:util';
 import type { FixAgentInfo } from '@probe/contract';
 import { shellQuote } from '../shared/shell-quote.ts';
 
@@ -41,12 +39,6 @@ exec ${shellQuote(agent.path)} ${promptFlag}"$(cat ${shellQuote(promptFile)})"
 `,
   );
   return script;
-}
-
-/** Opens the script in the system's terminal. */
-export async function openInTerminal(script: string) {
-  const opener = process.platform === 'darwin' ? 'open' : 'xdg-open';
-  await promisify(execFile)(opener, [script]);
 }
 
 /** Puts a `probe` command in <dataDir>/bin that uses this engine's CLI and data, and returns that folder. */

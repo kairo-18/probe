@@ -26,6 +26,10 @@ const active = (p: Page) =>
     const e = document.activeElement!;
     return e.getAttribute('aria-label') ?? e.textContent ?? e.tagName;
   });
+const stopAll = async (page: Page) => {
+  await page.getByRole('button', { name: 'Stop all' }).click();
+  await page.getByRole('button', { name: 'Stop testers' }).click();
+};
 const view = (p: Page) => p.locator('header [aria-selected=true]').textContent();
 
 const checks: Record<string, () => Promise<void>> = {
@@ -34,7 +38,7 @@ const checks: Record<string, () => Promise<void>> = {
     await p.keyboard.press('3');
     assert.match((await view(p))!, /Findings/);
     await p.keyboard.press('1');
-    await p.getByRole('button', { name: 'Stop all' }).click();
+    await stopAll(p);
     await p.getByText('Session stopped').waitFor();
     await p.waitForFunction(() => document.activeElement?.tagName !== 'BODY', null, { timeout: 2000 });
     await p.keyboard.press('4');
@@ -79,7 +83,7 @@ const checks: Record<string, () => Promise<void>> = {
     const stage = page.getByRole('img', { name: /browser at/ });
     await mock(page, 'startAction(0)');
     await page.getByRole('img', { name: /is clicking Test button/ }).waitFor();
-    await page.getByRole('button', { name: 'Stop all' }).click();
+    await stopAll(page);
     await page.getByText('Session stopped').waitFor();
     await page.waitForTimeout(400);
     assert.doesNotMatch((await stage.first().getAttribute('aria-label'))!, /is clicking/);
@@ -172,7 +176,7 @@ const checks: Record<string, () => Promise<void>> = {
   },
   async 'a rerun keeps its original token range when the limit changes'() {
     const page = await open('&state=subscription');
-    await page.getByRole('button', { name: /Phone checkout/ }).click();
+    await page.getByRole('button', { name: /^Phone checkout/ }).click();
     await page.getByRole('button', { name: 'Set up rerun' }).click();
     await page.getByText('Advanced settings').click();
     const limit = page.getByLabel('Token limit');
@@ -259,7 +263,7 @@ const checks: Record<string, () => Promise<void>> = {
     const launch = page.getByRole('button', { name: /^Launch/ });
     const isOn = () => page.getByRole('switch', { name: 'Test as User 1' }).getAttribute('aria-checked');
     const setUpRerun = async () => {
-      await page.getByRole('button', { name: 'Stop all' }).click();
+      await stopAll(page);
       await page.keyboard.press('3');
       await page.getByRole('button', { name: 'Set up rerun' }).click();
     };
@@ -307,6 +311,7 @@ const checks: Record<string, () => Promise<void>> = {
     for (const name of ['Admin', 'Member', 'Guest', 'Auditor']) await addUser(name);
     await launch.click();
     await page.getByRole('alert').getByText('4 users need at least 4 testers').waitFor();
+    await page.waitForFunction(() => document.activeElement?.matches('[data-field=testers] input')); // where to correct it
     await page.getByRole('switch', { name: 'Test as Auditor' }).click();
     await page.getByRole('switch', { name: 'Test as Guest' }).click();
     await plan.getByText('Admin · First-time visitor').waitFor();
@@ -314,7 +319,7 @@ const checks: Record<string, () => Promise<void>> = {
     await plan.getByText("--as='Admin,Member'").waitFor({ state: 'attached' });
     await launch.click();
     await page.getByRole('tab', { name: /Member · Edge cases/ }).waitFor();
-    await page.getByRole('button', { name: 'Stop all' }).click();
+    await stopAll(page);
     await page.keyboard.press('3');
     await page.getByRole('button', { name: 'Set up rerun' }).click();
     assert.deepEqual(await Promise.all(['Admin', 'Member', 'Guest', 'Auditor'].map(isOn)), [
@@ -387,6 +392,129 @@ const checks: Record<string, () => Promise<void>> = {
     await p.keyboard.press('0');
     await p.waitForTimeout(60);
     assert.ok(Math.abs((await n.boundingBox())!.x - a.x) < 2);
+  },
+  async 'stopping asks first, for one tester and for all'() {
+    const page = await open();
+    await page.getByRole('button', { name: 'Stop Wren' }).click();
+    assert.equal(await active(page), 'Keep running');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.getByText('Running', { exact: true }).count(), 3);
+    await page.getByRole('button', { name: 'Stop Wren' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Stop Wren' }).click();
+    await page.getByText('Stopped', { exact: true }).waitFor();
+    assert.equal(await page.getByText('Running', { exact: true }).count(), 2);
+    await stopAll(page);
+    await page.getByRole('region', { name: 'Run result' }).getByText('Run stopped').waitFor();
+    assert.equal(await page.getByLabel(/^Message/).count(), 0);
+  },
+  async 'a finished run says so once and leads to its findings'() {
+    const page = await open('&passes=1');
+    await mock(page, 'advance(400)');
+    await page.getByRole('region', { name: 'Run result' }).getByRole('button', { name: 'Review findings' }).click();
+    assert.match((await view(page))!, /Findings/);
+
+    await open('&passes=1').then(async (elsewhere) => {
+      await elsewhere.keyboard.press('4');
+      await mock(elsewhere, 'advance(400)');
+      const message = elsewhere.getByRole('status').filter({ hasText: 'Run complete · Book a crossing' });
+      await message.getByRole('button', { name: 'Review findings' }).click();
+      assert.match((await view(elsewhere))!, /Findings/);
+    });
+  },
+  async 'a fix is told apart from a bug that never reproduced'() {
+    const page = await open('&late');
+    await page.keyboard.press('3');
+    await page.getByRole('button', { name: 'Check fix' }).waitFor();
+    await page.keyboard.press('s');
+    await page.getByRole('button', { name: /^Send to Claude/ }).click();
+    await page.getByRole('button', { name: 'Check fix' }).click();
+    await page.getByText('Every replay ran the original steps').waitFor();
+    await page.getByRole('button', { name: /^All bugs/ }).click();
+    await page.getByRole('button', { name: /^Gone 1/ }).click();
+    await page.getByRole('button', { name: /Double-clicking Pay.*Gone/ }).click();
+    assert.equal(await page.locator('article h2').textContent(), 'Double-clicking Pay creates two bookings');
+  },
+  async 'the project lists a bug of several runs once'() {
+    const page = await open('&late');
+    await page.getByRole('button', { name: /^All bugs/ }).click();
+    const row = page.getByRole('button', { name: /Continue is hidden behind the fare bar/ });
+    await row.getByText('Still there').waitFor();
+    assert.equal(await row.count(), 1);
+    assert.match((await row.textContent())!, /2 runs/);
+  },
+  async 'a problem in the hidden settings opens them and takes the focus'() {
+    const page = await open('&late');
+    await page.keyboard.press('n');
+    await page.getByText('Advanced settings').click();
+    for (const name of [/^Exploratory/, /^Edge cases/, /^Responsive/])
+      await page.getByRole('checkbox', { name }).click();
+    await page.getByText('No testers yet').waitFor();
+    await page.getByText('Advanced settings').click();
+    await page.getByRole('button', { name: /^Launch/ }).click();
+    await page.getByRole('alert').getByText('Choose at least one strategy.').waitFor();
+    await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'checkbox');
+    assert.ok(await page.getByRole('checkbox', { name: /^Exploratory/ }).isVisible());
+  },
+  async 'a starter fills in the instructions, and is gone once there are some'() {
+    const page = await open('&state=empty');
+    await page.getByRole('button', { name: 'Break the forms' }).click();
+    assert.match(await page.getByLabel('Testing instructions').inputValue(), /^Find every form/);
+    assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA');
+    assert.equal(await page.getByRole('button', { name: 'Break the forms' }).count(), 0);
+  },
+  async 'the sidebar menu renames and deletes, by mouse and keyboard'() {
+    const page = await open();
+    await page.getByRole('button', { name: /^Phone checkout/ }).click({ button: 'right' });
+    await page.keyboard.press('Escape');
+    assert.equal(await page.getByRole('menu').count(), 0);
+    await page.getByRole('button', { name: 'Actions for Phone checkout' }).focus();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.activeElement?.textContent === 'Rename…');
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await active(page), 'Delete…');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.getByLabel('Session name').fill('Phone smoke test');
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: /^Phone smoke test/ }).waitFor();
+    await page.getByRole('button', { name: 'Actions for Book a crossing' }).click();
+    assert.equal(await page.getByRole('menuitem', { name: 'Delete…' }).count(), 0, 'not while it runs');
+  },
+  async 'the palette finds pages, stop, rerun and checks'() {
+    const page = await open('&late');
+    for (const [query, name] of [
+      ['stop', 'Stop all testers'],
+      ['rerun', 'Set up rerun of this session'],
+      ['checks', 'Regression checks in skerry-web'],
+      ['timetable', 'Page: Timetable /timetable'],
+    ] as const) {
+      await page.keyboard.press('Control+k');
+      await page.keyboard.type(query);
+      await page.getByRole('option', { name }).first().waitFor();
+      if (query !== 'timetable') await page.keyboard.press('Escape');
+    }
+    await page.keyboard.press('Enter');
+    await page.getByRole('heading', { name: 'Timetable' }).waitFor();
+  },
+  async 'evidence leads to the recorded request, and a screenshot enlarges'() {
+    const page = await open('&late');
+    await page.keyboard.press('3');
+    await page.getByRole('button', { name: 'Enlarge screenshot' }).click();
+    await page.getByRole('dialog').getByRole('img').waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await active(page), 'Enlarge screenshot');
+    await page.getByRole('button', { name: /^POST \/api\/bookings 201 934 ms/ }).click();
+    assert.match((await view(page))!, /Replay/);
+    assert.equal(await page.getByRole('tab', { name: 'Network' }).getAttribute('aria-selected'), 'true');
+  },
+  async 'a message can go to every tester'() {
+    const page = await open();
+    await page.getByRole('group', { name: 'Send to' }).getByRole('button', { name: 'All testers' }).click();
+    await page.getByLabel('Message all testers').fill('Try the back button');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByText('All testers will take this into account').waitFor();
+    await page.getByRole('tab', { name: /^Otis/ }).click();
+    await page.getByLabel('Action timeline').getByText('Try the back button').waitFor();
   },
   async 'timeline follows, but not once scrolled up'() {
     const p = await open('&late');

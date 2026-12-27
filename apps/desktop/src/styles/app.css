@@ -49,3 +49,19 @@ body{background:#18191B}
 .pb .ask>div{padding:20px!important}
 }
 @media(prefers-reduced-motion:no-preference){.pb button{transition:background-color .12s,color .12s,border-color .12s}}
+/* Actions of a sidebar row: shown when the row is pointed at, has focus, or is open. */
+.pb .menu-row{position:relative}
+.pb .menu-row .menu-button{position:absolute;right:4px;bottom:4px;height:24px;min-width:26px;padding:0;color:var(--tx3);background:var(--raise);opacity:0}
+.pb .menu-row:hover .menu-button,.pb .menu-row:focus-within .menu-button,.pb .menu-row:has([aria-current]) .menu-button{opacity:1}
+.pb .menu-row .menu-button:hover{color:var(--tx)}
+.pb .menu-item:hover,.pb .menu-item:focus{background:var(--bg)}
+.pb .danger{color:var(--bug)}
+.pb .b.danger{border-color:var(--bug)}
+.pb .stage-tile{min-width:0;display:flex;flex-direction:column;gap:6px;padding:6px;border:1px solid transparent}
+.pb .stage-tile:hover{border-color:var(--line2)}
+.pb .stage-tile[aria-current]{border-color:var(--live)}
+.pb .callout{border-left:3px solid;background:var(--raise);padding:9px 12px;overflow-wrap:anywhere}
+.pb .text-link{color:var(--tx);text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px;overflow-wrap:anywhere}
+.pb .text-link:hover{text-decoration-color:currentColor}
+.pb .menu-item{display:block;width:100%;min-height:28px;padding:4px 9px;white-space:nowrap}
+.pb .enlarge{position:relative;display:block;width:100%;height:100%;cursor:zoom-in}

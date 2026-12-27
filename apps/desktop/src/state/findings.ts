@@ -46,6 +46,10 @@ async function saveTriage(finding: Finding, triage: Triage): Promise<void> {
   }
 }
 
+export function openSource(finding: Finding): void {
+  client().call('finding.openSource', { id: finding.id }).catch(showError);
+}
+
 export function verifyAgain(finding: Finding): void {
   client().call('finding.verify', { id: finding.id }).then(updateFinding, showError);
 }

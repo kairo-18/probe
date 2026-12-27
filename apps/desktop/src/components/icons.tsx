@@ -50,6 +50,12 @@ export const SlidersIcon = () => (
   </Icon>
 );
 
+export const MoreIcon = () => (
+  <Icon style={{ strokeWidth: 2 }}>
+    <path d="M3.5 8h.01M8 8h.01M12.5 8h.01" />
+  </Icon>
+);
+
 export const GlobeIcon = () => (
   <Icon style={{ color: 'var(--tx3)' }}>
     <circle cx="8" cy="8" r="5.5" />

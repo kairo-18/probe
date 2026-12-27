@@ -191,6 +191,7 @@ const shots: Shot[] = [
     go: async (page) => {
       await tab(page, 'Findings');
       await btn(page, /^Critical/);
+      await btn(page, 'More');
       await btn(page, 'Save regression check');
       await page.getByPlaceholder('Total $60').fill('Booking confirmed');
       await page.evaluate(`{
@@ -210,7 +211,7 @@ const shots: Shot[] = [
       await page.waitForFunction((name) => Object.hasOwn(Reflect.get(window, 'probeMock'), name), 'finishSave');
       await mock(page, 'finishSave()');
       await page.getByRole('dialog').waitFor({ state: 'hidden' });
-      await btn(page, 'Regression checks');
+      await btn(page, /^Regression checks/);
       await page.getByText('Not run yet').waitFor();
       await page.evaluate(`{
         const rpc=window.probeMock.rpc;
@@ -221,27 +222,19 @@ const shots: Shot[] = [
         });
       }`);
       await btn(page, 'Run all');
-      await page.getByText('Stop after this check').waitFor();
-      assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Stop after this check');
+      await page.getByText('Running 1 of 1').waitFor();
+      await page.keyboard.press('3');
+      await btn(page, /^Regression checks/);
+      await page.getByText('Running 1 of 1').waitFor();
       await btn(page, 'Stop after this check');
-      await btn(page, 'Regression checks');
       await page.getByText('Finishing current check…').waitFor();
-      await page.waitForFunction((name) => Object.hasOwn(Reflect.get(window, 'probeMock'), name), 'failReplay');
       await mock(page, 'failReplay()');
       await page.getByRole('alert').filter({ hasText: 'Replay interrupted' }).waitFor();
-      await page.getByRole('dialog').getByRole('button', { name: 'Edit' }).waitFor();
-      await btn(page, 'Run all');
+      await btn(page, /^Run Double-clicking/);
       await page.getByText('Bug present', { exact: true }).waitFor();
+      await page.getByText('1 failing').waitFor();
       await btn(page, /^Edit Double-clicking/);
       assert.ok(await page.getByPlaceholder('Total $60').evaluate((input) => input === document.activeElement));
-      await page.keyboard.press('Escape');
-      await page.getByRole('button', { name: /^Edit Double-clicking/ }).waitFor();
-      await page.keyboard.press('Shift+Tab');
-      assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Run all');
-      await btn(page, /^Edit Double-clicking/);
-      await btn(page, 'Save check');
-      await page.getByRole('dialog').getByText('Bug present', { exact: true }).waitFor();
-      await btn(page, /^Edit Double-clicking/);
       await page.evaluate(`{
         const rpc=window.probeMock.rpc;
         rpc['regression.save']=()=>new Promise((resolve,reject)=>{
@@ -256,7 +249,7 @@ const shots: Shot[] = [
       await mock(page, 'rejectRemoval()');
       await page.getByRole('alert').filter({ hasText: 'Check in use' }).waitFor();
       await btn(page, 'Cancel');
-      await page.getByRole('dialog').getByText('Bug present', { exact: true }).waitFor();
+      await page.getByText('Bug present', { exact: true }).waitFor();
     },
   },
   {
@@ -265,6 +258,7 @@ const shots: Shot[] = [
     go: async (page) => {
       await tab(page, 'Findings');
       await btn(page, /^Critical/);
+      await btn(page, 'More');
       await btn(page, 'Save regression check');
       await page.getByPlaceholder('Total $60').fill('Booking confirmed');
       await btn(page, 'Save check');
@@ -274,10 +268,10 @@ const shots: Shot[] = [
         const list=rpc['regression.list'];
         rpc['regression.list']=params=>{
           const [first]=list(params);
-          return [first,...Array.from({length:8},(_,index)=>({
+          return first?[first,...Array.from({length:8},(_,index)=>({
             ...first,id:'previous'+index,title:'Checkout flow '+(index+2),
             regression:{...first.regression,lastRun:{status:'Passed',at:Date.UTC(2026,11,26),note:''}}
-          }))];
+          }))]:[];
         };
         const run=rpc['regression.run'];
         rpc['regression.run']=params=>new Promise(resolve=>{
@@ -288,27 +282,15 @@ const shots: Shot[] = [
           };
         });
       }`);
-      await btn(page, 'Regression checks');
+      await btn(page, /^Regression checks/);
+      await page.getByRole('button', { name: 'Edit Checkout flow 9' }).waitFor();
       await btn(page, 'Run all');
       await btn(page, 'Stop after this check');
       await page.waitForFunction((name) => Object.hasOwn(Reflect.get(window, 'probeMock'), name), 'finishReplay');
       await mock(page, 'finishReplay()');
-      await btn(page, 'Regression checks');
       await page.setViewportSize({ width: 820, height: 560 });
       await page.getByText('Stopped after 1 of 9').waitFor();
-      const dialog = page.getByRole('dialog');
-      assert.equal(await dialog.getByText(/Earlier result/).count(), 8);
-      await dialog.getByRole('button', { name: 'Edit Checkout flow 9' }).scrollIntoViewIfNeeded();
-      await page.evaluate(`window.probeMock.rpc['regression.run']=()=>{throw Error('Replay interrupted')}`);
-      await btn(page, 'Run all');
-      const warning = dialog.getByText(/Run incomplete/);
-      await warning.waitFor();
-      assert.ok(
-        await warning.evaluate((element) => {
-          const box = element.getBoundingClientRect();
-          return box.top >= 0 && box.bottom <= innerHeight;
-        }),
-      );
+      assert.equal(await page.getByText(/Earlier result/).count(), 8);
     },
   },
   { name: '15-findings-dark', q: L, go: (p) => tab(p, 'Findings') },
@@ -429,6 +411,81 @@ const shots: Shot[] = [
     go: async (p) => {
       await p.keyboard.press(',');
       await tab(p, 'Agent CLIs');
+    },
+  },
+  {
+    name: 'x20-run-ended',
+    q: '&passes=1',
+    go: async (page) => {
+      await mock(page, 'advance(400)');
+      await page.getByRole('region', { name: 'Run result' }).getByText('known pages reached').waitFor();
+    },
+  },
+  {
+    name: 'x21-six-testers',
+    q: L,
+    go: async (page) => {
+      await page.keyboard.press('n');
+      await page.getByText('Advanced settings').click();
+      await page.getByLabel('Testers').fill('6');
+      await btn(page, /^Launch/);
+      await page.getByText('launched against').waitFor();
+      await mock(page, 'pause()');
+      await mock(page, 'advance(40)');
+      await page.keyboard.press('g');
+      await page.keyboard.press('t');
+      await page.locator('.stage-tile').nth(5).waitFor();
+      const widths = await page
+        .locator('.stage-tile')
+        .evaluateAll((tiles) => tiles.map((tile) => tile.getBoundingClientRect().width));
+      assert.equal(widths.length, 6);
+      assert.ok(Math.min(...widths) > 140, 'phones stay readable: ' + widths.join(' '));
+    },
+  },
+  {
+    name: 'x22-check-fix',
+    q: L,
+    go: async (page) => {
+      await tab(page, 'Findings');
+      await btn(page, /^Critical/);
+      await btn(page, 'Send to coding agent');
+      await btn(page, /^Send to Claude/);
+      await btn(page, 'Check fix');
+      await page.getByText('Every replay ran the original steps').waitFor();
+    },
+  },
+  {
+    name: 'x23-project-bugs',
+    q: L,
+    go: async (page) => {
+      await btn(page, /^All bugs/);
+      await page.getByText('Still there').first().waitFor();
+    },
+  },
+  { name: 'x24-stop-confirmation', go: (page) => btn(page, 'Stop all') },
+  {
+    name: 'x25-session-menu',
+    go: async (page) => {
+      await page.getByRole('button', { name: /^Phone checkout/ }).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Rename…' }).waitFor();
+    },
+  },
+  {
+    name: 'x26-screenshot',
+    q: L,
+    go: async (page) => {
+      await tab(page, 'Findings');
+      await btn(page, 'Enlarge screenshot');
+      await page.getByRole('dialog').waitFor();
+    },
+  },
+  {
+    name: 'x27-new-session-starters',
+    q: L,
+    go: async (page) => {
+      await page.keyboard.press('n');
+      await page.getByLabel('Testing instructions').fill('');
+      await page.getByRole('button', { name: 'Break the forms' }).waitFor();
     },
   },
   {

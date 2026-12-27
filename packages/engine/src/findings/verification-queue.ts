@@ -130,9 +130,9 @@ export class VerificationQueue {
   /** The user may have triaged or sent the finding while it was replayed: keep that. */
   private saveProgress(finding: Finding) {
     const { store } = this.options;
-    const { verification, verificationNote, replays, runsText } = finding;
+    const { verification, verificationNote, replays, runsText, checkedAt } = finding;
     const saved = store.updateFinding(finding.id, (current) => {
-      Object.assign(current, { verification, verificationNote, replays, runsText });
+      Object.assign(current, { verification, verificationNote, replays, runsText, checkedAt });
     });
     Object.assign(finding, saved);
   }

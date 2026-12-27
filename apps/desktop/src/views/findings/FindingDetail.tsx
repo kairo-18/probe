@@ -1,13 +1,11 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import type { Finding } from '@probe/contract';
-import { Icon } from '../../components/icons.tsx';
-import { PageStage } from '../../components/PageStage.tsx';
-import { Screenshot } from '../../components/Screenshot.tsx';
+import { FindingScreenshot } from '../../components/FindingScreenshot.tsx';
 import { formatClock, sentToText, SEVERITY_COLOR } from '../../lib/format.ts';
-import { openAgentDialog, openExportDialog } from '../../state/finding-dialogs.ts';
-import { triageSelected, verifyAgain } from '../../state/findings.ts';
 import { ui } from '../../state/ui.ts';
-import { replayFinding } from '../../state/replay.ts';
+import { FindingActions } from './FindingActions.tsx';
+import { FindingEvidence } from './FindingEvidence.tsx';
+import { isGoodNews, VerdictNote } from './Verdict.tsx';
 
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
   <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
@@ -41,7 +39,7 @@ export function FindingDetail({ finding }: { finding: Finding }) {
       <div style={{ padding: '20px 28px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', fontSize: 12.5, color: 'var(--tx2)' }}>
           <span style={{ color: SEVERITY_COLOR[finding.severity], fontWeight: 600 }}>{finding.severity}</span>
-          <span className={verification === 'Verified' ? 'verified' : ''}>
+          <span className={isGoodNews(finding) ? 'verified' : ''}>
             {verification}, {finding.runsText}
           </span>
           <span>
@@ -64,28 +62,13 @@ export function FindingDetail({ finding }: { finding: Finding }) {
         >
           {finding.title}
         </h2>
-        {verification !== 'Verifying' && finding.verificationNote && (
-          <div style={{ color: 'var(--tx2)' }}>{finding.verificationNote}</div>
-        )}
+        <VerdictNote finding={finding} />
         <FindingActions finding={finding} />
-        {(verification === 'Verified' || finding.wasVerified) && (
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-            <button
-              className="b"
-              onClick={() =>
-                ui.set({
-                  dialog: { mode: 'saveCheck', id: finding.id, expectedText: finding.regression?.expectedText ?? '' },
-                })
-              }
-            >
-              {finding.regression ? 'Edit regression check' : 'Save regression check'}
-            </button>
-            {finding.regression && (
-              <span style={{ overflowWrap: 'anywhere' }}>
-                {finding.regression.lastRun?.status ?? 'Not run'} · Expect “{finding.regression.expectedText}”
-              </span>
-            )}
-          </div>
+        {finding.regression && (
+          <span style={{ overflowWrap: 'anywhere', color: 'var(--tx2)' }}>
+            Regression check: {finding.regression.lastRun?.status ?? 'Not run'} · Expect “
+            {finding.regression.expectedText}”
+          </span>
         )}
       </div>
       <div
@@ -98,21 +81,14 @@ export function FindingDetail({ finding }: { finding: Finding }) {
           borderBottom: '1px solid var(--line)',
         }}
       >
-        <PageStage
-          key={finding.id}
-          w={viewport.w}
-          h={viewport.h}
-          box={finding.box}
-          isBug
-          tag={finding.note}
-          alt={'Screenshot of ' + finding.path + '. ' + finding.note}
+        <button
+          className="enlarge"
+          aria-label="Enlarge screenshot"
+          title="Enlarge"
+          onClick={() => ui.set({ dialog: { mode: 'screenshot', id: finding.id } })}
         >
-          <Screenshot
-            sessionId={finding.sessionId}
-            file={finding.screenshot}
-            emptyText="No screenshot was stored with this bug"
-          />
-        </PageStage>
+          <FindingScreenshot finding={finding} />
+        </button>
       </div>
       <div
         style={{
@@ -136,67 +112,9 @@ export function FindingDetail({ finding }: { finding: Finding }) {
           </ol>
         </Section>
         <Section title="Evidence">
-          <div className="m" style={{ display: 'flex', flexDirection: 'column', gap: 6, color: 'var(--tx2)' }}>
-            {finding.evidence.map((line, index) => (
-              <span key={index}>{line}</span>
-            ))}
-          </div>
-          {finding.where && (
-            <div style={{ marginTop: 12, color: 'var(--tx2)' }}>
-              Likely source{' '}
-              <span className="m" style={{ color: 'var(--tx)' }}>
-                {finding.where}
-              </span>
-            </div>
-          )}
+          <FindingEvidence finding={finding} />
         </Section>
       </div>
     </article>
-  );
-}
-
-function FindingActions({ finding }: { finding: Finding }) {
-  const { triage, verification, sentHistory } = finding;
-  const mayBeFixed = verification === 'Verified' && sentHistory.length > 0;
-  const canVerifyAgain = (verification !== 'Verifying' && verification !== 'Verified') || mayBeFixed;
-  return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-      <button
-        className={'b' + (triage === 'accepted' ? '' : ' p')}
-        onClick={() => triageSelected('accepted')}
-        title="A"
-      >
-        {triage === 'accepted' ? 'Reopen' : 'Accept'}
-      </button>
-      <button className="b" onClick={() => triageSelected('dismissed')} title="D">
-        {triage === 'dismissed' ? 'Reopen' : 'Dismiss'}
-      </button>
-      <button className="b" onClick={() => openAgentDialog(finding)} title="S">
-        Send to coding agent
-      </button>
-      <button className="b jump" onClick={() => replayFinding(finding)} title="R">
-        <Icon name="play" />
-        Replay from {formatClock(finding.t)}
-      </button>
-      {canVerifyAgain && (
-        <button className="b" onClick={() => verifyAgain(finding)}>
-          Verify again
-        </button>
-      )}
-      <button className="b" popoverTarget="finding-more">
-        More
-      </button>
-      <div key={finding.id} id="finding-more" popover="auto">
-        <button
-          className="b"
-          popoverTarget="finding-more"
-          popoverTargetAction="hide"
-          onClick={() => openExportDialog([finding.id])}
-          title="E"
-        >
-          Export
-        </button>
-      </div>
-    </div>
   );
 }

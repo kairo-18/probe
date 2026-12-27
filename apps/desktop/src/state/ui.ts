@@ -1,7 +1,7 @@
 import type { FindingFilter } from '../lib/select.ts';
 import type { ViewId } from '../lib/shortcuts.ts';
 import type { MapViewport } from '../lib/mapview.ts';
-import { pushToast, type Toast } from '../lib/toasts.ts';
+import { pushToast, type Toast, type ToastKind } from '../lib/toasts.ts';
 import { createStore } from './store.ts';
 
 const NARROW_WINDOW_WIDTH = 1024;
@@ -10,12 +10,24 @@ const SAVE_DELAY_MS = 200;
 const STORAGE_KEY = 'probe.ui';
 
 export type Dialog =
-  | { mode: 'checks'; id: string }
-  | { mode: 'saveCheck'; projectId?: string; id: string; expectedText: string }
+  | { mode: 'saveCheck'; id: string; expectedText: string }
   | { mode: 'agent'; ids: string[]; choice: string; text: string | null }
   | { mode: 'export'; ids: string[]; choice: string; text: string | null }
   | { mode: 'project'; id: string }
-  | { mode: 'delete'; id: string };
+  | { mode: 'delete'; id: string }
+  | { mode: 'rename'; id: string }
+  | { mode: 'screenshot'; id: string }
+  /** Without a tester: all testers of the session. */
+  | { mode: 'stop'; sessionId: string; testerId?: string };
+
+/** A menu of the sidebar, opened with the right mouse button or its "…" button. */
+export interface SidebarMenu {
+  kind: 'session' | 'project';
+  id: string;
+  x: number;
+  y: number;
+}
+export type ProjectTab = 'bugs' | 'checks';
 export type SettingsTab = 'providers' | 'agentClis' | 'testing' | 'storage' | 'appearance' | 'shortcuts';
 
 // ---------- panel sizes ----------
@@ -83,6 +95,9 @@ export interface UiState {
   // Selection
   sessionId: string | null;
   testerIndex: number;
+  /** The project whose page is open. */
+  projectId: string | null;
+  projectTab: ProjectTab;
   selectedFindingId: string | null;
 
   // Live
@@ -92,6 +107,8 @@ export interface UiState {
   dockTab: 'console' | 'network';
   timelineFilter: 'all' | 'act' | 'obs';
   steerText: string;
+  /** The message goes to every tester that still runs. */
+  steerAll: boolean;
 
   // Replay
   inspectorTab: 'screenshots' | 'toolCall' | 'console' | 'network';
@@ -109,6 +126,7 @@ export interface UiState {
   settingsTab: SettingsTab;
   toasts: Toast[];
   dialog: Dialog | null;
+  menu: SidebarMenu | null;
   /** The command palette: what was typed and which result is highlighted. */
   palette: { query: string; index: number } | null;
 }
@@ -131,12 +149,15 @@ export const ui = createStore<UiState>({
   expandedProjects: savedLayout.openP ?? {},
   sessionId: null,
   testerIndex: 0,
+  projectId: null,
+  projectTab: 'bugs',
   selectedFindingId: null,
   pinnedStep: null,
   showAllTesters: false,
   dockTab: 'console',
   timelineFilter: 'all',
   steerText: '',
+  steerAll: false,
   inspectorTab: 'screenshots',
   verificationFilter: '',
   findingFilter: 'open',
@@ -147,6 +168,7 @@ export const ui = createStore<UiState>({
   settingsTab: 'providers',
   toasts: [],
   dialog: null,
+  menu: null,
   palette: null,
 });
 
@@ -225,8 +247,13 @@ export const setWindowWidth = (windowWidth: number): void =>
 
 // ---------- toasts ----------
 let nextToastId = 1;
-export function showToast(text: string, action?: Toast['action'], color = 'var(--live)', bug = false): void {
-  const toast: Toast = { id: nextToastId++, text, color, bug, ...(action ? { action } : {}) };
+export function showToast(
+  text: string,
+  action?: Toast['action'],
+  color = 'var(--live)',
+  kind: ToastKind = 'answer',
+): void {
+  const toast: Toast = { id: nextToastId++, text, color, kind, ...(action ? { action } : {}) };
   ui.set((state) => ({ toasts: pushToast(state.toasts, toast) }));
 }
 

@@ -16,7 +16,7 @@ interface LaunchPanelProps {
 
 /** What will run, what it will use, and the button that starts it. */
 export function LaunchPanel({ formState, input, model, plan, testers, targetName, loading }: LaunchPanelProps) {
-  const { launching, error, maxMinutes } = formState;
+  const { launching, problem, maxMinutes } = formState;
   return (
     <aside
       className="plan"
@@ -37,6 +37,9 @@ export function LaunchPanel({ formState, input, model, plan, testers, targetName
         {targetName.trim() && targetName + ' · '}Up to {maxMinutes} min
       </span>
       <div>
+        {!testers.length && (
+          <div style={{ color: 'var(--warn)' }}>No testers yet. Choose a strategy and a viewport.</div>
+        )}
         {testers.map((tester) => (
           <div
             key={tester.name}
@@ -78,9 +81,9 @@ export function LaunchPanel({ formState, input, model, plan, testers, targetName
         </pre>
       </details>
       <span style={{ flex: 1 }} />
-      {error && (
+      {problem && (
         <div role="alert" style={{ color: 'var(--warn)', overflowWrap: 'anywhere' }}>
-          {error}
+          {problem.message}
         </div>
       )}
       <button className="b p" type="submit" disabled={launching || !model} style={{ height: 36, flex: 'none' }}>

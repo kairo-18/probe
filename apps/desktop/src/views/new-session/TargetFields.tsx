@@ -19,7 +19,7 @@ export function TargetFields({ formState }: { formState: FormState }) {
   const projects = selectableProjects(allProjects);
   const mode = effectiveTargetMode(formState, allProjects);
   return (
-    <FormSection title="Target">
+    <FormSection title="Target" field="target">
       <SegmentedControl
         label="Target type"
         value={mode}

@@ -22,9 +22,9 @@ export function useKeyboard(): void {
 
 function handleKeyDown(event: KeyboardEvent): void {
   if (event.defaultPrevented || event.isComposing) return;
-  const { view, palette, dialog } = ui.get();
+  const { view, palette, dialog, menu } = ui.get();
   const pressed = { key: event.key, meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey };
-  const isOverlayOpen = !!(palette || dialog);
+  const isOverlayOpen = !!(palette || dialog || menu);
   const action = matchShortcut(pressed, view, focusKind(document.activeElement), isOverlayOpen);
   if (action === 'launch') {
     event.preventDefault();

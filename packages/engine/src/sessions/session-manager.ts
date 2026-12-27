@@ -69,7 +69,8 @@ export class SessionManager {
     const users = findSavedUsers(project.signIns, request.signInAs ?? []);
     const input = { ...request, signInAs: users.map((user) => user.name) };
     const { testers: testerPlans } = createLaunchPlan(input, targetUrl, model);
-    const session = createSession({ input, project, targetUrl, model, testerPlans });
+    const usedNames = store.listProjectSessions(project.id).map((known) => known.name);
+    const session = createSession({ input, project, targetUrl, model, testerPlans, usedNames });
     const activeSession = this.activate(session, { input, model, settings });
 
     void this.prepareTarget(project, activeSession).then(
@@ -104,6 +105,14 @@ export class SessionManager {
   /** The live session while its testers run, otherwise the stored copy. */
   getSession(sessionId: string) {
     return this.activeSessions.get(sessionId)?.session ?? this.options.store.get('sessions', sessionId);
+  }
+
+  renameSession(sessionId: string, name: string) {
+    const session = this.getSession(sessionId);
+    if (!session.endedAt && !this.isActive(sessionId)) throw Error('Another Probe is running this session.');
+    session.name = name;
+    this.options.store.saveSession(session);
+    return session;
   }
 
   /** The testers of an active session, or the one with this id. Throws when there are none. */

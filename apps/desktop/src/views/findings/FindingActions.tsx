@@ -1,0 +1,72 @@
+import type { Finding } from '@probe/contract';
+import { Icon } from '../../components/icons.tsx';
+import { formatClock } from '../../lib/format.ts';
+import { openAgentDialog, openExportDialog } from '../../state/finding-dialogs.ts';
+import { triageSelected, verifyAgain } from '../../state/findings.ts';
+import { replayFinding } from '../../state/replay.ts';
+import { ui } from '../../state/ui.ts';
+
+/** The decisions, and under More what is needed less often. */
+export function FindingActions({ finding }: { finding: Finding }) {
+  const { triage, verification } = finding;
+  const isProven = verification === 'Verified' || !!finding.wasVerified;
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+      <button
+        className={'b' + (triage === 'accepted' ? '' : ' p')}
+        onClick={() => triageSelected('accepted')}
+        title="A"
+      >
+        {triage === 'accepted' ? 'Reopen' : 'Accept'}
+      </button>
+      <button className="b" onClick={() => triageSelected('dismissed')} title="D">
+        {triage === 'dismissed' ? 'Reopen' : 'Dismiss'}
+      </button>
+      <button className="b" onClick={() => openAgentDialog(finding)} title="S">
+        Send to coding agent
+      </button>
+      {verification !== 'Verifying' && (
+        <button
+          className="b"
+          onClick={() => verifyAgain(finding)}
+          title={isProven ? 'Replays the bug to see whether it still shows' : 'Replays the bug once more'}
+        >
+          {isProven ? 'Check fix' : 'Verify again'}
+        </button>
+      )}
+      <button className="b jump" onClick={() => replayFinding(finding)} title="R">
+        <Icon name="play" />
+        Replay from {formatClock(finding.t)}
+      </button>
+      <MoreActions finding={finding} canSaveCheck={isProven} />
+    </div>
+  );
+}
+
+function MoreActions({ finding, canSaveCheck }: { finding: Finding; canSaveCheck: boolean }) {
+  const saveCheck = () =>
+    ui.set({ dialog: { mode: 'saveCheck', id: finding.id, expectedText: finding.regression?.expectedText ?? '' } });
+  return (
+    <>
+      <button className="b" popoverTarget="finding-more">
+        More
+      </button>
+      <div key={finding.id} id="finding-more" popover="auto">
+        <button
+          className="r menu-item"
+          popoverTarget="finding-more"
+          popoverTargetAction="hide"
+          onClick={() => openExportDialog([finding.id])}
+          title="E"
+        >
+          Export
+        </button>
+        {canSaveCheck && (
+          <button className="r menu-item" popoverTarget="finding-more" popoverTargetAction="hide" onClick={saveCheck}>
+            {finding.regression ? 'Edit regression check' : 'Save regression check'}
+          </button>
+        )}
+      </div>
+    </>
+  );
+}

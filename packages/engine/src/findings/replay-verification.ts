@@ -15,6 +15,9 @@ const MAY_HOLD_FROM_START: BugCheck['type'][] = [
   'requestStatus',
 ];
 
+/** 'absent' = every step ran and the bug did not show. 'unclear' = the replay could not tell. */
+type ReplayResult = { outcome: 'reproduced' } | { outcome: 'absent' | 'unclear'; reason: string };
+
 export interface ReplayRequest {
   finding: Finding;
   regression?: { expectedText: string; passed: boolean };
@@ -36,17 +39,21 @@ export async function verifyByReplay(browser: Browser, request: ReplayRequest) {
   await assertUrlInScope(targetUrl, localOnly);
 
   const { replays } = finding;
+  let absentCount = 0;
   for (let replay = 0; replay < replays.planned && !signal.aborted; replay++) {
-    const failure = await replayOnce(browser, request);
+    const result = await replayOnce(browser, request);
     if (signal.aborted) break;
-    if (failure) finding.verificationNote = failure;
-    else replays.reproduced++;
+    if (result.outcome === 'reproduced') replays.reproduced++;
+    else finding.verificationNote = result.reason;
+    if (result.outcome === 'absent') absentCount++;
     replays.completed++;
     finding.runsText = `${replays.reproduced} of ${replays.planned} replays`;
     onProgress();
   }
 
+  finding.checkedAt = Date.now();
   finding.verification = replays.reproduced === replays.planned ? 'Verified' : 'Not verified';
+  if (finding.wasVerified && absentCount === replays.planned) finding.verification = 'No longer reproduces';
   if (signal.aborted) {
     finding.verification = 'Interrupted';
     finding.verificationNote = 'Verification stopped.';
@@ -56,8 +63,7 @@ export async function verifyByReplay(browser: Browser, request: ReplayRequest) {
   return finding;
 }
 
-/** Returns why the bug did not reproduce, or null when it did. */
-async function replayOnce(browser: Browser, request: ReplayRequest): Promise<string | null> {
+async function replayOnce(browser: Browser, request: ReplayRequest): Promise<ReplayResult> {
   const { finding, targetUrl, localOnly, instructions, signInState, signal } = request;
   const tab = await openTab(browser, {
     targetUrl,
@@ -72,13 +78,13 @@ async function replayOnce(browser: Browser, request: ReplayRequest): Promise<str
   try {
     return await replayActions(tab, request);
   } catch (error) {
-    if (signal.aborted) return 'Verification stopped.';
+    if (signal.aborted) return { outcome: 'unclear', reason: 'Verification stopped.' };
     if (!browser.isConnected() || tab.page.isClosed())
       throw Error('Browser closed during verification', { cause: error });
     const firstLine = String(error).split('\n')[0]!;
     const message = tab.mask.maskText(firstLine).slice(0, 250);
     if (firstLine.includes('page.goto: net::ERR_')) throw Error(message, { cause: error });
-    return message;
+    return { outcome: 'unclear', reason: message };
   } finally {
     signal.removeEventListener('abort', closeTab);
     await tab.close();
@@ -86,7 +92,7 @@ async function replayOnce(browser: Browser, request: ReplayRequest): Promise<str
 }
 
 /** The checks must be false at some point after the entry page loads, or they do not depend on the actions. */
-async function replayActions(tab: BrowserTab, request: ReplayRequest) {
+async function replayActions(tab: BrowserTab, request: ReplayRequest): Promise<ReplayResult> {
   const { targetUrl, signal, regression } = request;
   const { actions, checks } = withFreshAccount(request);
   let wereChecksFalse = checks.every((check) => MAY_HOLD_FROM_START.includes(check.type));
@@ -123,14 +129,14 @@ async function replayActions(tab: BrowserTab, request: ReplayRequest) {
   };
   if (await areAllChecksTrue(tab.page, checks, tab.logs))
     return wereChecksFalse || (await haveActionsAddedMatch())
-      ? null
-      : 'Checks already held on entry and never became false.';
+      ? { outcome: 'reproduced' }
+      : { outcome: 'unclear', reason: 'Checks already held on entry and never became false.' };
   if (regression) {
     regression.passed =
       (await tab.page.getByText(regression.expectedText, { exact: true }).filter({ visible: true }).count()) > 0;
-    if (!regression.passed) return 'Expected text was not visible after replay.';
+    if (!regression.passed) return { outcome: 'absent', reason: 'Expected text was not visible after replay.' };
   }
-  return 'The final checks did not hold.';
+  return { outcome: 'absent', reason: 'The final checks did not hold.' };
 }
 
 function countAllMatches({ page }: BrowserTab, checks: BugCheck[]) {

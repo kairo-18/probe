@@ -145,6 +145,10 @@ export class Store {
     return rows.map((row) => JSON.parse(String(row.data)) as Finding);
   }
 
+  listProjectSessions(projectId: string) {
+    return this.listSessions().filter((session) => session.projectId === projectId);
+  }
+
   /** All or nothing, also for the sign-ins that `change` saves or removes. */
   updateProject(id: string, change: (current: Project) => Project) {
     const project = this.transaction(() => {
