@@ -14,6 +14,7 @@ import { isDuplicate, isSimilar } from '../findings/duplicates.ts';
 import { describeEvidence } from '../findings/evidence.ts';
 import type { LongerRepro } from '../findings/replay-verification.ts';
 import { explainWeakChecks, onlyNamesPage } from '../findings/weak-checks.ts';
+import { accountIdOf } from '../shared/made-up-account.ts';
 import type { Store } from '../storage/store.ts';
 import type { StepHistory } from './step-history.ts';
 import { elapsedMs } from './tester-clock.ts';
@@ -73,8 +74,11 @@ export class BugReporter {
     const actions = history.actionsSince(firstStep);
     const weakness = explainWeakChecks(checks, actions, history.textBeforeLastAction);
     if (weakness) throw Error(weakness);
-    if (actions.length > 1) await this.questionPageAsEvidence(checks, path);
+    if (history.hasLastActionLedTo(path)) await this.questionPageAsEvidence(checks, path);
     const finding = this.createFinding({ ...report, checks }, stepNumber, path, actions, logs);
+    const accountId = accountIdOf(this.options.tester);
+    // An account from before from_step has to stay the one that exists.
+    if (history.isFirstTypedSince(firstStep, accountId)) finding.repro.accountId = accountId;
     return { finding, actions, longerRepro: this.findLongerRepro(actions) };
   }
 
@@ -95,17 +99,27 @@ export class BugReporter {
     const allActions = history.allActions();
     const isLonger = allActions.length > actions.length && allActions.length <= MAX_LONGER_REPRO_ACTIONS;
     if (!isLonger) return undefined;
+    const accountId = accountIdOf(this.options.tester);
     return {
       actions: allActions,
       maskedActions: tab.mask.maskDeep(allActions),
       reportedFrom: allActions.length - actions.length,
+      // The sign-up is among these actions, whenever it was.
+      accountId: history.isFirstTypedSince(0, accountId) ? accountId : undefined,
     };
   }
 
   /** The finding of this session that already describes the same defect. Testers work at the same time. */
   findDuplicate({ title, path, repro }: Finding) {
     const { store, session } = this.options;
-    return store.list('findings', session.id).find((known) => isDuplicate(known, { title, path }, repro.checks));
+    return store
+      .list('findings', session.id)
+      .find((known) => this.isSameUser(known) && isDuplicate(known, { title, path }, repro.checks));
+  }
+
+  /** What is right for one user can be a defect for another. */
+  private isSameUser({ signInAs }: Finding) {
+    return signInAs === this.options.tester.signInAs;
   }
 
   private readLogsSince(firstStep: number): RecordedLogs {
@@ -117,23 +131,35 @@ export class BugReporter {
     };
   }
 
-  private assertNotDismissedBefore({ title, checks }: BugReport, path: string) {
+  private assertNotDismissedBefore({ title, checks, distinct }: BugReport, path: string) {
     const { store, session } = this.options;
     const isDismissedInProject = (finding: Finding) =>
       finding.triage === 'dismissed' && store.get('sessions', finding.sessionId).projectId === session.projectId;
     const known = store
       .list('findings')
-      .filter(isDismissedInProject)
+      .filter((finding) => isDismissedInProject(finding) && (this.isSameUser(finding) || !distinct))
       .find((finding) => isDuplicate(finding, { title, path }, checks));
-    if (known) throw Error('Already known: ' + known.title);
+    if (known) throw Error('Already known: ' + known.title + this.explainOtherUser(known));
   }
 
-  private assertNotSimilarToKnown({ title }: BugReport, path: string) {
+  private explainOtherUser(known: Finding) {
+    if (this.isSameUser(known)) return '';
+    const user = known.signInAs ? `as "${known.signInAs}"` : 'signed out';
+    return ` It was found ${user}. If the defect is that your user can see or do this too, report again with distinct: true.`;
+  }
+
+  private assertNotSimilarToKnown({ title, checks }: BugReport, path: string) {
     const { store, session } = this.options;
-    const similar = store.list('findings', session.id).find((finding) => isSimilar(finding, { title, path }));
+    const similar = store
+      .list('findings', session.id)
+      .find(
+        (finding) =>
+          isSimilar(finding, { title, path }) ||
+          (!this.isSameUser(finding) && isDuplicate(finding, { title, path }, checks)),
+      );
     if (similar)
       throw Error(
-        `Similar to ${similar.label} "${similar.title}". If that is the same defect, move on. If yours is different, report again with distinct: true.`,
+        `Similar to ${similar.label} "${similar.title}". If that is the same defect, move on. If yours is different, report again with distinct: true.${this.explainOtherUser(similar)}`,
       );
   }
 
@@ -162,6 +188,7 @@ export class BugReporter {
       sessionId: session.id,
       testerId: tester.id,
       testerName: tester.name,
+      signInAs: tester.signInAs,
       eventId: null,
       k: stepNumber,
       t: elapsedMs(tester),

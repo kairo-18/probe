@@ -85,7 +85,7 @@ test('a message counts only until the next action', async (t) => {
   assert.equal(session.findings.length, 0);
 });
 
-test('a check that fits several elements is pinned, and a repro without its first steps is completed', async (t) => {
+test('a check may fit one of several elements, and a repro without its first steps is completed', async (t) => {
   const session = await runTester(t, async (call) => {
     await click(call, await call('open', { url: '/' }), 'Add');
     const page = await call('open', { url: '/cart' });
@@ -98,7 +98,7 @@ test('a check that fits several elements is pinned, and a repro without its firs
   const finding = session.findings[0]!;
   assert.equal(finding.verification, 'Verified', JSON.stringify(finding));
   assert.deepEqual(finding.replays, { planned: 3, completed: 3, reproduced: 3 });
-  assert.deepEqual(finding.repro.checks, [{ type: 'elementText', target: { role: 'cell', nth: 2 }, equals: '$0' }]);
+  assert.deepEqual(finding.repro.checks, [{ type: 'elementText', target: { role: 'cell' }, equals: '$0' }]);
   assert.deepEqual(
     finding.repro.actions.map((action) => action.do),
     ['goto', 'click', 'goto'],

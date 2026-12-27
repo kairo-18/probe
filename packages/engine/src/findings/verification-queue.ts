@@ -92,7 +92,10 @@ export class VerificationQueue {
       shutdown.throwIfAborted();
       if (!otherUrl) await this.startProjectIfNeeded(session);
       // A signed-out replay would miss the bug, which would then look fixed.
-      const signInState = session.isSignedIn ? await signIns.readWorkingState(session.projectId, targetUrl) : undefined;
+      const tester = session.testers.find(({ id }) => id === finding.testerId);
+      const signInState = tester?.signInAs
+        ? await signIns.readWorkingState(session.projectId, tester, targetUrl)
+        : undefined;
       return await verifyByReplay(await getBrowser(), {
         finding,
         targetUrl,
@@ -131,9 +134,9 @@ export class VerificationQueue {
   /** The user may have triaged or sent the finding while it was replayed: keep that. */
   private saveProgress(finding: Finding) {
     const { store } = this.options;
-    const { verification, verificationNote, replays, runsText, verifiedAt, repro } = finding;
+    const { verification, verificationNote, replays, runsText, verifiedAt, checkedAt, repro } = finding;
     const saved = store.updateFinding(finding.id, (current) => {
-      Object.assign(current, { verification, verificationNote, replays, runsText, verifiedAt, repro });
+      Object.assign(current, { verification, verificationNote, replays, runsText, verifiedAt, checkedAt, repro });
     });
     Object.assign(finding, saved);
   }

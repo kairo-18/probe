@@ -112,6 +112,16 @@ export function AgentCliSettings() {
           />
         )
       )}
+      <ChoiceSetting
+        title="Open source files in"
+        description="Used for the likely source of a bug"
+        setting="editor"
+        options={[
+          { id: 'vscode', label: 'VS Code' },
+          { id: 'cursor', label: 'Cursor' },
+          { id: 'zed', label: 'Zed' },
+        ]}
+      />
       <SettingRow title="Installed or signed in just now?" description="Probe looks when it starts">
         <CheckAgainButton />
       </SettingRow>

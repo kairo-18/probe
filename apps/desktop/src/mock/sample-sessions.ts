@@ -47,6 +47,7 @@ export const sampleProjects = (now: number): Project[] =>
     url,
     kind: 'project',
     createdAt: now - 90 * HOUR,
+    signIns: [],
   }));
 
 export interface SampleOptions {

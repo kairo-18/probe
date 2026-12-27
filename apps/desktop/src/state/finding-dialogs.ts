@@ -12,11 +12,7 @@ type ExportDialog = Extract<Dialog, { mode: 'export' }>;
 type AgentDialog = Extract<Dialog, { mode: 'agent' }>;
 
 export function closeDialog() {
-  const { dialog } = ui.get();
-  ui.set({
-    palette: null,
-    dialog: dialog?.mode === 'saveCheck' && dialog.projectId ? { mode: 'checks', id: dialog.projectId } : null,
-  });
+  ui.set({ palette: null, dialog: null });
 }
 function closeWithError(error: unknown): void {
   closeDialog();

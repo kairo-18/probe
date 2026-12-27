@@ -39,6 +39,8 @@ Each completed run atomically replaces the results file with all completed rows,
 
 `node eval/compare.ts eval/baselines/deepseek-2026-12-28` prints these tables. The number of runs was decided on the way: Skerry went from 4 to 6 a side because it was the measure in doubt. Clean runs of the final code: one on the shop, none on Skerry, because the user ended the evaluation there. The version before (`trial-b`) had one clean Skerry run without a false alarm.
 
+Measured before this branch was merged with the work on several users and saved checks. The two touch the same rules for checks and replays, and the merged code was tested but not evaluated again.
+
 ### Every run
 
 Before:
@@ -246,7 +248,7 @@ Raw results: `eval/baselines/`. Those of 2026-12-27 and later are not in the rep
 | On the same canvas app, all 10 `select_option` calls failed: custom dropdowns, stale refs and an option that did not exist | Open custom dropdowns, and name the options when one is missing | A task with one native and one custom dropdown: 3 steps and 3.4 s, from 6 steps and 8.2 s (3 runs each, `gpt-6-luna`). Skerry has native selects only: 3, 3 and 3 of 6 bugs, from 2, 2 and 2, and no false alarm on the clean app |
 | Error messages faded before the model answered, so correct reports were refused as false | `textVisible` also accepts what the page showed right after the last action. The replays still have to see it | Refused reports on Toolshop: 9 of 25, from 21 of 33 |
 | A reproduction began at the cart, which is empty in a fresh browser: 0 of 3 replays | When the first replay does not show the bug, everything since the first page is replayed instead, again with the full number of replays. Requests count from the first reported step only | Not measured alone |
-| Checks such as "the cell with $0.00" fitted 12 elements | The check is pinned to the element for which it holds, and refusals name the real text | Part of the refusals above |
+| Checks such as "the cell with $0.00" fitted 12 elements | The check was pinned to the element for which it holds. Since the merge with the work on several users, it holds when any of them fits. Refusals name the real text | Part of the refusals above |
 | Every turn repeated about 4,000 tokens (estimated) of tool schemas and rules, and pages named the same thing up to three times | Flat schemas without limits, remark rule once, no repeated text, long option lists cut, old pages shortened (PI) | Fixed part 1,900 tokens (measured). Input tokens per run: 25% fewer on Toolshop, 63% fewer on Skerry |
 | Forms took one turn per field, and three testers repeated the same test | Several `type` calls in one turn, and testers hear at once what others reported | Not measured alone |
 | A dropped connection to the model ended two testers | PI repeats the turn first | No tester was lost since |
@@ -257,3 +259,4 @@ Raw results: `eval/baselines/`. Those of 2026-12-27 and later are not in the rep
 | The second of two equal lists lost its options, so a tester took a chosen port for a blank one | Every list keeps its options | The false claim did not come back |
 | A real bug was reported with "the next page opened" as proof, and did not count | Ask once whether the page itself is the defect | None in 6 runs on Skerry, from 2 in 3 |
 | Testers stood still for minutes and nothing said why | The tester shows that it waits for the provider, and the review says how long | |
+| In an app with roles, a member opened a page for admins and reported it, but a reproduction of one step could not be verified | Compare a single opened page with the start page; use a new account for each replay of a sign-up; count matches that the actions add to old data | On a small app with two roles: 2 of 3 findings verified, from 0 of 4 (2 runs each, `gpt-6-luna`). The third started among old data, and the counting was added after that run. Skerry: 2 and 3 of 6 bugs, from 4 and 1, precision 100%, and nothing reported on the clean app before or after |

@@ -2,7 +2,8 @@ import type { Finding, FixAgentInfo, ReplayAction, Settings, Triage } from '@pro
 import { detectFixAgents } from '../harness/executables.ts';
 import type { SessionManager } from '../sessions/session-manager.ts';
 import type { Store } from '../storage/store.ts';
-import { openInTerminal, writeHandoffScript } from '../findings/agent-handoff.ts';
+import { writeHandoffScript } from '../findings/agent-handoff.ts';
+import { openWithSystem } from '../shared/open-with-system.ts';
 import type { VerificationQueue } from '../findings/verification-queue.ts';
 
 const MASKED = '[masked]';
@@ -34,12 +35,13 @@ export function verifyFindingAgain(
   const prepare = (finding: Finding) => {
     if (finding.verification === 'Verifying') throw Error('This finding is already being verified');
     finding.replays = { planned: store.settings.verifyReplays, completed: 0, reproduced: 0 };
+    if (finding.verification === 'Verified') finding.wasVerified = true;
     finding.verification = 'Verifying';
     finding.runsText = `0 of ${finding.replays.planned} replays`;
     finding.verificationNote = null;
   };
   const stored = store.get('findings', findingId);
-  const actions = fillMaskedValues(stored.repro.actions, maskedValues);
+  const actions = fillMaskedValues(stored, maskedValues);
   // Evaluation variants deliberately replay in parallel without modifying the original.
   const finding = otherUrl ? stored : store.updateFinding(findingId, prepare);
   if (otherUrl) prepare(finding);
@@ -47,12 +49,13 @@ export function verifyFindingAgain(
 }
 
 /** Returns new actions, so that the real values never reach the stored finding. */
-function fillMaskedValues(actions: ReplayAction[], maskedValues: string[]) {
+function fillMaskedValues({ id, repro }: Finding, maskedValues: string[]) {
   const remainingValues = [...maskedValues];
-  return actions.map((action) => {
+  return repro.actions.map((action): ReplayAction => {
     if (action.do !== 'fill' || action.value !== MASKED) return action;
     const value = remainingValues.shift();
-    if (value === undefined) throw Error('Supply masked inputs with --value');
+    if (value === undefined)
+      throw Error(`This bug types a secret that Probe did not store. Run: probe verify ${id} --value <the secret>`);
     return { ...action, value };
   });
 }
@@ -75,7 +78,7 @@ export async function sendFindingToAgent(
   if (!projectDir) throw Error('This project has no folder. Edit the project to add one, then send the bug again.');
 
   const agent = findInstalledAgent(store.settings.harnessPaths, agentId);
-  await openInTerminal(writeHandoffScript({ dataDir, projectDir, agent, prompt }));
+  await openWithSystem(writeHandoffScript({ dataDir, projectDir, agent, prompt }));
   return store.updateFinding(findingId, (current) => {
     current.sentHistory.push({ agent: agent.label, at: Date.now() });
   });

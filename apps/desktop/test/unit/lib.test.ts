@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Finding, ModelInfo, ProbeEvent, Tester } from '@probe/contract';
+import type {
+  ConsoleEntry,
+  ExplorationMap,
+  Finding,
+  ModelInfo,
+  NetworkEntry,
+  ProbeEvent,
+  Tester,
+} from '@probe/contract';
 import {
   formatAge,
   formatBytes,
@@ -23,11 +31,14 @@ import {
   viewportFor,
   zoomAt,
 } from '../../src/lib/mapview.ts';
-import { formError, planSummary, planTesters } from '../../src/lib/plan.ts';
+import { formProblem, planSummary, planTesters } from '../../src/lib/plan.ts';
 import { testerClock, filterFindings, neighbour, nextBug, sessionAge, stepIndexAt } from '../../src/lib/select.ts';
 import { BINDINGS, SHORTCUT_HELP, matchShortcut, type KeyInfo } from '../../src/lib/shortcuts.ts';
 import { fitPage, layoutOverlay } from '../../src/lib/stage.ts';
 import { timeMarks, buildTicks } from '../../src/lib/ticks.ts';
+import { findEvidence } from '../../src/lib/evidence-link.ts';
+import { runOutcome, runResultText } from '../../src/lib/run-outcome.ts';
+import { findCommands } from '../../src/lib/commands.ts';
 import { pushToast, type Toast } from '../../src/lib/toasts.ts';
 
 test('times, sizes and addresses', () => {
@@ -282,12 +293,18 @@ test('launch plan rules and form errors', () => {
     strategies: [],
     viewports: [],
   };
-  assert.equal(formError(f, true, false), 'Choose at least one strategy.');
+  assert.equal(formProblem(f, true, false)?.field, 'target', 'in the order the form reads');
+  const filled = { ...f, url: 'http://a', instructions: 'x' };
+  assert.deepEqual(formProblem(filled, true, false), {
+    message: 'Choose at least one strategy.',
+    field: 'strategies',
+  });
   const g = { ...f, strategies: ['exploratory' as const], viewports: ['phone' as const], instructions: 'x' };
-  assert.match(formError(g, true, false), /full URL/);
-  assert.match(formError({ ...g, url: 'http://a' }, false, false), /model/);
-  assert.equal(formError({ ...g, url: 'http://a' }, true, false), '');
-  assert.match(formError({ ...g, instructions: 'Use password [masked]' }, true, false), /real value/);
+  assert.match(formProblem(g, true, false)!.message, /full URL/);
+  assert.match(formProblem({ ...g, url: 'http://a' }, false, false)!.message, /model/);
+  assert.equal(formProblem({ ...g, url: 'http://a' }, true, false), null);
+  const masked = { ...g, url: 'http://a', instructions: 'Use password [masked]' };
+  assert.match(formProblem(masked, true, false)!.message, /real value/);
   assert.equal(
     planSummary({ estimateUsd: 3.3, billing: 'api', billingLabel: '', budgetUsd: 5, maxMinutes: 10 }),
     'Likely to cost about $3.30. Stops at $5.00 or 10 minutes, whichever comes first.',
@@ -332,18 +349,50 @@ test('frames: lookup and Range runs', () => {
   assert.deepEqual(chunkOf(F, 40), { first: 32, last: 63, offset: 320, length: 320 });
   assert.deepEqual(chunkOf(F, 69), { first: 64, last: 69, offset: 640, length: 60 });
 });
-test('toasts: bugs before notices, one notice', () => {
-  const t = (id: number, bug = false): Toast => ({ id, text: '', color: '', bug });
-  let q = pushToast([], t(1));
-  q = pushToast(q, t(2));
+test('toasts: bugs are counted together, and news never takes away an answer', () => {
+  const toast = (id: number, kind: Toast['kind']): Toast => ({ id, text: 'T' + id, color: '', kind });
+  const idsAfter = (...added: Toast[]) => added.reduce<Toast[]>(pushToast, []).map(({ id }) => id);
+  assert.deepEqual(idsAfter(toast(1, 'answer'), toast(2, 'answer')), [2]);
+  assert.deepEqual(idsAfter(toast(1, 'answer'), toast(2, 'news'), toast(3, 'bug')), [3, 1, 2]);
+  assert.deepEqual(idsAfter(toast(1, 'news'), toast(2, 'answer')), [2, 1]);
+  const bugs = [1, 2, 3].map((id) => toast(id, 'bug')).reduce<Toast[]>(pushToast, []);
   assert.deepEqual(
-    q.map((x) => x.id),
-    [2],
+    bugs.map(({ text }) => text),
+    ['3 bugs found. Latest: T3'],
   );
-  q = pushToast(q, t(3, true));
-  q = pushToast(q, t(4, true));
+});
+test('evidence leads to the request or error it quotes, and to nothing else', () => {
+  const request = (k: number, durationMs: number, status: number | null = 201) =>
+    ({ k, t: k * 1000, method: 'POST', path: '/api/bookings', status, durationMs }) as NetworkEntry;
+  const requests = [request(1, 912), request(2, 934), request(9, 934), request(3, 5, null)];
+  const errors = [{ k: 2, t: 2000, message: 'TypeError: total is undefined at pay' }] as ConsoleEntry[];
+  const find = (line: string) => findEvidence(line, { k: 4 }, requests, errors);
+  assert.deepEqual(find('POST /api/bookings  201  934 ms'), { tab: 'network', k: 2, t: 2000 });
+  assert.equal(find('POST /api/bookings  failed  5 ms')?.k, 3);
+  assert.equal(find('POST /api/bookings  500  934 ms'), null);
+  assert.deepEqual(find('TypeError: total is undefined'), { tab: 'console', k: 2, t: 2000 });
+  assert.equal(find('page shows "Total"'), null);
+});
+test('a finished run is summed up without counting dismissed bugs or mixing pages and scenarios', () => {
+  const findings = [
+    { triage: 'open', verification: 'Verified' },
+    { triage: 'accepted', verification: 'Not verified' },
+    { triage: 'dismissed', verification: 'Verified' },
+  ] as Finding[];
+  const node = (kind: 'page' | 'state', status: string) => ({ kind, status });
+  const nodes = [node('page', 'tested'), node('page', 'failed'), node('page', 'unexplored'), node('state', 'failed')];
+  const map = { nodes, edges: [], journeys: [] } as unknown as ExplorationMap;
+  assert.equal(runResultText(findings, map), '2 bugs, 1 verified, 2 of 3 known pages reached');
+  assert.equal(runResultText([], map), '0 bugs, 2 of 3 known pages reached');
+  assert.equal(runOutcome({ endReason: 'completed', review: [] }).title, 'Run complete');
+  assert.equal(runOutcome({ endReason: 'time-limit' }).title, 'Testing incomplete');
+});
+test('the palette finds a command by its words in any order', () => {
+  const commands = ['Stop all testers', 'Page: Timetable /timetable'].map((name) => ({ id: name, name, run() {} }));
   assert.deepEqual(
-    q.map((x) => x.id),
-    [3, 4, 2],
+    findCommands(commands, 'testers stop').map(({ id }) => id),
+    ['Stop all testers'],
   );
+  assert.equal(findCommands(commands, '').length, 2);
+  assert.equal(findCommands(commands, 'timetable').length, 1);
 });

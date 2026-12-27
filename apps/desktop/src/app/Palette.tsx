@@ -1,13 +1,15 @@
 import { type KeyboardEvent, useEffect, useRef } from 'react';
-import type { Finding } from '@probe/contract';
+import type { Finding, MapNode } from '@probe/contract';
 import { ModalOverlay } from '../components/ModalOverlay.tsx';
-import { type Command, listCommands } from '../state/commands.ts';
+import { listCommands } from '../state/commands.ts';
 import { data } from '../state/data-store.ts';
+import { type Command, findCommands } from '../lib/commands.ts';
 import { currentDetail, currentSession } from '../state/selection.ts';
 import { useStore } from '../state/store.ts';
 import { ui } from '../state/ui.ts';
 
 const NO_FINDINGS: Finding[] = [];
+const NO_PAGES: MapNode[] = [];
 const close = () => ui.set({ palette: null });
 /** The command may open something that takes the focus: the palette has to be gone by then. */
 const runCommand = (command: Command) => {
@@ -19,10 +21,13 @@ export function Palette() {
   const { query, index } = useStore(ui, (state) => state.palette)!;
   const sessions = useStore(data, (state) => state.sessions);
   const findings = useStore(data, () => currentDetail()?.findings ?? NO_FINDINGS);
+  const projects = useStore(data, (state) => state.projects);
+  const pages = useStore(data, () => currentDetail()?.map.nodes ?? NO_PAGES);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const commands = listCommands(currentSession(), findings, sessions).filter((command) =>
-    command.name.toLowerCase().includes(query.toLowerCase()),
+  const commands = findCommands(
+    listCommands({ session: currentSession(), findings, sessions, projects, pages }),
+    query,
   );
   const lastIndex = Math.max(0, commands.length - 1);
   const highlighted = Math.min(index, lastIndex);

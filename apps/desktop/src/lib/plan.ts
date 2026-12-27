@@ -21,6 +21,7 @@ export function planTesters(
   strategies: readonly Strategy[],
   viewports: readonly ViewportName[],
   count: number,
+  users: readonly string[] = [],
 ): TesterPlan[] {
   const largeViewports = viewports.filter((viewport) => viewport !== 'phone');
   const smallestViewport = viewports.filter((viewport) => viewport !== 'desktop').at(-1) ?? viewports[0];
@@ -37,13 +38,21 @@ export function planTesters(
       strategy,
       viewport,
       ...VIEWPORTS[viewport],
+      ...(users.length ? { signInAs: users[userForTester(index, strategyCount, users.length)] } : {}),
     };
   });
 }
 
+/** Moves on by one when strategies and users would start over together, so that every user gets other strategies. */
+function userForTester(index: number, strategyCount: number, userCount: number): number {
+  let sharedTurn = Math.max(strategyCount, userCount);
+  while (sharedTurn % strategyCount || sharedTurn % userCount) sharedTurn++;
+  return (index + Math.floor(index / sharedTurn)) % userCount;
+}
+
 /** Mock of the engine's command line. */
 export function planCommand(input: LaunchInput, target: string, modelRef: string): string {
-  const { testers, budgetUsd, maxMinutes, maxTokens, strategies, viewports, useSignIn } = input;
+  const { testers, budgetUsd, maxMinutes, maxTokens, strategies, viewports, signInAs } = input;
   const tokenLimit = maxTokens ? ' --max-tokens ' + maxTokens : '';
   return [
     'probe run ' + target,
@@ -51,7 +60,7 @@ export function planCommand(input: LaunchInput, target: string, modelRef: string
     '--strategy ' + (strategies.join(',') || 'none'),
     '--viewport ' + (viewports.join(',') || 'none'),
     ...(modelRef ? ['--model ' + modelRef] : []),
-    ...(useSignIn ? ['--signed-in'] : []),
+    ...(signInAs?.length ? [`--as='${signInAs.join(',').replaceAll("'", "'\\''")}'`] : []),
   ].join(' \\\n  ');
 }
 
@@ -105,14 +114,26 @@ export interface FormValues {
   viewports: ViewportName[];
 }
 
-/** One message at a time, in the order the form reads. */
-export function formError(form: FormValues, hasModel: boolean, projectExists: boolean): string {
-  if (!form.strategies.length) return 'Choose at least one strategy.';
-  if (!form.viewports.length) return 'Choose at least one viewport.';
-  if (!form.instructions.trim()) return 'Write what the testers should do.';
-  const maskedText = maskedTextError(form.instructions);
-  if (maskedText) return maskedText;
-  return targetError(form, projectExists) || (hasModel ? '' : 'Choose a model for the testers.');
+export type FormField = 'target' | 'instructions' | 'model' | 'strategies' | 'viewports' | 'testers';
+export interface FormProblem {
+  message: string;
+  /** The section to correct, or null when it is not about one. */
+  field: FormField | null;
+}
+
+/** One problem at a time, in the order the form reads. */
+export function formProblem(form: FormValues, hasModel: boolean, projectExists: boolean): FormProblem | null {
+  const messages: Partial<Record<FormField, string>> = {
+    target: targetError(form, projectExists),
+    instructions: form.instructions.trim()
+      ? maskedTextError(form.instructions)
+      : 'Write what the testers should do, or start from a suggestion.',
+    model: hasModel ? '' : 'Choose a model for the testers.',
+    strategies: form.strategies.length ? '' : 'Choose at least one strategy.',
+    viewports: form.viewports.length ? '' : 'Choose at least one viewport.',
+  };
+  const field = (Object.keys(messages) as FormField[]).find((candidate) => messages[candidate]);
+  return field ? { message: messages[field]!, field } : null;
 }
 
 /** Instructions of an earlier run come back without their passwords. Testers would type the placeholder. */
@@ -128,6 +149,14 @@ export function targetError(form: Pick<FormValues, 'mode' | 'newName' | 'url'>, 
     return 'Enter a full URL, such as http://localhost:3000.';
   return '';
 }
+
+export const usersProblem = (userCount: number, testerCount: number): FormProblem | null =>
+  userCount > testerCount
+    ? {
+        message: `${userCount} users need at least ${plural(userCount, 'tester')}. Add testers, or switch off a user.`,
+        field: 'testers',
+      }
+    : null;
 
 export const launchedText = (testerCount: number, url: string): string =>
   plural(testerCount, 'tester') + ' launched against ' + bareUrl(url) + '.';

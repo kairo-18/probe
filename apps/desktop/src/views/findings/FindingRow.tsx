@@ -2,6 +2,7 @@ import { memo, useEffect, useRef } from 'react';
 import type { Finding } from '@probe/contract';
 import { sentToText, SEVERITY_COLOR, SEVERITY_HEIGHT } from '../../lib/format.ts';
 import { ui } from '../../state/ui.ts';
+import { isGoodNews } from './Verdict.tsx';
 
 export const FindingRow = memo(function FindingRow({ finding, isSelected }: { finding: Finding; isSelected: boolean }) {
   const rowRef = useRef<HTMLButtonElement>(null);
@@ -37,7 +38,7 @@ export const FindingRow = memo(function FindingRow({ finding, isSelected }: { fi
       <span style={{ flex: 1, minWidth: 0 }}>
         <span style={{ display: 'flex', gap: 8, fontSize: 12 }}>
           <span style={{ color, fontWeight: 500 }}>{finding.severity}</span>
-          <span className={finding.verification === 'Verified' ? 'verified' : ''} style={{ flex: 1 }}>
+          <span className={isGoodNews(finding) ? 'verified' : ''} style={{ flex: 1 }}>
             {finding.verification}
           </span>
           <span style={{ color: 'var(--tx2)' }}>{finding.triage === 'accepted' ? sentToText(finding) : ''}</span>

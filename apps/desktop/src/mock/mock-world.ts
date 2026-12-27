@@ -18,6 +18,7 @@ export interface MockTester {
   id: string;
   name: string;
   role: string;
+  signInAs?: string;
   strategy: Strategy;
   script: ScriptId;
   /** Position in the script; -1 before the first step. */
@@ -37,7 +38,6 @@ export interface MockSession {
   name: string;
   url: string;
   instructions: string;
-  isSignedIn?: boolean;
   createdAt: number;
   endedAt: number | null;
   endReason: SessionSummary['endReason'];
@@ -66,6 +66,7 @@ export interface MockWorld {
   settings: Settings;
   /** Whose sign-in window is open, and what waits for it to close. */
   signInProjectId: string;
+  signInUserName: string;
   onSignInClosed: () => void;
   createId: (prefix: string) => string;
   push: (message: ServerMessage) => void;

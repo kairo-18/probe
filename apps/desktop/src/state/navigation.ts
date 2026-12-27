@@ -1,10 +1,11 @@
 import { isActive, nextBug } from '../lib/select.ts';
 import type { ViewId } from '../lib/shortcuts.ts';
+import { loadProjectOverview } from './project-overview.ts';
 import { data } from './data-store.ts';
 import { pause, seek } from './player.ts';
 import { testerIndexOf } from './selection.ts';
 import { knownSessionOf, loadSessionDetail } from './session-details.ts';
-import { showToast, ui, type UiState } from './ui.ts';
+import { type ProjectTab, showToast, ui, type UiState } from './ui.ts';
 
 export function showView(view: ViewId, changes: Partial<UiState> = {}): void {
   pause();
@@ -26,9 +27,15 @@ export function selectSession(sessionId: string, view: ViewId, changes: Partial<
     selectedNodeId: null,
     selectedJourney: '',
     steerText: '',
+    steerAll: false,
     ...changes,
   });
   void loadSessionDetail(sessionId);
+}
+
+export function openProject(projectId: string, projectTab: ProjectTab): void {
+  showView('project', { projectId, projectTab });
+  void loadProjectOverview(projectId);
 }
 
 /** Live while it runs, findings afterwards. */

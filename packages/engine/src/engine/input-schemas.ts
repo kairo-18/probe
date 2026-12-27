@@ -27,6 +27,9 @@ export const sessionTargetSchema = z.discriminatedUnion('mode', [
   projectSchema.extend({ mode: z.literal('create'), path: z.string(), startCommand: z.string() }),
 ]);
 
+/** Names are listed with commas on the command line, and reach the testers. */
+export const userNameSchema = requiredText.max(40).regex(/^[^,"\p{Cc}]+$/u, 'Use a name without commas or quotes');
+
 export const launchInputSchema = z.object({
   target: sessionTargetSchema,
   instructions: z.string(),
@@ -37,8 +40,11 @@ export const launchInputSchema = z.object({
   budgetUsd: z.number().min(1).max(25),
   maxTokens: z.int().min(100_000).max(100_000_000).nullable(),
   maxMinutes: z.number().min(5).max(60),
-  useSignIn: z.boolean().optional(),
   blockedPaths: z.array(requiredText.startsWith('/')).max(20).optional(),
+  signInAs: z
+    .array(userNameSchema)
+    .refine((names) => new Set(names.map((name) => name.toLowerCase())).size === names.length, 'Name each user once')
+    .optional(),
 }) satisfies z.ZodType<LaunchInput>;
 
 const harnessId = z.enum(['opencode', 'pi']);
@@ -59,9 +65,11 @@ export const settingsPatchSchema = z
     saveBodies: z.boolean(),
     maskSecrets: z.boolean(),
     theme: z.enum(['light', 'dark']),
+    editor: z.enum(['vscode', 'cursor', 'zed']),
     harnessPaths: z.partialRecord(harnessId, z.string()),
   })
   .partial();
 
 export const triageSchema = z.enum(['accepted', 'open', 'dismissed']);
+export const sessionNameSchema = requiredText.max(80);
 export const maskedValuesSchema = z.array(z.string());

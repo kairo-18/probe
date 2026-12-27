@@ -148,7 +148,7 @@ test('a replay fails when it does not reach the control that the tester reached'
   const later = `<button onfocus="out.textContent = 'stuck'">One</button><button>Renamed</button>`;
   const changed = await verifyKeyboardBug(t, { until: 'two', later });
   assert.equal(changed.verification, 'Not verified');
-  assert.match(changed.verificationNote ?? '', /Focus did not reach "Two"/);
+  assert.match(changed.verificationNote ?? '', /Step \d of \d, press.*Focus did not reach "Two"/);
 
   const unchanged = await verifyKeyboardBug(t, { until: 'two', later: '' });
   assert.equal(unchanged.verification, 'Verified', unchanged.verificationNote ?? '');

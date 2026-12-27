@@ -43,6 +43,14 @@ export async function areAllChecksTrue(page: Page, checks: BugCheck[], logs: Act
   return checks.length > 0;
 }
 
+/** How often the page shows what the check looks for. 0 for checks that cannot be counted. */
+export async function countMatches(page: Page, check: BugCheck): Promise<number> {
+  if (check.type === 'textVisible') return (await readPageText(page)).split(check.text).length - 1;
+  if (check.type === 'elementText') return (await findMatchingTexts(page, check)).length;
+  if (check.type === 'elementCount' && check.max === undefined) return locate(page, check.target).count();
+  return 0;
+}
+
 /**
  * For a refused report: which checks fail right now, and what would hold instead. Null when all hold.
  * `textAfterLastAction` is what the page said when the last action was over: a message may have faded since, faster than
@@ -57,20 +65,12 @@ export async function explainFalseChecks(
   const explanations: string[] = [];
   for (const check of checks) {
     if (check.type === 'textVisible' && textAfterLastAction.includes(check.text)) continue;
-    if (await isTrueForOneElement(page, check, logs)) continue;
+    if (await isCheckTrue(page, check, logs)) continue;
     const hint = await suggestCorrection(page, check, logs, textAfterLastAction);
     explanations.push(`This check is false: ${JSON.stringify(check)}.${hint}`);
   }
   if (!explanations.length) return null;
   return explanations.join('\n') + '\nFix the checks and call report_bug again.';
-}
-
-/** Checks about an element throw when several fit. */
-function isTrueForOneElement(page: Page, check: BugCheck, logs: ActivityLogs) {
-  return isCheckTrue(page, check, logs).catch((error: Error) => {
-    if (error.message.includes('strict mode violation')) return false;
-    throw error;
-  });
 }
 
 async function suggestCorrection(page: Page, check: BugCheck, logs: ActivityLogs, textAfterLastAction: string) {
@@ -97,13 +97,13 @@ async function suggestTextCorrection(page: Page, check: CheckOf<'elementText'>, 
   const hasFaded = textAfterLastAction.includes(expected) && !(await pageContainsText(page, expected));
   if (hasFaded)
     return ` That text was shown after the last action: use ${JSON.stringify({ type: 'textVisible', text: expected })}.`;
-  const element = locate(page, check.target);
-  const count = await element.count();
+  const texts = await readElementTexts(locate(page, check.target));
+  const count = texts.length;
   if (!count) return ' No element matches.';
-  const texts = await Promise.all(
-    Array.from({ length: Math.min(count, MAX_SHOWN_TEXTS) }, (_, nth) => readElementText(element.nth(nth))),
-  );
-  const shownTexts = texts.map((text) => JSON.stringify(text.slice(0, MAX_SHOWN_TEXT_LENGTH))).join(', ');
+  const shownTexts = texts
+    .slice(0, MAX_SHOWN_TEXTS)
+    .map((text) => JSON.stringify(text.slice(0, MAX_SHOWN_TEXT_LENGTH)))
+    .join(', ');
   return count === 1 ? ` Its text is ${shownTexts}.` : ` ${count} elements match, with the texts ${shownTexts}.`;
 }
 
@@ -169,28 +169,36 @@ async function elementCountInRange(page: Page, { target, min = 0, max = Infinity
   return count >= min && count <= max;
 }
 
+/** Several elements may match, for example rows with the same value: one with the state is enough, but none may be visible to be hidden. */
 async function elementHasState(page: Page, { target, state }: CheckOf<'elementState'>) {
-  const element = locate(page, target);
-  if (state === 'hidden') return element.isHidden();
-  if (!(await element.isVisible())) return false;
-  if (state === 'visible') return true;
-  return (await element.isEnabled()) === (state === 'enabled');
+  const visibleElements = await locate(page, target).filter({ visible: true }).all();
+  if (state === 'hidden') return !visibleElements.length;
+  if (state === 'visible') return visibleElements.length > 0;
+  for (const element of visibleElements) if ((await element.isEnabled()) === (state === 'enabled')) return true;
+  return false;
 }
 
-async function elementTextMatches(page: Page, { target, equals, includes }: CheckOf<'elementText'>) {
-  const element = locate(page, target);
-  if (!(await element.count())) return false;
-  const text = await readElementText(element);
-  return (equals === undefined || text === equals) && (includes === undefined || text.includes(includes));
+/** True when one of the matching elements has the text. */
+async function elementTextMatches(page: Page, check: CheckOf<'elementText'>) {
+  return (await findMatchingTexts(page, check)).length > 0;
 }
 
-/** The value of a field, or the text of another element. */
-function readElementText(element: PageElement) {
-  return element.evaluate((node) => {
-    const isField =
-      node instanceof HTMLInputElement || node instanceof HTMLSelectElement || node instanceof HTMLTextAreaElement;
-    return isField ? node.value : node.textContent?.trim() || '';
-  });
+async function findMatchingTexts(page: Page, { target, equals, includes }: CheckOf<'elementText'>) {
+  const texts = await readElementTexts(locate(page, target));
+  return texts.filter(
+    (text) => (equals === undefined || text === equals) && (includes === undefined || text.includes(includes)),
+  );
+}
+
+/** Of each element: the value of a field, or the text of another element. */
+function readElementTexts(elements: PageElement) {
+  return elements.evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const isField =
+        node instanceof HTMLInputElement || node instanceof HTMLSelectElement || node instanceof HTMLTextAreaElement;
+      return isField ? node.value : node.textContent?.trim() || '';
+    }),
+  );
 }
 
 function isFieldValue(page: Page, text: string) {

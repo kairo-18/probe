@@ -39,7 +39,7 @@ export const SettingValue = ({ children, color = 'var(--tx2)' }: { children: Rea
   </span>
 );
 
-type ChoiceKey = 'testers' | 'budgetUsd' | 'verifyReplays' | 'keepRecordings' | 'theme' | 'fixAgent';
+type ChoiceKey = 'testers' | 'budgetUsd' | 'verifyReplays' | 'keepRecordings' | 'theme' | 'fixAgent' | 'editor';
 /** A setting with a few possible values. */
 export function ChoiceSetting<K extends ChoiceKey>({
   title,
@@ -50,9 +50,10 @@ export function ChoiceSetting<K extends ChoiceKey>({
   title: string;
   description: string;
   setting: K;
-  options: ReadonlyArray<SegmentOption<Settings[K]>>;
+  /** The first is used when nothing was chosen. */
+  options: ReadonlyArray<SegmentOption<NonNullable<Settings[K]>>>;
 }) {
-  const value = useStore(data, (state) => state.settings[setting]);
+  const value = useStore(data, (state) => state.settings[setting]) ?? options[0]!.id;
   return (
     <SettingRow title={title} description={description}>
       <SegmentedControl

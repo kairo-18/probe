@@ -76,7 +76,8 @@ test('project checks distinguish the original bug, a confirmed fix, drift and a 
   result = 'Total $60';
   await rpc('regression.save', { id, expectedText: null });
   const reverified = await rpc('finding.verify', { id });
-  assert.equal(reverified.verification, 'Not verified');
+  assert.equal(reverified.verification, 'No longer reproduces');
+  assert.ok(reverified.checkedAt);
   await rpc('regression.save', { id, expectedText: 'Total $60' });
   assert.equal(await run(), 'Passed');
   await assert.rejects(rpc('session.remove', { id: session.id }), /regression checks/);

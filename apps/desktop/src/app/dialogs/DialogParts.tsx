@@ -16,7 +16,7 @@ export const DialogTitle = ({ children }: { children: ReactNode }) => (
 /** The buttons, with a hint or a less important action on the left. */
 export const DialogFooter = ({ hint, children }: { hint: ReactNode; children: ReactNode }) => (
   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-    <span style={{ flex: '1 1 200px', color: 'var(--tx2)', fontSize: 12.5 }}>{hint}</span>
+    <span style={{ flex: hint ? '1 1 200px' : '1 1 0', color: 'var(--tx2)', fontSize: 12.5 }}>{hint}</span>
     {children}
   </div>
 );

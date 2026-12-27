@@ -2,7 +2,8 @@ import { client, messageOf, type ProbeClient, setClient } from '../api/client.ts
 import { bridge } from '../bridge.ts';
 import { data } from './data-store.ts';
 import { receiveMessage } from './incoming-messages.ts';
-import { openFinding, openFirstSession, openRecordingLink } from './navigation.ts';
+import { openFinding, openFirstSession, openRecordingLink, openSession } from './navigation.ts';
+import { loadProjectOverview } from './project-overview.ts';
 import { loadSessionDetail } from './session-details.ts';
 import { ui } from './ui.ts';
 
@@ -34,6 +35,7 @@ async function loadEverything(): Promise<void> {
     }));
     if (sessionId && sessions.some((session) => session.id === sessionId)) void loadSessionDetail(sessionId, true);
     else openFirstSession();
+    for (const project of projects) void loadProjectOverview(project.id);
     if (data.get().harnessState !== 'ready') void loadHarnesses();
     runWaitingAction();
   } catch (error) {
@@ -74,5 +76,6 @@ function runWaitingAction(): void {
 
 export function connectDesktopShell(): void {
   bridge?.onOpenFinding((findingId) => runWhenReady(() => void openFinding(findingId)));
+  bridge?.onOpenSession((sessionId) => runWhenReady(() => openSession(sessionId)));
   bridge?.onDeepLink((url) => runWhenReady(() => void openRecordingLink(url)));
 }

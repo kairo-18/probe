@@ -1,4 +1,5 @@
 import type { SessionSummary, Strategy, Tester } from '@probe/contract';
+import { accountIdOf } from '../shared/made-up-account.ts';
 
 // Changing any text here changes how testers behave: run the evaluation before and after (docs/EVALUATION.md).
 
@@ -21,12 +22,31 @@ Call report_bug as soon as a real defect is visible, BEFORE navigating away. No 
 const SIGNED_IN =
   ' You are already signed in, and so is every fresh browser. Do not sign out: other testers share this sign-in.';
 
+/** Who the tester is in the app, when testers of the session are different users of it. */
+function describeUsers({ testers }: SessionSummary, { signInAs }: Tester) {
+  const others = testers.filter((other) => other.signInAs !== signInAs);
+  if (!others.length) return SIGNED_IN;
+  const names = others.map((other) => `${other.name} as "${other.signInAs}"`).join(', ');
+  return ` You are already signed in as "${signInAs}", and so is every fresh browser. Do not sign out: this sign-in is used again. Other testers are signed in as other users at the same time: ${names}. What they change can appear for you. Also check that your user can see and do what it should, and nothing that belongs to another user or role. A bug is replayed as your user, with your steps only.`;
+}
+
+const SIGN_UP = /\b(?:sign(?:s|ing)?[ -]?up|regist(?:er|ers|ering|ration)|creat(?:e|es|ing) (?:\w+ ){0,3}accounts?)\b/i;
+
+/** Testers that sign up at the same time would otherwise pick the same made-up address. */
+function describeNewAccount(tester: Tester, instructions: string) {
+  if (!SIGN_UP.test(instructions)) return '';
+  const uniqueName = `${tester.name}-${accountIdOf(tester)}`;
+  return ` If you create an account, use the name "${uniqueName}" and the email address ${uniqueName.toLowerCase()}@example.com, with a password you make up. Only you use this account. As an exception to the rule about signing in, you may sign in with it. For a further account, put +2, +3 and so on before the @. A replay starts signed out: for a bug behind the sign-in, from_step must be an open before you signed up.`;
+}
+
 export function firstPrompt(
-  { targetUrl, isSignedIn }: SessionSummary,
+  session: SessionSummary,
+  tester: Tester,
   instructions: string,
   sessionKnowledge: string,
   queuedNotes: string,
 ) {
-  return `Open ${targetUrl}.${isSignedIn ? SIGNED_IN : ''} ${instructions}
+  const userContext = tester.signInAs ? describeUsers(session, tester) : describeNewAccount(tester, instructions);
+  return `Open ${session.targetUrl}.${userContext} ${instructions}
 After completing the journey you MUST try a negative case for every limit mentioned in the task. Enter conflicting, empty and malformed field values, exceed a stated quantity limit, and submit a nonexistent identifier in lookup forms if present. If invalid input succeeds, report immediately using the evidence on that screen. Do not finish until you have exercised the negative cases.\n${sessionKnowledge} ${queuedNotes}`;
 }

@@ -1,14 +1,14 @@
-import type { SessionSummary } from '@probe/contract';
+import type { Project, SessionSummary } from '@probe/contract';
 import { chrome, isMac } from '../bridge.ts';
 import { Icon } from '../components/icons.tsx';
 import { useNow } from '../components/useNow.ts';
 import type { useTabs } from '../components/useTabs.ts';
 import { formatClock, isMetered, spendText } from '../lib/format.ts';
 import { isActive, isRunning, sessionClock } from '../lib/select.ts';
-import type { ViewId } from '../lib/shortcuts.ts';
+import { isSessionView, type ViewId } from '../lib/shortcuts.ts';
 import { countOpenBugs } from '../state/data.ts';
 import { data } from '../state/data-store.ts';
-import { stopAll, togglePauseAll } from '../state/testers.ts';
+import { askToStop, togglePauseAll } from '../state/testers.ts';
 import { useStore } from '../state/store.ts';
 import {
   isDockOpen,
@@ -22,6 +22,7 @@ import {
 import { WindowButtons } from './WindowButtons.tsx';
 
 export const SESSION_VIEWS = ['live', 'replay', 'findings', 'map'] as const satisfies readonly ViewId[];
+const PAGE_NAMES = { new: 'New session', settings: 'Settings' };
 const VIEW_NAMES = { live: 'Live', replay: 'Replay', findings: 'Findings', map: 'Map' };
 
 function SessionMeter({ session }: { session: SessionSummary }) {
@@ -39,9 +40,12 @@ function SessionMeter({ session }: { session: SessionSummary }) {
 
 export function Header({
   session,
+  project,
   tabs,
 }: {
   session: SessionSummary | undefined;
+  /** Of the project page. */
+  project: Project | undefined;
   tabs: ReturnType<typeof useTabs<string>>;
 }) {
   const { view, showDock, isNarrow, isSidebarShown, isRightPanelShown } = useStore(ui, (state) => ({
@@ -51,7 +55,7 @@ export function Header({
     isSidebarShown: isSidebarOpen(state),
     isRightPanelShown: isRightPanelOpen(state),
   }));
-  const isInSession = view !== 'new' && view !== 'settings';
+  const isInSession = isSessionView(view);
   // The same number as the sidebar: dismissed bugs are not counted.
   const loadedBugCount = useStore(data, ({ details }) => {
     const detail = session && details[session.id];
@@ -90,7 +94,7 @@ export function Header({
           title={isInSession ? session?.name : undefined}
           style={{ margin: 0, fontSize: 13, fontWeight: 600 }}
         >
-          {view === 'new' ? 'New session' : view === 'settings' ? 'Settings' : (session?.name ?? '')}
+          {isInSession ? (session?.name ?? '') : view === 'project' ? (project?.name ?? '') : PAGE_NAMES[view]}
         </h1>
       </div>
       {isInSession && session && (
@@ -134,7 +138,7 @@ export function Header({
                   <Icon name={areTestersRunning ? 'pause' : 'play'} />
                   {areTestersRunning ? 'Pause all' : 'Resume all'}
                 </button>
-                <button className="b" onClick={stopAll}>
+                <button className="g danger" onClick={() => askToStop()} style={{ marginLeft: 10 }}>
                   <Icon name="stop" />
                   Stop all
                 </button>

@@ -15,7 +15,12 @@ export type Strategy = 'exploratory' | 'functional' | 'edge-cases' | 'responsive
 export type ViewportName = 'desktop' | 'tablet' | 'phone';
 export type TesterStatus = 'queued' | 'running' | 'paused' | 'done' | 'stopped' | 'failed';
 export type Severity = 'Critical' | 'High' | 'Medium' | 'Low';
-export type Verification = 'Verified' | 'Verifying' | 'Not verified' | 'Interrupted' | 'Verification error';
+/**
+ * 'No longer reproduces' = it was verified before, and now every replay ran all its steps without showing the bug.
+ * It does not say "fixed": the app may also behave differently for another reason.
+ */
+export type Verification =
+  'Verified' | 'Verifying' | 'Not verified' | 'No longer reproduces' | 'Interrupted' | 'Verification error';
 /** Review state chosen by the developer. */
 export type Triage = 'open' | 'accepted' | 'dismissed';
 export type Billing = 'subscription' | 'api' | 'free' | 'local' | 'unknown';
@@ -74,8 +79,15 @@ export interface Project {
   /** 'url' projects group URL-only sessions and are hidden from the project picker. */
   kind: 'project' | 'url';
   createdAt: number;
-  /** When its sign-in was saved. The sign-in itself never leaves the engine. Absent or null = none. */
-  signInSavedAt?: number | null;
+  /** Users of the app that testers can be, in the order they were added. */
+  signIns: SignInUser[];
+}
+/** A user of the app under test, whose sign-in is saved. The sign-in itself never leaves the engine. */
+export interface SignInUser {
+  id: string;
+  /** Chosen by the user, e.g. "Admin". Unique in the project, whatever the case. */
+  name: string;
+  savedAt: number;
 }
 export interface TesterPlan {
   name: string;
@@ -84,6 +96,8 @@ export interface TesterPlan {
   viewport: ViewportName;
   w: number;
   h: number;
+  /** Name of the saved user it is signed in as. Absent = signed out. */
+  signInAs?: string;
 }
 
 export type SessionTarget =
@@ -102,10 +116,13 @@ export interface LaunchInput {
   /** Session total over all testers: input, output and cached input. 100,000 to 100,000,000; null = no limit. */
   maxTokens: number | null;
   maxMinutes: number; // 5..60
-  /** Testers start with the project's saved sign-in. Launch refuses it when there is none. Absent = signed out. */
-  useSignIn?: boolean;
   /** Paths on the target site that neither testers nor replays may load, e.g. "/docs/answers.html". */
   blockedPaths?: string[];
+  /**
+   * Names of saved users. Testers take turns through them, and all of them work at the same time.
+   * Launch refuses a name without a saved sign-in, and more users than testers. Absent or empty = signed out.
+   */
+  signInAs?: string[];
 }
 
 export interface LaunchPlan {
@@ -136,6 +153,10 @@ export interface Tester {
   viewport: ViewportName;
   w: number;
   h: number;
+  /** Name of the saved user it is signed in as. Absent = signed out. */
+  signInAs?: string;
+  /** ID of that user. A user that was removed and added again under the same name may be another account. */
+  signInId?: string;
   modelLabel: string;
   status: TesterStatus;
   /** Why it ended or is blocked, e.g. "Usage limit reached. Resets at 14:00." */
@@ -160,8 +181,6 @@ export interface SessionSummary {
   name: string;
   targetUrl: string;
   instructions: string;
-  /** Its testers and replays start with the project's saved sign-in. */
-  isSignedIn?: boolean;
   /** Paths its testers and replays may not load. */
   blockedPaths?: string[];
   /** When the launch was requested. */
@@ -374,6 +393,8 @@ export interface Finding {
   sessionId: string;
   testerId: string;
   testerName: string;
+  /** Name of the saved user that found it. Its replays use the sign-in of its tester. Absent = signed out. */
+  signInAs?: string;
   eventId: string | null;
   k: number;
   t: number;
@@ -381,6 +402,8 @@ export interface Finding {
   severity: Severity;
   verification: Verification;
   replays: { reproduced: number; completed: number; planned: number };
+  /** When the last replays ended. Absent in findings recorded before this was kept. */
+  checkedAt?: number;
   /** "3 of 3 replays", "seen once". */
   runsText: string;
   triage: Triage;
@@ -407,6 +430,8 @@ export interface Finding {
      * reported action. Checks on requests and console errors count from there.
      */
     reportedFrom?: number;
+    /** ID in the made-up account that the actions sign up with. Each replay uses another: an address is taken once. */
+    accountId?: string;
   };
   /** Why it is not verified, for people. */
   verificationNote: string | null;
@@ -414,6 +439,27 @@ export interface Finding {
   createdAt: number;
   /** When its replays first confirmed it. Absent or null = never, or verified before this was recorded. */
   verifiedAt?: number | null;
+}
+
+/** How a bug stands after the latest finished run of its project. */
+export type BugStanding =
+  /** Reported by one run only, the latest. */
+  | 'New'
+  | 'Still there'
+  /** The latest run did not report it. That run may not have looked. */
+  | 'Not in last run'
+  /** Its replay, or its regression check, no longer shows it. */
+  | 'Gone'
+  /** It was gone, and was seen again. */
+  | 'Returned';
+
+/** One defect of a project, with every run that reported it. */
+export interface ProjectBug {
+  /** As the newest run reported it. */
+  finding: Finding;
+  standing: BugStanding;
+  /** Newest first. The first is `finding`. */
+  sightings: Array<{ findingId: string; sessionId: string; sessionName: string; at: number }>;
 }
 
 // ---------- map ----------
@@ -455,6 +501,7 @@ export interface Settings {
   budgetUsd: 2 | 5 | 10;
   verifyReplays: 1 | 3 | 5;
   localOnly: boolean;
+  /** Critical bugs and finished runs. */
   notifyCritical: boolean;
   recordingsDir: string;
   keepRecordings: '7 days' | '30 days' | 'Forever';
@@ -462,6 +509,8 @@ export interface Settings {
   saveBodies: boolean;
   maskSecrets: boolean;
   theme: 'dark' | 'light';
+  /** Opens source files. Absent = vscode. */
+  editor?: 'vscode' | 'cursor' | 'zed';
   /** Manual binary locations, when a harness is not on PATH. */
   harnessPaths: Partial<Record<HarnessId, string>>;
 }
@@ -491,19 +540,22 @@ export interface RpcMethods {
     result: Project;
   };
   'project.remove': { params: { id: string }; result: null };
+  /** The bugs of all runs, each defect once, most severe first. */
+  'project.bugs': { params: { projectId: string }; result: ProjectBug[] };
   /**
-   * Opens a browser window on the app, in which the user signs in. Creates the project of a new target.
+   * Opens a browser window on the app, in which the user signs in, or signs up. Creates the project of a new target.
+   * `name` says as whom: a new user, or a saved one to renew. Absent = the next free "User 1", "User 2" ...
    * Answers when the window is open. One window at a time: an open one is closed first.
    */
-  'signIn.open': { params: { target: SessionTarget }; result: Project };
+  'signIn.open': { params: { target: SessionTarget; name?: string }; result: Project };
   /** Answers when the window of `signIn.open` has closed, saved or not. At once when there is none. */
   'signIn.closed': { params: {}; result: null };
   /** Saves the sign-in of the open window, and closes it. Refused while the page still asks for a password. */
   'signIn.save': { params: {}; result: Project };
   /** Closes the window without saving. */
   'signIn.cancel': { params: {}; result: null };
-  /** Forgets the saved sign-in. */
-  'signIn.remove': { params: { projectId: string }; result: Project };
+  /** Forgets a saved user. */
+  'signIn.remove': { params: { projectId: string; userId: string }; result: Project };
   'session.plan': { params: LaunchInput; result: LaunchPlan };
   'session.launch': { params: LaunchInput; result: SessionSummary };
   'session.get': { params: { id: string }; result: SessionDetail };
@@ -512,6 +564,7 @@ export interface RpcMethods {
     params: { id: string; testerId: string };
     result: { file: string | null; frames: Array<{ t: number; offset: number; length: number }> };
   };
+  'session.rename': { params: { id: string; name: string }; result: SessionSummary };
   'session.remove': { params: { id: string }; result: null };
   /** testerId omitted = every tester. */
   'session.pause': { params: { id: string; testerId?: string }; result: null };
@@ -528,6 +581,8 @@ export interface RpcMethods {
    */
   'finding.verify': { params: { id: string; url?: string; values?: string[] }; result: Finding };
   'finding.export': { params: { ids: string[]; format: ExportFormat }; result: { text: string } };
+  /** Opens `where` in the user's editor. Refused when it is not a file inside the project folder. */
+  'finding.openSource': { params: { id: string }; result: null };
   /** The prompt offered for editing before sending. */
   'finding.agentPrompt': { params: { id: string }; result: { text: string } };
   /** Opens an interactive terminal session of the agent in the project folder. */

@@ -1,6 +1,6 @@
 import type { LaunchInput, LaunchPlan, ModelInfo, TesterPlan } from '@probe/contract';
 import { mod } from '../../bridge.ts';
-import { formatSize, plural } from '../../lib/format.ts';
+import { formatSize, plural, testerRole } from '../../lib/format.ts';
 import { planCommand, planSummary } from '../../lib/plan.ts';
 import type { FormState } from '../../state/form.ts';
 
@@ -16,7 +16,7 @@ interface LaunchPanelProps {
 
 /** What will run, what it will use, and the button that starts it. */
 export function LaunchPanel({ formState, input, model, plan, testers, targetName, loading }: LaunchPanelProps) {
-  const { launching, error, maxMinutes } = formState;
+  const { launching, problem, maxMinutes } = formState;
   return (
     <aside
       className="plan"
@@ -37,13 +37,16 @@ export function LaunchPanel({ formState, input, model, plan, testers, targetName
         {targetName.trim() && targetName + ' · '}Up to {maxMinutes} min
       </span>
       <div>
+        {!testers.length && (
+          <div style={{ color: 'var(--warn)' }}>No testers yet. Choose a strategy and a viewport.</div>
+        )}
         {testers.map((tester) => (
           <div
             key={tester.name}
             style={{ padding: '9px 0', borderTop: '1px solid var(--line)', display: 'flex', gap: 10 }}
           >
             <b style={{ fontWeight: 600, width: 44 }}>{tester.name}</b>
-            <span style={{ flex: 1, color: 'var(--tx2)' }}>{tester.role}</span>
+            <span style={{ flex: 1, color: 'var(--tx2)' }}>{testerRole(tester)}</span>
             <span className="m" style={{ color: 'var(--tx2)' }}>
               {formatSize(tester.w, tester.h)}
             </span>
@@ -78,9 +81,9 @@ export function LaunchPanel({ formState, input, model, plan, testers, targetName
         </pre>
       </details>
       <span style={{ flex: 1 }} />
-      {error && (
+      {problem && (
         <div role="alert" style={{ color: 'var(--warn)', overflowWrap: 'anywhere' }}>
-          {error}
+          {problem.message}
         </div>
       )}
       <button className="b p" type="submit" disabled={launching || !model} style={{ height: 36, flex: 'none' }}>

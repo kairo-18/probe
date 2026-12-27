@@ -45,7 +45,7 @@ export async function runRegression({ store, verifications, shutdown }: RpcServi
     let status: NonNullable<Regression['lastRun']>['status'] = 'Needs review';
     const checkedAt = Date.now();
     if (finding.replays.reproduced) status = check.passedAt ? 'Returned' : 'Bug present';
-    else if (regression.passed && finding.verification === 'Not verified') {
+    else if (regression.passed && finding.verification !== 'Interrupted') {
       status = 'Passed';
       check.passedAt = checkedAt;
     }
