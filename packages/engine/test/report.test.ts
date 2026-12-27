@@ -68,12 +68,13 @@ test('Markdown export has the sections of the approved design', () => {
 });
 
 test('checks that cannot isolate a bug are refused', () => {
-  assert.match(explainWeakChecks([{ type: 'urlMatches', pattern: '/next' }], [])!, /does not prove/);
-  assert.match(explainWeakChecks([{ type: 'textVisible', text: 'Ref AB-48213' }], [])!, /generated/);
+  assert.match(explainWeakChecks([{ type: 'urlMatches', pattern: '/next' }], [], '')!, /does not prove/);
+  assert.match(explainWeakChecks([{ type: 'textVisible', text: 'Ref AB-48213' }], [], '')!, /generated/);
   assert.equal(
     explainWeakChecks(
       [{ type: 'textVisible', text: 'Ref AB-48213' }],
       [{ do: 'fill', target: { css: 'x' }, value: 'AB-48213' }],
+      '',
     ),
     null,
   );
@@ -81,10 +82,11 @@ test('checks that cannot isolate a bug are refused', () => {
     explainWeakChecks(
       [{ type: 'elementText', target: { css: 'x' }, equals: '5' }],
       [{ do: 'fill', target: { css: 'x' }, value: '5' }],
+      '',
     )!,
     /typed/,
   );
-  assert.equal(explainWeakChecks([{ type: 'requestCount', method: 'POST', path: '/x', min: 2 }], []), null);
+  assert.equal(explainWeakChecks([{ type: 'requestCount', method: 'POST', path: '/x', min: 2 }], [], ''), null);
 });
 
 test('similar reports on the same route, and the same words anywhere, are questioned', () => {

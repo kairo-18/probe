@@ -84,6 +84,8 @@ test('a run without bugs reports what got in the way', async (t) => {
     for (let i = 0; i < 2; i++) await call('wait_for', { text: 'Never there' });
     for (let i = 0; i < 24; i++) await call('press_key', { key: 'Tab' });
     await call('open', { url: '/fares' });
+    // The first finish is answered with what nobody tried yet.
+    await call('finish');
     await call('finish');
   });
   const { id } = await rpc('session.launch', input);
@@ -134,6 +136,8 @@ test('a control that stays covered must be reported or explained before finishin
     await call('click', { ref: await at(/"Select 09:40"[^\n]*\[ref=(\w+)\]/) });
     for (let i = 0; i < 2; i++) second = await call('click', { ref: await at(/button "Continue" \[ref=(\w+)\]/) });
     refused = await call('finish');
+    // The second is answered with what nobody tried yet.
+    await call('finish');
     await call('finish');
   });
   const { id } = await rpc('session.launch', { ...input, strategies: ['responsive'], viewports: ['phone'] });

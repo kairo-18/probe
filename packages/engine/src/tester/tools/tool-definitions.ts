@@ -9,19 +9,20 @@ const MAX_KEY_REPEATS = 20;
 
 const ref = z.string().regex(/^(?:f\d+)?e\d+$/);
 
+/** A model fills the fields in this order: what it saw first, so that the title sums that up and not what it expected to see. */
 const bugReportSchema = z.object({
-  title: shortText,
-  severity: z.enum(['Critical', 'High', 'Medium', 'Low']),
-  expected: shortText,
-  actual: shortText,
-  steps: z.array(shortText).min(1).max(50),
-  note: shortText.optional(),
   from_step: stepNumber,
+  steps: z.array(shortText).min(1).max(50),
+  actual: shortText.describe('Only what the page showed.'),
+  expected: shortText,
+  checks: shownBugChecksSchema,
+  title: shortText.describe('The defect that actual and checks prove, nothing more.'),
+  severity: z.enum(['Critical', 'High', 'Medium', 'Low']),
+  note: shortText.optional(),
   distinct: z
     .boolean()
     .optional()
     .describe('Set true only after Probe showed you a similar report and yours is a different defect.'),
-  checks: shownBugChecksSchema,
 });
 export type BugReport = z.infer<typeof bugReportSchema>;
 

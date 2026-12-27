@@ -2,14 +2,21 @@ import type { BugCheck, ReplayAction } from '@probe/contract';
 
 const GENERATED_ID = /\b[A-Z]{2,}[-_]?\d{4,}\b|\b[0-9a-f]{8}-[0-9a-f-]{20,}\b/;
 
-/** Why these checks could not tell the bug from correct behaviour, or null. */
-export function explainWeakChecks(checks: BugCheck[], actions: ReplayAction[]) {
+/**
+ * Why these checks could not tell the bug from correct behaviour, or null.
+ * `textBeforeLastAction` is what the page said before the action that is meant to show the bug.
+ */
+export function explainWeakChecks(checks: BugCheck[], actions: ReplayAction[], textBeforeLastAction: string) {
   if (checks.every((check) => check.type === 'urlMatches'))
     return 'Reaching a page does not prove the defect. Add a check for the wrong value or missing message itself, on the page that shows it.';
 
   const enteredValues = actions.filter(isValueEntry).map((action) => action.value);
-  if (endsWithValueEntry(actions) && checks.every((check) => readsBackEnteredValue(check, enteredValues)))
-    return 'Your check only reads back what you typed. Submit it and check the consequence.';
+  const readsBack = (check: BugCheck) => endsWithValueEntry(actions) && readsBackEnteredValue(check, enteredValues);
+  if (checks.every(readsBack)) return 'Your check only reads back what you typed. Submit it and check the consequence.';
+
+  const wasThereBefore = (check: BugCheck) => check.type === 'textVisible' && textBeforeLastAction.includes(check.text);
+  if (checks.every((check) => readsBack(check) || wasThereBefore(check) || check.type === 'urlMatches'))
+    return 'Your checks hold without the defect: that text was on the page before your last action. Check what the action got wrong, such as the value that should have changed, right after the action. If the app did what it should, do not report it.';
 
   const generatedId = findGeneratedId(checks, enteredValues);
   if (generatedId)

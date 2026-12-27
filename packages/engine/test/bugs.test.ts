@@ -76,6 +76,8 @@ test('Six Skerry defects replay 3/3 and 0/3 on fixed', async (t) => {
       });
       assert.match(result, /report_bug OK/, result);
     }
+    // The first finish is answered with what nobody tried yet.
+    if (!phone) await call('finish');
     await call('finish', { journeys: [{ name: 'Booking', from_step: 0, to_step: 8 }] });
   });
   const { id } = await rpc('session.launch', {

@@ -8,6 +8,8 @@ export class StepHistory {
 
   /** What the page said when the last action was over, unmasked: messages can fade before the tester reports. */
   textAfterLastAction = '';
+  /** The same for just before the last action that could change something: what was there already proves nothing. */
+  textBeforeLastAction = '';
 
   get nextStepNumber() {
     return this.events.length;
@@ -19,6 +21,12 @@ export class StepHistory {
 
   addAction(stepNumber: number, action: ReplayAction) {
     this.actions.set(stepNumber, action);
+  }
+
+  noteTextAfter(action: ReplayAction, text: string) {
+    const canChangePage = action.do !== 'waitFor' && action.do !== 'scrollTo';
+    if (canChangePage) this.textBeforeLastAction = action.do === 'goto' ? '' : this.textAfterLastAction;
+    this.textAfterLastAction = text;
   }
 
   actionsSince(stepNumber: number) {

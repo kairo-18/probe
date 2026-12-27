@@ -14,6 +14,7 @@ import { DropdownLeftOpenError } from '../browser/choose-option.ts';
 import { findCoveringElement, locateByRef, measureBox } from '../browser/elements.ts';
 import type { ActivityLogs } from '../browser/page-activity.ts';
 import type { KeyPresses } from '../browser/repeated-key.ts';
+import type { UnusedControls } from '../exploration/unused-controls.ts';
 import { recordVisit } from '../exploration/exploration-map.ts';
 import { pagePath, routeKey } from '../exploration/page-identity.ts';
 import { isSecretCardNumber } from '../safety/card-numbers.ts';
@@ -36,12 +37,18 @@ import { type BugReport, type FinishReport, verbForTool } from './tools/tool-def
 const MASKED = '[masked]';
 const MAX_JOURNEYS = 3;
 const MIN_STEPS_BETWEEN_REMARKS = 4;
+/** A tester that did less than this had a small task. */
+const MIN_STEPS_BEFORE_IDEAS = 10;
+/** Share of the time limit after which nobody is asked to go on. */
+const LATEST_TIME_FOR_IDEAS = 0.6;
+const MINUTE_MS = 60_000;
 
 export interface StepExecutorOptions {
   session: SessionSummary;
   tester: Tester;
   store: Store;
   map: ExplorationMap;
+  unusedControls: UnusedControls;
   tab: BrowserTab;
   history: StepHistory;
   guide: ExplorationGuide;
@@ -95,6 +102,7 @@ export class StepExecutor {
   private readonly verdicts: string[] = [];
   /** The page as the tester last saw it. Refs in its next call point into this. */
   private snapshot = '';
+  private hasGotIdeas = false;
 
   constructor(options: StepExecutorOptions) {
     this.options = options;
@@ -112,6 +120,7 @@ export class StepExecutor {
     if (spokenRemark) this.recordRemark(spokenRemark);
 
     const step = this.beginStep(toolName, args, spokenRemark, isValueHidden);
+    const pathBefore = this.currentPath();
     const outcome = await this.performTool(step);
     this.throwIfStopped();
 
@@ -124,7 +133,7 @@ export class StepExecutor {
 
     this.labelOrRejectReport(outcome);
     const mapNodeId = this.recordPageVisit(pageSummary, outcome.report?.finding);
-    this.adviseAfterStep(step, outcome);
+    this.adviseAfterStep(step, outcome, pathBefore);
     const result = this.composeResult(step, outcome, previousSnapshot);
     const event = this.createEvent(step, outcome, { result, screenshot, mapNodeId });
 
@@ -185,6 +194,7 @@ export class StepExecutor {
     if (toolName === 'report_bug') await this.acceptReport(step, outcome);
     if (toolName === 'finish') {
       this.assertSymptomsReported();
+      this.suggestIdeasOnce(outcome);
       this.recordJourneys(args);
     }
   }
@@ -202,7 +212,7 @@ export class StepExecutor {
       outcome.box = (await measureBox(call.element)) ?? (isSamePage ? outcome.box : null);
     }
     history.addAction(step.number, keyPresses?.recorded ?? action);
-    history.textAfterLastAction = await readPageText(tab.page).catch(() => '');
+    history.noteTextAfter(action, await readPageText(tab.page).catch(() => ''));
   }
 
   /**
@@ -256,6 +266,19 @@ export class StepExecutor {
       throw Error(
         `Not finished: nobody reported ${tab.mask.maskText(unreported.join('; '))}. Reproduce and report it, or call finish again if it is expected behaviour.`,
       );
+  }
+
+  /** Small models finish early. The first time, they hear what nobody has tried yet. The second time they may go. */
+  private suggestIdeasOnce(outcome: StepOutcome) {
+    const { history, session, tester, unusedControls } = this.options;
+    const hasTime = elapsedMs(tester) < session.maxMinutes * MINUTE_MS * LATEST_TIME_FOR_IDEAS;
+    if (this.hasGotIdeas || !hasTime || history.nextStepNumber < MIN_STEPS_BEFORE_IDEAS) return;
+    this.hasGotIdeas = true;
+    const ideas = unusedControls.takeIdeas();
+    if (!ideas.length) return;
+    outcome.advice +=
+      'Not finished: there is time left. Nobody tried the ideas below. Unless your task excludes them, test each for limits, values that conflict with related fields, repeated use and state after Back. Then finish.\n';
+    throw Error('Not tried: ' + ideas.join('; '));
   }
 
   private recordJourneys({ journeys = [] }: FinishReport) {
@@ -315,7 +338,7 @@ export class StepExecutor {
     });
   }
 
-  private adviseAfterStep(step: Step, outcome: StepOutcome) {
+  private adviseAfterStep(step: Step, outcome: StepOutcome, pathBefore: string) {
     const { tab, guide } = this.options;
     outcome.advice += this.symptoms.observe({
       stepNumber: step.number,
@@ -328,10 +351,24 @@ export class StepExecutor {
       activity: this.activityDuring(step),
     });
     if (outcome.report) this.symptoms.markReported(outcome.report.finding);
+    this.trackControls(step, outcome, pathBefore);
 
     if (!this.isOnWebPage()) return;
     guide.currentRoute = tab.mask.maskText(routeKey(this.currentPath()));
     if (step.toolName !== 'report_bug' && step.toolName !== 'finish') outcome.advice += guide.countStepOnPage();
+  }
+
+  private trackControls(step: Step, outcome: StepOutcome, pathBefore: string) {
+    const { tab, unusedControls } = this.options;
+    const { ref } = step.args;
+    if (outcome.ok && typeof ref === 'string' && step.toolName !== 'check_layout')
+      unusedControls.markUsed({
+        path: tab.mask.maskText(pathBefore),
+        name: tab.mask.maskText(outcome.target),
+        toolName: step.toolName,
+        sentData: this.activityDuring(step).network.some((request) => request.method !== 'GET'),
+      });
+    if (this.isOnWebPage()) unusedControls.see(tab.mask.maskText(this.currentPath()), this.snapshot);
   }
 
   /** Probe's words come first. Everything the page can influence goes into the untrusted block. */

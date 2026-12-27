@@ -10,6 +10,7 @@ import type {
   Tester,
 } from '@probe/contract';
 import { type BrowserTab, openTab } from '../browser/browser-tab.ts';
+import type { UnusedControls } from '../exploration/unused-controls.ts';
 import type { HarnessAdapter, HarnessSession } from '../harness/harness-adapter.ts';
 import type { BrowserState } from '../browser/browser-state.ts';
 import type { Store } from '../storage/store.ts';
@@ -38,6 +39,8 @@ export interface TesterRunOptions {
   store: Store;
   /** Shared by all testers of the session. */
   map: ExplorationMap;
+  /** Shared by all testers of the session. */
+  unusedControls: UnusedControls;
   settings: Settings;
   /** Instructions as typed. `session.instructions` is the masked copy that is stored. */
   instructions: string;
@@ -228,6 +231,7 @@ export class TesterRun {
       tester,
       store,
       map,
+      unusedControls: this.options.unusedControls,
       tab,
       history,
       guide,

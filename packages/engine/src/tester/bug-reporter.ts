@@ -61,7 +61,7 @@ export class BugReporter {
     if (!report.distinct) this.assertNotSimilarToKnown(report, path);
 
     const actions = history.actionsSince(firstStep);
-    const weakness = explainWeakChecks(checks, actions);
+    const weakness = explainWeakChecks(checks, actions, history.textBeforeLastAction);
     if (weakness) throw Error(weakness);
     const finding = this.createFinding({ ...report, checks }, stepNumber, path, actions, logs);
     return { finding, actions, longerRepro: this.findLongerRepro(actions) };
