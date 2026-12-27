@@ -32,7 +32,7 @@ export async function runRegression({ store, verifications, shutdown }: RpcServi
     if (new URL(project.url).origin !== new URL(session.targetUrl).origin)
       throw Error('Project address changed. Record a new check.');
     const result = await verifications.verify({ finding, actions: finding.repro.actions, regression });
-    if (!regression.passed) note = (result.verificationNote ?? '').replace(/^Error: /, '');
+    if (!regression.passed) note = result.verificationNote ?? '';
   } catch (error) {
     regression.passed = false;
     const message = error instanceof Error ? error.message : String(error);
@@ -49,6 +49,6 @@ export async function runRegression({ store, verifications, shutdown }: RpcServi
       status = 'Passed';
       check.passedAt = checkedAt;
     }
-    check.lastRun = { at: checkedAt, status, note };
+    check.lastRun = { at: checkedAt, status, note: note.replace(/^(?:Error: )+/, '') };
   });
 }

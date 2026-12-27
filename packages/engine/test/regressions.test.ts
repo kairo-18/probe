@@ -94,6 +94,9 @@ test('project checks distinguish the original bug, a confirmed fix, drift and a 
   await context.test('successive checks reuse the project start command', async () => {
     server.close();
     await once(server, 'close');
+    const offline = await reopened.rpc('regression.run', { id });
+    assert.equal(offline.regression?.lastRun?.status, 'Needs review');
+    assert.doesNotMatch(offline.regression.lastRun.note, /^Error: /);
     writeFileSync(
       join(dataDir, 'server.mjs'),
       `

@@ -162,6 +162,21 @@ const shots: Shot[] = [
       await page.getByPlaceholder('Total $60').press('Enter');
       await btn(page, 'Regression checks');
       await page.getByText('Not run yet').waitFor();
+      await page.evaluate(`{
+        const rpc=window.probeMock.rpc;
+        const run=rpc['regression.run'];
+        rpc['regression.run']=()=>new Promise((resolve,reject)=>{
+          rpc['regression.run']=run;
+          window.probeMock.failReplay=()=>reject(new Error('Replay interrupted'));
+        });
+      }`);
+      await btn(page, 'Run all');
+      await btn(page, 'Stop after this check');
+      await btn(page, 'Regression checks');
+      await page.getByText('Finishing current check…').waitFor();
+      await mock(page, 'failReplay()');
+      await page.getByRole('alert').filter({ hasText: 'Replay interrupted' }).waitFor();
+      await page.getByRole('dialog').getByRole('button', { name: 'Edit' }).waitFor();
       await btn(page, 'Run all');
       await page.getByText('Bug present', { exact: true }).waitFor();
       await btn(page, 'Edit');

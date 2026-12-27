@@ -30,6 +30,7 @@ export async function createMock(query: URLSearchParams): Promise<ProbeClient> {
 
   exposeControls({
     ...player,
+    rpc,
     lose: () => listener?.status('lost'),
     restore: () => listener?.status('open'),
     open: openRecordingLink,

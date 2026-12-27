@@ -14,6 +14,7 @@ type AgentDialog = Extract<Dialog, { mode: 'agent' }>;
 export function closeDialog() {
   const { dialog } = ui.get();
   ui.set({
+    palette: null,
     dialog: dialog?.mode === 'saveCheck' && dialog.projectId ? { mode: 'checks', id: dialog.projectId } : null,
   });
 }

@@ -14,6 +14,7 @@ export function SaveCheckDialog({ id, initial }: { id: string; initial: string }
   const [errorMessage, setErrorMessage] = useState('');
   async function save(expectedText: string | null) {
     if (isSaving) return;
+    setErrorMessage('');
     setSaving(true);
     const dialog = ui.get().dialog;
     try {
@@ -44,7 +45,10 @@ export function SaveCheckDialog({ id, initial }: { id: string; initial: string }
             value={text}
             maxLength={300}
             placeholder="Total $60"
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => {
+              setErrorMessage('');
+              setText(event.target.value);
+            }}
           />
         </label>
         <div style={{ color: 'var(--tx2)' }}>
@@ -92,7 +96,9 @@ export function ChecksDialog({ projectId }: { projectId: string }) {
     if (replay) setProgress('Finishing current check…');
     async function load() {
       try {
-        await replay;
+        await replay?.catch((error: unknown) => {
+          if (active) setErrorMessage('Previous run incomplete. ' + messageOf(error));
+        });
         if (!active) return;
         const rows = await client().call('regression.list', { projectId });
         if (active) setChecks(rows);
@@ -109,7 +115,10 @@ export function ChecksDialog({ projectId }: { projectId: string }) {
   }, [projectId]);
   const completed = checks.filter((row) => row.regression?.lastRun);
   const passed = completed.filter((row) => row.regression?.lastRun?.status === 'Passed').length;
-  const summary = completed.length ? `${passed} of ${completed.length} passed` : 'Not run yet';
+  const unrun = checks.length - completed.length;
+  const summary = completed.length
+    ? `${passed} of ${checks.length} passed` + (unrun ? ` · ${unrun} not run` : '')
+    : 'Not run yet';
   async function runAll() {
     setErrorMessage('');
     const dialog = ui.get().dialog;

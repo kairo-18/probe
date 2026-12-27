@@ -178,7 +178,7 @@ export function createMockRpc(world: MockWorld, onLaunch: () => void): MockRpc {
     'regression.run': ({ id }) => {
       const { finding } = findFinding(world, id);
       return updateFinding(world, id, {
-        regression: { ...finding.regression!, lastRun: { at: Date.now(), status: 'Bug present', note: '' } },
+        regression: { ...finding.regression!, lastRun: { at: world.now, status: 'Bug present', note: '' } },
       });
     },
     'finding.triage': ({ id, triage }) => updateFinding(world, id, { triage }),
