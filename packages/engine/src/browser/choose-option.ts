@@ -216,13 +216,24 @@ function describeMissingOption({ option, maskText }: OptionChoice, names: string
     return masked.length > MAX_OPTION_LENGTH ? masked.slice(0, MAX_OPTION_LENGTH - 1) + '…' : masked;
   };
   const listed: string[] = [];
-  for (const name of names.filter(Boolean).slice(0, MAX_OPTIONS_IN_MESSAGE).map(shorten)) {
+  for (const name of closestFirst(names.filter(Boolean), option).slice(0, MAX_OPTIONS_IN_MESSAGE).map(shorten)) {
     if (listed.join(' | ').length + name.length > MAX_OPTIONS_LENGTH) break;
     listed.push(name);
   }
   const others = optionCount - listed.length;
   if (listed.length && others > 0) listed.push(`and ${others} more`);
   return `No option "${shorten(option)}". Options: ${listed.join(' | ') || 'none'}`;
+}
+
+/** In a long list, the names that contain what was asked for, or start like it, are the ones worth showing. */
+function closestFirst(names: string[], option: string) {
+  const wanted = option.trim().toLowerCase();
+  const distance = (name: string) => {
+    const candidate = name.toLowerCase();
+    if (candidate.includes(wanted) || wanted.includes(candidate)) return 0;
+    return candidate.split(' ')[0] === wanted.split(' ')[0] ? 1 : 2;
+  };
+  return names.toSorted((one, other) => distance(one) - distance(other));
 }
 
 function normalizeSpaces(text: string) {

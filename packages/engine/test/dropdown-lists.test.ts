@@ -195,3 +195,15 @@ test('choosing what is already chosen in a multi-select list keeps it chosen', a
   await select('#list', 'Blue');
   assert.equal(await tab.page.locator('[aria-selected=true]').count(), 2);
 });
+
+test('in a long list the closest names are shown first', async (t) => {
+  const countries = Array.from({ length: 60 }, (_, index) => `<option>Land ${index}</option>`).join('');
+  const { select } = await openPage(
+    t,
+    `<select id="native">${countries}<option>United Kingdom</option><option>United States of America (the)</option></select>`,
+  );
+  await assert.rejects(
+    select('#native', 'United States'),
+    /Options: United States of America \(the\) \| United Kingdom \| Land 0 \|.* more$/,
+  );
+});
