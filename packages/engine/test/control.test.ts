@@ -124,6 +124,8 @@ test('trivial check, dedupe, refused fifth repeat, settings and removal', async 
       if (i === 3) assert.match(text, /Repeated action/);
       if (i === 5) assert.match(text, /refused/);
     }
+    // The first finish is answered with what nobody tried yet.
+    await call('finish');
     await call('finish');
   });
   await rpc('settings.update', { patch: { verifyReplays: 1, recordVideo: false, recordingsDir: dataDir + '/custom' } });

@@ -117,7 +117,7 @@ test('data of earlier replays does not hide a bug, or make an unrelated check pa
     const page = await call('open', { url: '/board' });
     await call('type', { ref: refOf(page, 'Note'), value: 'spam' });
     await call('click', { ref: refOf(page, 'Post') });
-    const report = (title: string, text: string) =>
+    const report = (title: string, check: object) =>
       call('report_bug', {
         title,
         severity: 'High',
@@ -126,11 +126,14 @@ test('data of earlier replays does not hide a bug, or make an unrelated check pa
         steps: ['Post a note'],
         note: 'Posted',
         from_step: 0,
-        checks: [{ type: 'textVisible', text }],
+        checks: [check],
         distinct: true,
       });
-    assert.match(await report('Spam is posted', 'spam'), /OK/);
-    assert.match(await report('Heading looks wrong', 'Board'), /OK/);
+    assert.match(await report('Spam is posted', { type: 'textVisible', text: 'spam' }), /OK/);
+    assert.match(
+      await report('Heading looks wrong', { type: 'elementText', target: { role: 'heading' }, equals: 'Board' }),
+      /OK/,
+    );
     await call('finish');
   });
   const target = { mode: 'url', url: app.url } as const;
@@ -140,4 +143,38 @@ test('data of earlier replays does not hide a bug, or make an unrelated check pa
   assert.equal(heading?.verification, 'Not verified');
   app.isFixed = true; // the old notes stay
   assert.equal((await rpc('finding.verify', { id: spam.id })).replays.reproduced, 0);
+});
+
+test('a repro that left out the sign-up gets it back, with a new account in each replay', async (t) => {
+  const app = await startShop(t);
+  const { rpc, input, done } = await setup(t, async (call, _, prompt) => {
+    if (prompt.startsWith('Continue testing')) return;
+    const email = prompt.match(/[\w-]+@example\.com/)![0];
+    let page = await call('open', { url: '/signup' });
+    await call('type', { ref: refOf(page, 'Email'), value: email });
+    await call('click', { ref: refOf(page, 'Join') });
+    page = await call('open', { url: '/orders' });
+    await call('type', { ref: refOf(page, 'Quantity'), value: '999' });
+    await call('click', { ref: refOf(page, 'Order') });
+    const answer = await call('report_bug', {
+      title: 'Quantity has no limit',
+      severity: 'High',
+      expected: 'Refused',
+      actual: 'Accepted',
+      steps: ['Order 999'],
+      from_step: 3,
+      checks: [{ type: 'elementText', target: { role: 'cell', name: '999' }, equals: '999' }],
+    });
+    assert.match(answer, /OK/);
+    await call('finish');
+  });
+  const target = { mode: 'url', url: app.url } as const;
+  const { id } = await rpc('session.launch', { ...input, target, instructions: 'Sign up and order something' });
+  const session = await done(id);
+  assert.equal(session.endReason, 'completed', JSON.stringify(session.testers));
+  const [finding] = session.findings;
+  assert.equal(finding?.verification, 'Verified', finding?.verificationNote ?? '');
+  assert.equal(finding.repro.reportedFrom, 3);
+  assert.equal(new Set(app.emails).size, 4); // the tester and three replays
+  assert.equal(app.refusals, 0);
 });

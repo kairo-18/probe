@@ -4,6 +4,7 @@ import type { ModelInfo } from '@probe/contract';
 import type { HarnessSession, SessionOptions } from './harness-adapter.ts';
 import { createWorkDir, readHarnessOutput, startHarnessProcess } from './harness-process.ts';
 import { classifyBilling, describeModel } from './model-info.ts';
+import { forgetOldPages } from './forget-old-pages.ts';
 import { PiRpc } from './pi-rpc.ts';
 
 /** Nothing of the user's PI setup loads: no extensions, skills, context files or built-in tools. */
@@ -101,21 +102,37 @@ function sessionArgs(workDir: string, { model, systemPrompt, mcpUrl }: SessionOp
   ].flat();
 }
 
-/** A PI extension that connects Probe's tools. The token stays in the environment. */
+/** A PI extension that connects Probe's tools and forgets old pages. The token stays in the environment. */
 function writeProbeExtension(workDir: string, mcpUrl: string) {
-  const file = join(workDir, 'probe.ts');
+  const file = join(workDir, 'probe.mjs');
   writeFileSync(
     file,
-    `export default function(pi) { pi.registerMcpServer("probe", {url:${JSON.stringify(mcpUrl)}, headers:{Authorization:"Bearer \${PROBE_TOK}"}, exposure:"direct"}) }`,
+    `${forgetOldPages.toString()}
+export default function(pi) {
+  pi.registerMcpServer("probe", {url:${JSON.stringify(mcpUrl)}, headers:{Authorization:"Bearer \${PROBE_TOK}"}, exposure:"direct"});
+  pi.on("context", ({ messages }) => ({ messages: ${forgetOldPages.name}(messages) }));
+}`,
   );
   return file;
 }
 
-/** PI reports usage per message; Probe needs the running total. */
-function createEventHandler({ onIdle, onUsage, onFailure }: SessionOptions) {
+/**
+ * PI reports usage per message; Probe needs the running total.
+ * PI repeats a turn that failed for a passing reason, with the same model. Only an error that is still there when PI
+ * gives up ends the tester.
+ */
+export function createEventHandler({
+  onIdle,
+  onUsage,
+  onFailure,
+}: Pick<SessionOptions, 'onIdle' | 'onUsage' | 'onFailure'>) {
   const total = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, costUsd: 0 };
+  let lastError: string | null = null;
   return (event: any) => {
-    if (event.type === 'agent_settled') onIdle();
+    if (event.type === 'agent_settled') {
+      if (lastError === null) onIdle();
+      else onFailure(lastError);
+    }
     if (event.type !== 'message_end' || event.message.role !== 'assistant') return;
     const { usage, stopReason, errorMessage } = event.message;
     if (usage) {
@@ -125,7 +142,7 @@ function createEventHandler({ onIdle, onUsage, onFailure }: SessionOptions) {
       total.costUsd += usage.cost?.total || 0;
       onUsage({ ...total });
     }
-    if (stopReason === 'error') onFailure(errorMessage || 'PI model failed');
+    lastError = stopReason === 'error' ? errorMessage || 'PI model failed' : null;
   };
 }
 

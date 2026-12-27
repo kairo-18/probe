@@ -116,6 +116,8 @@ export interface LaunchInput {
   /** Session total over all testers: input, output and cached input. 100,000 to 100,000,000; null = no limit. */
   maxTokens: number | null;
   maxMinutes: number; // 5..60
+  /** Paths on the target site that neither testers nor replays may load, e.g. "/docs/answers.html". */
+  blockedPaths?: string[];
   /**
    * Names of saved users. Testers take turns through them, and all of them work at the same time.
    * Launch refuses a name without a saved sign-in, and more users than testers. Absent or empty = signed out.
@@ -165,6 +167,8 @@ export interface Tester {
   clockAt: number;
   /** One line describing what it is doing now. */
   now: string;
+  /** How long the model provider made the tester wait because of its rate limit. Absent when it never did. */
+  throttledMs?: number;
   usage: Usage;
   /** True when a frame recording exists (setting "Record video"); see session.frames. */
   hasFrames: boolean;
@@ -177,6 +181,9 @@ export interface SessionSummary {
   name: string;
   targetUrl: string;
   instructions: string;
+  /** Paths its testers and replays may not load. */
+  blockedPaths?: string[];
+  /** When the launch was requested. */
   createdAt: number;
   endedAt: number | null;
   endReason: 'completed' | 'user-stopped' | 'budget' | 'time-limit' | 'token-limit' | 'usage-limit' | 'error' | null;
@@ -205,7 +212,7 @@ export interface SessionSummary {
  * A gap in the run, so that "no bugs" is not read as "no problems":
  * 'refused' a bug report Probe did not accept; 'blocked' a control testers could not use; 'keyboard' long tabbing
  * instead of clicking; 'narrow' most steps on one page; 'unopened' known pages nobody opened;
- * 'cut-short' stopped by a limit; 'no-reports' nobody tried to report anything.
+ * 'cut-short' stopped by a limit, or slowed by the provider's; 'no-reports' nobody tried to report anything.
  */
 export interface ReviewNote {
   kind: 'refused' | 'blocked' | 'keyboard' | 'narrow' | 'unopened' | 'cut-short' | 'no-reports';
@@ -418,6 +425,11 @@ export interface Finding {
   repro: {
     actions: ReplayAction[];
     checks: BugCheck[];
+    /**
+     * Set when steps from before the reported ones were added, because the bug needs them: the position of the first
+     * reported action. Checks on requests and console errors count from there.
+     */
+    reportedFrom?: number;
     /** ID in the made-up account that the actions sign up with. Each replay uses another: an address is taken once. */
     accountId?: string;
   };
@@ -425,6 +437,8 @@ export interface Finding {
   verificationNote: string | null;
   mapNodeId: string | null;
   createdAt: number;
+  /** When its replays first confirmed it. Absent or null = never, or verified before this was recorded. */
+  verifiedAt?: number | null;
 }
 
 /** How a bug stands after the latest finished run of its project. */

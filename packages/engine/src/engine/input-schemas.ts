@@ -40,6 +40,7 @@ export const launchInputSchema = z.object({
   budgetUsd: z.number().min(1).max(25),
   maxTokens: z.int().min(100_000).max(100_000_000).nullable(),
   maxMinutes: z.number().min(5).max(60),
+  blockedPaths: z.array(requiredText.startsWith('/')).max(20).optional(),
   signInAs: z
     .array(userNameSchema)
     .refine((names) => new Set(names.map((name) => name.toLowerCase())).size === names.length, 'Name each user once')

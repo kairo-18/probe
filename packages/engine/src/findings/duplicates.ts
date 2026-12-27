@@ -27,12 +27,13 @@ export function isSameDefect(known: Finding, other: Finding) {
   return isOnSamePage(known, other) && isDuplicate(known, other, other.repro.checks);
 }
 
-/** Same page and overlapping wording: the tester decides whether it is the same defect. */
+/** Overlapping wording, on another page nearly the same: the tester decides whether it is the same defect. */
 export function isSimilar(known: Finding, bug: ReportedBug) {
-  if (!isOnSamePage(known, bug)) return false;
   const newWords = titleWords(bug.title).difference(FILLER_WORDS);
   const knownWords = titleWords(known.title).difference(FILLER_WORDS);
-  return countShared(newWords, knownWords) >= 0.4 * Math.min(newWords.size, knownWords.size);
+  const shared = countShared(newWords, knownWords);
+  if (isOnSamePage(known, bug)) return shared >= 0.4 * Math.min(newWords.size, knownWords.size);
+  return shared >= 0.8 * Math.max(newWords.size, knownWords.size);
 }
 
 function isOnSamePage(known: Finding, bug: ReportedBug) {

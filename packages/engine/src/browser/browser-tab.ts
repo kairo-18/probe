@@ -15,6 +15,8 @@ export interface OpenTabOptions extends ActivityListeners {
   viewport: { w: number; h: number };
   localOnly: boolean;
   instructions: string;
+  /** Paths of the site that may not be loaded. */
+  blockedPaths?: string[];
   saveBodies?: boolean;
   maskSecrets?: boolean;
   /** Starts signed in. Signing out is then refused: it would end the sign-in of every tester. */
@@ -55,7 +57,7 @@ export async function openTab(browser: Browser, options: OpenTabOptions): Promis
   const mask = new SecretMask(options.maskSecrets ?? true, options.onSecretTyped);
   const ownTokens = options.signInState ? findTokens(options.signInState) : [];
   for (const token of [...ownTokens, ...(options.secretTokens ?? [])]) mask.secretValues.add(token);
-  const scopeGuard = new ScopeGuard(origin, localOnly);
+  const scopeGuard = new ScopeGuard(origin, localOnly, options.blockedPaths);
   await scopeGuard.install(context, page);
   const activity = new PageActivity(mask, options, options.saveBodies ?? false);
   activity.watch(page);

@@ -72,6 +72,7 @@ function estimateCost({ testers, maxMinutes, budgetUsd }: LaunchInput) {
 function equivalentCommand(input: LaunchInput, targetUrl: string) {
   const { target, instructions, modelRef, testers, strategies, viewports, maxMinutes, budgetUsd, maxTokens, signInAs } =
     input;
+  const { blockedPaths = [] } = input;
   return [
     `probe run ${shellQuote(targetUrl)}`,
     // Another project on this address may have a user with the same name.
@@ -85,5 +86,6 @@ function equivalentCommand(input: LaunchInput, targetUrl: string) {
     `--budget ${budgetUsd}`,
     `--max-tokens ${maxTokens ?? 'none'}`,
     ...(signInAs?.length ? [`--as=${shellQuote(signInAs.join(','))}`] : []),
+    ...blockedPaths.map((path) => `--block-path ${shellQuote(path)}`),
   ].join(' ');
 }

@@ -8,6 +8,7 @@ import type {
   Strategy,
   ViewportName,
 } from '@probe/contract';
+import { msToFirstVerifiedBug } from '../findings/first-verified-bug.ts';
 import { type CommandContext, printOutput, toColumns } from './commands.ts';
 
 const POLL_INTERVAL_MS = 500;
@@ -62,6 +63,7 @@ function buildLaunchInput(
     target,
     instructions: options.instructions ?? '',
     signInAs: options.as?.split(','),
+    blockedPaths: options['block-path'],
     testers: Number(options.testers ?? settings.testers),
     strategies: (options.strategy || 'exploratory,functional,responsive').split(',') as Strategy[],
     viewports: (options.viewport || 'desktop,phone').split(',') as ViewportName[],
@@ -80,9 +82,11 @@ async function waitForResult({ rpc }: CommandContext, id: string) {
   }
 }
 
-function describeResult({ id, endReason, events, testers, findings, review }: SessionDetail) {
+function describeResult(session: SessionDetail) {
+  const { id, endReason, events, testers, findings, review } = session;
   return [
     `${id} ${endReason} ${events.length} steps`,
+    describeFirstVerifiedBug(session),
     ...testers.map(
       (tester) =>
         `${tester.name}${tester.signInAs ? ' as ' + tester.signInAs : ''} ${tester.status} ${tester.statusReason || ''}`,
@@ -90,6 +94,12 @@ function describeResult({ id, endReason, events, testers, findings, review }: Se
     ...findings.map((finding) => toColumns(finding.label, finding.verification, finding.title)),
     ...(review?.length ? ['What limited this run:', ...review.map((note) => '- ' + note.text)] : []),
   ];
+}
+
+function describeFirstVerifiedBug(session: SessionDetail) {
+  const milliseconds = msToFirstVerifiedBug(session);
+  if (milliseconds === null) return 'First verified bug: none';
+  return `First verified bug: ${(milliseconds / 1000).toFixed(1)} s after launch, start and replays included`;
 }
 
 function hasFailed({ endReason, testers }: SessionDetail) {

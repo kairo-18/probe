@@ -10,9 +10,13 @@ coverage/
 *.tsbuildinfo
 .vite/
 
-# Probe data and evaluation runs (eval/baselines is kept)
+# Probe data and evaluation runs. docs/EVALUATION.md has the numbers.
 /.probe-dev/
 /eval/results/
+/eval/baselines/
+# The bug list of the practice shop, which its owner does not allow others to publish, and what is made from it
+/eval/toolshop/*.json
+/eval/toolshop/*.md
 *.db
 *.db-shm
 *.db-wal

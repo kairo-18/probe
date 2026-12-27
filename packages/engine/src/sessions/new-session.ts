@@ -9,6 +9,8 @@ export interface NewSessionRequest {
   targetUrl: string;
   model: ModelInfo;
   testerPlans: TesterPlan[];
+  /** When the launch was requested. */
+  createdAt: number;
   /** Names of the project's other sessions. */
   usedNames: string[];
 }
@@ -20,9 +22,9 @@ export function createSession({
   targetUrl,
   model,
   testerPlans,
+  createdAt,
   usedNames,
 }: NewSessionRequest): SessionSummary {
-  const createdAt = Date.now();
   const instructions = maskUserText(input.instructions);
   return {
     id: crypto.randomUUID(),
@@ -31,6 +33,7 @@ export function createSession({
     name: numberIfUsed(nameFromInstructions(instructions) || project.name, usedNames),
     targetUrl,
     instructions,
+    blockedPaths: input.blockedPaths,
     createdAt,
     endedAt: null,
     endReason: null,

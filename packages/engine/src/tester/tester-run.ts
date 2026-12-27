@@ -3,7 +3,6 @@ import type {
   ExplorationMap,
   Finding,
   ModelInfo,
-  ReplayAction,
   SessionSummary,
   Settings,
   StartedAction,
@@ -11,6 +10,7 @@ import type {
   Tester,
 } from '@probe/contract';
 import { type BrowserTab, openTab } from '../browser/browser-tab.ts';
+import type { UnusedControls } from '../exploration/unused-controls.ts';
 import type { HarnessAdapter, HarnessSession } from '../harness/harness-adapter.ts';
 import type { BrowserState } from '../browser/browser-state.ts';
 import type { Store } from '../storage/store.ts';
@@ -39,6 +39,8 @@ export interface TesterRunOptions {
   store: Store;
   /** Shared by all testers of the session. */
   map: ExplorationMap;
+  /** Shared by all testers of the session. */
+  unusedControls: UnusedControls;
   settings: Settings;
   /** Instructions as typed. `session.instructions` is the masked copy that is stored. */
   instructions: string;
@@ -62,7 +64,7 @@ export interface TesterRunOptions {
   onEnd: (reason: EndReason) => void;
   /** Every run of the session, this one included. */
   listRuns: () => TesterRun[];
-  verifyFinding: (finding: Finding, actions: ReplayAction[]) => Promise<Finding>;
+  verifyFinding: (report: AcceptedReport) => Promise<Finding>;
 }
 
 /** One tester from start to end: its browser tab, its model session, and the gate every tool call passes. */
@@ -190,6 +192,7 @@ export class TesterRun {
       viewport: tester,
       localOnly: settings.localOnly,
       instructions: session.instructions,
+      blockedPaths: session.blockedPaths,
       saveBodies: settings.saveBodies,
       maskSecrets: settings.maskSecrets,
       signInState: this.options.readSignInState(),
@@ -231,6 +234,7 @@ export class TesterRun {
       tester,
       store,
       map,
+      unusedControls: this.options.unusedControls,
       tab,
       history,
       guide,
@@ -264,6 +268,11 @@ export class TesterRun {
         if (!signal.aborted && !this.isPaused) void this.nudge().catch((error) => this.fail(String(error)));
       },
       onFailure: (reason) => void this.fail(reason),
+      onThrottled: (waitMs) => {
+        if (signal.aborted || this.isPaused) return;
+        tester.throttledMs = (tester.throttledMs ?? 0) + waitMs;
+        this.setStatus('running', "Waiting for the model provider's rate limit");
+      },
     });
   }
 
@@ -318,9 +327,9 @@ export class TesterRun {
     setImmediate(() => void this.stop('completed'));
   }
 
-  private verifyInBackground({ finding, actions }: AcceptedReport) {
+  private verifyInBackground(report: AcceptedReport) {
     this.options
-      .verifyFinding(finding, actions)
+      .verifyFinding(report)
       .then((verified) => this.steps!.announceVerdict(verified))
       .catch(() => {});
   }

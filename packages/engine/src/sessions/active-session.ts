@@ -1,5 +1,6 @@
 import type { ExplorationMap, SessionSummary, StartedAction, Tester } from '@probe/contract';
 import { reviewSession } from '../review/session-review.ts';
+import { UnusedControls } from '../exploration/unused-controls.ts';
 import { type BrowserState, findTokens } from '../browser/browser-state.ts';
 import type { Store } from '../storage/store.ts';
 import { SessionText } from './session-text.ts';
@@ -18,6 +19,7 @@ export type TesterEnvironment = Omit<
   | 'listSignInTokens'
   | 'store'
   | 'map'
+  | 'unusedControls'
   | 'maskUserText'
   | 'maskTypedSecrets'
   | 'onSecretTyped'
@@ -44,6 +46,7 @@ export class ActiveSession {
   readonly signInStates = new Map<string, BrowserState>();
   private readonly options: ActiveSessionOptions;
   private readonly text: SessionText;
+  private readonly unusedControls = new UnusedControls();
   /** What clients show of each tester at this moment. */
   private readonly latestActions = new Map<string, StartedAction>();
   private readonly limitTimer: NodeJS.Timeout;
@@ -70,6 +73,7 @@ export class ActiveSession {
       tester,
       store,
       map,
+      unusedControls: this.unusedControls,
       readSignInState: () => (tester.signInId ? this.signInStates.get(tester.signInId) : undefined),
       listSignInTokens: () => [...this.signInStates.values()].flatMap(findTokens),
       maskUserText: (text) => this.text.mask(text),
