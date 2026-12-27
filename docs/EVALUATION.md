@@ -14,7 +14,7 @@ Each completed run atomically replaces the results file with all completed rows,
 
 `pnpm eval --fixture toolshop --model <ref> [--runs n] [--clean]` tests https://with-bugs.practicesoftwaretesting.com, a practice shop whose owner lists its bugs. `--clean` tests https://practicesoftwaretesting.com, the same shop without them. The site belongs to somebody else: one session at a time, made-up data, no demo accounts, no attacks. The run stops when the site is down.
 
-- **Answer key.** `eval/toolshop/listOfBugs.md` is the owner's list at commit `7766cb7`. `answer-key.json` marks, with a reason each, the 31 of 94 bugs that are functional and visible in Chromium. Both were frozen before the first live run, and a test fails when either changes. At least 12 of the 31 need an account or a file upload, so recall cannot get near 100%.
+- **Answer key.** `eval/toolshop/listOfBugs.md` is the owner's list at commit `7766cb7`. `answer-key.json` marks, with a reason each, the 31 of 94 bugs that are functional and visible in Chromium. Both were frozen before the first live run, and a test fails when either changes. The licence of the list forbids publishing copies, so neither file is in the repository: they are kept where the evaluation ran, and the test is skipped elsewhere. At least 12 of the 31 need an account or a file upload, so recall cannot get near 100%.
 - **Matching.** The two shops have different addresses, products and names, so a finding cannot be replayed on the clean one as on Skerry. A verified finding is matched by its page and by words that its title, its "actual" text and its checks must contain. The result quotes them. Each match is then read by a person or agent. Corrections, and real bugs that the owner does not list, go to `eval/toolshop/reviews.json` with the reason.
 - **What counts.** Only distinct functional bugs of the list count as found. *Listed precision* is the share of verified findings that are any bug of the list. *Precision* also accepts real bugs that are not on it.
 - **Time to first functional bug** runs from the request to launch until the replays have confirmed the bug. A run without one counts as the full time limit.
@@ -23,7 +23,7 @@ Each completed run atomically replaces the results file with all completed rows,
 
 ## DeepSeek v4.1 Flash through OpenCode, 2026-12-28
 
-`opencode:opencode-go/deepseek-v4.1-flash`, 3 testers, 5 minutes, 3 replays, one session at a time. Before = commit `7e8d6dc`, after = `d8f81d1`. Every verified finding was read by hand; `reviews.json` in the folder of the results has each correction with its reason.
+`opencode:opencode-go/deepseek-v4.1-flash`, 3 testers, 5 minutes, 3 replays, one session at a time. Before = commit `71a0511`, after = `7806ff8`. Every verified finding was read by hand; `reviews.json` in the folder of the results has each correction with its reason.
 
 | Measure | Before | After | Reading |
 |---|---|---|---|
@@ -76,7 +76,7 @@ After. `after-toolshop-frozen` is shown but not counted, see below:
 | after-toolshop-clean-1 |  | none | 0, 3, 0 | 3767 k | 339 |
 | after-toolshop-frozen | 27.7 s | T2 T25 T29 T40 T43 T52 T8 | 8, 1, 0 | 4069 k | 382 |
 
-Trials of earlier versions, which count for neither side: `trial-a` = `1c963ab`, `trial-b` = `ca4a210`. `trial-b-skerry-2` and `trial-b-toolshop-4` were frozen.
+Trials of earlier versions, which count for neither side: `trial-a` = `bf4258b`, `trial-b` = `6846b2a`. `trial-b-skerry-2` and `trial-b-toolshop-4` were frozen.
 
 | Run | First functional bug | Functional bugs | Verified: listed, unlisted, false | Input tokens | Steps |
 |---|---|---|---|---|---|
@@ -111,7 +111,7 @@ Trials of earlier versions, which count for neither side: `trial-a` = `1c963ab`,
 
 ## Time to the first verified bug, 2026-12-27
 
-`pi:openai-codex/gpt-6-luna`, 3 testers, 5 minutes at most, 3 replays, one run at a time. Before = commit `7e8d6dc` (only the measuring was added), after = `cefc4ec`. **The goal was not fully reached: two of its quality conditions failed in the final set, and a third number is a point lower.**
+`pi:openai-codex/gpt-6-luna`, 3 testers, 5 minutes at most, 3 replays, one run at a time. Before = commit `71a0511` (only the measuring was added), after = `6d4f36f`. **The goal was not fully reached: two of its quality conditions failed in the final set, and a third number is a point lower.**
 
 | Measure | Before | After | Goal |
 |---|---|---|---|
@@ -221,7 +221,7 @@ Later the same day, after the changes in the last three rows of the table below 
 | PI, 2 runs | 0, 0 | One false claim was made; its replays failed 0 of 3, so it stayed "Not verified" |
 | OpenCode, 1 run | 2 | Both real gaps in the fixture (card checksum, no hint at the 9-adult limit), since fixed |
 
-Raw results: `eval/baselines/`. In `oc-glm-3` the infants bug is labelled F5 because its reproduction passes through both bugs; its check is F6. The scorer now resolves this by title.
+Raw results: `eval/baselines/`. Those of 2026-12-27 and later are not in the repository, because they are large: their numbers are above. In `oc-glm-3` the infants bug is labelled F5 because its reproduction passes through both bugs; its check is F6. The scorer now resolves this by title.
 
 ## Read these numbers with care
 

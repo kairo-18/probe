@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Finding } from '../../packages/contract/src/index.ts';
 
@@ -32,8 +32,14 @@ export interface Match {
   alternatives: string[];
 }
 
+/** The owner's licence forbids publishing copies of the list, so the key is on the computer that ran the evaluation only. */
+export function hasAnswerKey() {
+  return ['answer-key.json', 'listOfBugs.md'].every((file) => existsSync(path.join(import.meta.dirname, file)));
+}
+
 /** The official bug list, marked before any live run. Throws when either file changed since. */
 export function readAnswerKey(): AnswerKey {
+  if (!hasAnswerKey()) throw Error('The toolshop answer key is not in the repository, see docs/EVALUATION.md');
   const keyText = readFileSync(path.join(import.meta.dirname, 'answer-key.json'), 'utf8');
   const listText = readFileSync(path.join(import.meta.dirname, 'listOfBugs.md'), 'utf8');
   const key = JSON.parse(keyText) as AnswerKey;
