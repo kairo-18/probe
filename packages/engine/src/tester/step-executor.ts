@@ -339,11 +339,12 @@ export class StepExecutor {
     const { tab, history, guide, tester } = this.options;
     const { network, console } = this.activityDuring(step);
     const requests = network
-      .filter((request) => !/\.(css|js)$/.test(request.path))
+      .filter((request) => !isAsset(request.path) || (request.status ?? 0) >= 400)
       .slice(-8)
       .map((request) => `${request.method} ${request.path} ${request.status}`);
     const messages = console.slice(-3).map((entry) => entry.message);
-    const showsWholePage = step.toolName === 'read_page' || step.toolName === 'open';
+    const isLost = !outcome.ok && outcome.detail.startsWith('Stale ref');
+    const showsWholePage = step.toolName === 'read_page' || step.toolName === 'open' || isLost;
     const page = compactSnapshot(this.snapshot, showsWholePage ? '' : previousSnapshot);
 
     const status = outcome.ok ? 'OK' : 'ERROR';
@@ -473,6 +474,11 @@ export class StepExecutor {
   private throwIfStopped() {
     if (this.options.isStopped()) throw Error('Stopped');
   }
+}
+
+/** Pictures, styles and code of a page say something only when they fail to load. */
+function isAsset(requestPath: string) {
+  return /\.(css|js|png|jpe?g|gif|svg|webp|avif|ico|woff2?)$/.test(requestPath);
 }
 
 function isCentreInView({ x, y, w, h }: Box, viewport: { w: number; h: number }) {

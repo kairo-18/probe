@@ -79,6 +79,8 @@ async function suggestCorrection(page: Page, check: BugCheck, logs: ActivityLogs
       if (logs.console.some((entry) => entry.message.includes(check.text)))
         return ' That text is in the console, not on the page: use {"type":"consoleError","includes":"..."}.';
       if (await isPageBlank(page)) return ' The page is blank: use {"type":"blankPage"}.';
+      if (await isFieldValue(page, check.text))
+        return ' That is the value of a field, which is not page text: leave this check out, or use elementText on the field.';
       return ' Copy visible text exactly from read_page.';
     case 'elementText':
       return suggestTextCorrection(page, check, textAfterLastAction);
@@ -92,7 +94,8 @@ async function suggestCorrection(page: Page, check: BugCheck, logs: ActivityLogs
 
 async function suggestTextCorrection(page: Page, check: CheckOf<'elementText'>, textAfterLastAction: string) {
   const expected = check.equals || check.includes || '';
-  if (expected && textAfterLastAction.includes(expected))
+  const hasFaded = textAfterLastAction.includes(expected) && !(await pageContainsText(page, expected));
+  if (hasFaded)
     return ` That text was shown after the last action: use ${JSON.stringify({ type: 'textVisible', text: expected })}.`;
   const element = locate(page, check.target);
   const count = await element.count();
@@ -188,4 +191,10 @@ function readElementText(element: PageElement) {
       node instanceof HTMLInputElement || node instanceof HTMLSelectElement || node instanceof HTMLTextAreaElement;
     return isField ? node.value : node.textContent?.trim() || '';
   });
+}
+
+function isFieldValue(page: Page, text: string) {
+  return page
+    .locator('input:not([type=password]),textarea')
+    .evaluateAll((fields, value) => fields.some((field) => (field as HTMLInputElement).value.includes(value)), text);
 }

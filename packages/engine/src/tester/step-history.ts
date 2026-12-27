@@ -32,13 +32,9 @@ export class StepHistory {
     return firstOpen < 0 ? [] : actions.slice(firstOpen);
   }
 
-  isEntryStep(stepNumber: number) {
-    return this.actions.get(stepNumber)?.do === 'goto';
-  }
-
-  /** The step that opened the current sequence: where a bug reproduction can start. */
-  findLastEntryStep() {
-    return [...this.actions].findLast(([, action]) => action.do === 'goto')?.[0];
+  /** The last step up to this one that opened an address: where a bug reproduction can start. */
+  findLastEntryStep(stepNumber = Infinity) {
+    return [...this.actions].findLast(([number, action]) => number <= stepNumber && action.do === 'goto')?.[0];
   }
 
   /** Map nodes visited between two steps, without staying on the same one twice in a row. */

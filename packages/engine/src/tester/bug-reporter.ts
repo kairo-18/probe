@@ -54,10 +54,12 @@ export class BugReporter {
 
   async accept(report: BugReport, stepNumber: number, path: string): Promise<AcceptedReport> {
     const { history, tab } = this.options;
-    if (!history.isEntryStep(report.from_step)) throw Error('from_step must be a successful open step');
+    // A step inside a sequence stands for the open step that began it.
+    const firstStep = history.findLastEntryStep(report.from_step);
+    if (firstStep === undefined || report.from_step >= history.nextStepNumber)
+      throw Error('from_step must be a successful open step');
     assertDescribesDefect(report);
 
-    const firstStep = history.events[report.from_step]!.k;
     const logs = this.readLogsSince(firstStep);
     const activity = { network: logs.network, console: logs.errors };
     const checks = await pinAmbiguousChecks(tab.page, report.checks, activity);
