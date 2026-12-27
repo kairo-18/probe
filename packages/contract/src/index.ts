@@ -114,7 +114,10 @@ export interface LaunchPlan {
   command: string;
 }
 
-/** `inputTokens` leaves out cached input, which `cacheReadTokens` counts. Plans usually count both. */
+/**
+ * `inputTokens` leaves out cached input, which `cacheReadTokens` counts. Plans usually count both.
+ * `outputTokens` includes reasoning.
+ */
 export interface Usage {
   inputTokens: number;
   outputTokens: number;

@@ -9,6 +9,7 @@ import type { SecretMask } from '../safety/secret-mask.ts';
 import { chooseOption } from './choose-option.ts';
 import { locate } from './elements.ts';
 import { isActivatingKey } from './activating-key.ts';
+import { assertHasEarlierPage } from './tab-history.ts';
 
 type SelectAction = Extract<ReplayAction, { do: 'select' }>;
 
@@ -36,9 +37,10 @@ export async function findActionElement(page: Page, action: ReplayAction): Promi
   return element;
 }
 
-/** Throws when the action would leave the target site or use a destructive control. */
+/** Throws when the action would leave the target site or app, or use a destructive control. */
 export async function assertActionAllowed(context: PageActionContext, action: ReplayAction, element?: PageElement) {
   if (action.do === 'goto') assertNotSignOut('', action.path, context);
+  if (action.do === 'back') await assertHasEarlierPage(context.page);
   if (!element) {
     if (activatesFocusedElement(action)) assertControlAllowed(await readFocusedElementName(context.page), context);
     return;
