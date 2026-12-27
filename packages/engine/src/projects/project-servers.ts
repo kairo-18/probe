@@ -2,13 +2,19 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Project } from '@probe/contract';
 import { terminateProcessGroup } from '../shared/terminate-process.ts';
+import { OutputTail } from './output-tail.ts';
 
 const READY_TIMEOUT_MS = 60_000;
 const POLL_INTERVAL_MS = 300;
 
+interface ProjectServer {
+  process: ChildProcess;
+  output: OutputTail;
+}
+
 /** Runs the start command of projects under test while a session or a verification needs them. */
 export class ProjectServers {
-  private readonly servers = new Map<string, ChildProcess>();
+  private readonly servers = new Map<string, ProjectServer>();
   private readonly stopping = new Map<string, Promise<void>>();
   private readonly shutdown: AbortSignal;
   private readonly isProjectInUse: (projectId: string) => boolean;
@@ -29,17 +35,19 @@ export class ProjectServers {
       if ((await isResponding(project.url)) || shouldGiveUp()) return;
       const server = this.servers.get(project.id);
       if (!server) await this.start(project.id, project.startCommand, project.path);
-      else if (server.exitCode !== null) throw Error('Start command exited before the app was ready');
+      else if (hasExited(server.process))
+        throw Error('Start command exited before the app was ready.' + server.output.describe());
       await sleep(POLL_INTERVAL_MS);
     }
-    throw Error('Project did not respond in 60 seconds');
+    const output = this.servers.get(project.id)?.output.describe() ?? '';
+    throw Error(`${project.url} did not respond in 60 seconds.` + output);
   }
 
   stopIfUnused(projectId: string) {
     const server = this.servers.get(projectId);
     if (!server || this.isProjectInUse(projectId)) return;
     this.servers.delete(projectId);
-    const stopped = terminateProcessGroup(server);
+    const stopped = terminateProcessGroup(server.process);
     this.stopping.set(projectId, stopped);
     void stopped.finally(() => this.stopping.delete(projectId));
   }
@@ -50,14 +58,16 @@ export class ProjectServers {
   }
 
   private async start(projectId: string, command: string, cwd: string) {
-    const server = spawn('/bin/sh', ['-c', command], { cwd, detached: true, stdio: 'ignore' });
-    this.servers.set(projectId, server);
+    const server = spawn('/bin/sh', ['-c', command], { cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    this.servers.set(projectId, { process: server, output: new OutputTail(server.stdout, server.stderr) });
     await new Promise<void>((resolve, reject) => {
       server.once('spawn', resolve);
       server.once('error', reject);
     });
   }
 }
+
+const hasExited = ({ exitCode, signalCode }: ChildProcess) => exitCode !== null || signalCode !== null;
 
 /** Any answer counts, also an error page. */
 async function isResponding(url: string) {

@@ -108,7 +108,7 @@ Each tester has its own process, scratch directory and MCP token. The readiness 
 3. **Pause** waits for the tool in flight, then aborts the model turn, so nothing is held open and no tokens burn. **Resume** prompts "continue" with any queued steers. Clock and recording stop while paused.
 4. When the harness goes idle without `finish`, Probe nudges with what is unexplored (at most 3 times), then ends the tester.
 5. Loop guard: the same action on the same page state 3 times returns a warning, 5 times is refused.
-6. If the target does not respond and the project has a start command, Probe runs it in the project folder, waits up to 60 s, and stops it after the last session using it.
+6. If the target does not respond and the project has a start command, Probe runs it in the project folder, waits up to 60 s, and stops it after the last session using it. When it exits or does not answer, the session ends with the last lines of its output, masked.
 
 **Tools:** `open`, `read_page`, `click`, `double_click`, `type`, `select_option`, `press_key`, `go_back`, `go_forward`, `reload`, `scroll_to`, `wait_for`, `screenshot`, `check_layout`, `note`, `coverage`, `report_bug`, `finish` (takes the journeys completed, as step ranges).
 
@@ -152,7 +152,10 @@ When the option is missing or disabled the tester hears so within about half a s
 3. **Store as `Verifying`, return immediately,** and replay in a background queue (2 at a time) from a clean context N times (setting 1, 3, 5).
 4. **Not trivial:** during the replay the combined checks must be false at least once after the entry page has loaded and before the last action. `elementCovered`, `horizontalOverflow`, `consoleError` and `requestStatus` may be true from the first load.
 5. All N reproduce and not trivial = `Verified`; otherwise `Not verified` with counts and a reason. The tester hears the verdict in its next tool result.
-6. The same path serves `probe verify` and "after the fix".
+6. The same path serves `probe verify` and "after the fix". A finding that was verified before becomes `No longer reproduces` when every replay ran all its steps and the checks did not hold. A replay that got stuck proves nothing: `Not verified`.
+7. **Over all runs** `findings/project-bugs.ts` lists each defect of a project once and works out its standing. It joins reports of different runs on the same page only, and never two of one run.
+
+The likely source comes from the tested page. It opens in the editor only when it is an existing file inside the project folder, symbolic links resolved.
 
 A verified bug means "this behaviour reliably happens". Whether it is unwanted is the developer's call in triage; dismissing teaches later sessions.
 

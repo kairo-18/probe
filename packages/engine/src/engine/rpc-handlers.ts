@@ -2,6 +2,8 @@ import { runRegression, saveRegression } from './regressions.ts';
 import { mkdirSync } from 'node:fs';
 import type { RpcMethod, RpcParams, RpcResult, Settings } from '@probe/contract';
 import { buildFixPrompt, exportFindings } from '../findings/export-findings.ts';
+import { listProjectBugs } from '../findings/project-bugs.ts';
+import { openFindingSource } from '../findings/source-editor.ts';
 import { sendFindingToAgent, triageFinding, verifyFindingAgain } from './finding-actions.ts';
 import type { VerificationQueue } from '../findings/verification-queue.ts';
 import type { HarnessRegistry } from '../harness/harness-registry.ts';
@@ -16,6 +18,7 @@ import {
   maskedValuesSchema,
   projectSchema,
   requiredText,
+  sessionNameSchema,
   sessionTargetSchema,
   settingsPatchSchema,
   targetUrlSchema,
@@ -117,6 +120,10 @@ function createProjectHandlers({ store, signIns }: RpcServices): HandlersFor<'pr
       const hasMoved = new URL(project.url).origin !== new URL(before.url).origin;
       return hasMoved && project.signInSavedAt ? signIns.remove(id) : project;
     },
+    'project.bugs': ({ projectId }) => {
+      const sessions = store.listProjectSessions(requiredText.parse(projectId));
+      return listProjectBugs(sessions, (sessionId) => store.list('findings', sessionId));
+    },
     'project.remove': ({ id }) => {
       store.removeProject(id);
       return null;
@@ -159,6 +166,7 @@ function createSessionHandlers({ store, sessions }: RpcServices): HandlersFor<'s
         .map(({ t, offset, length }) => ({ t, offset, length }));
       return { file: frames.length ? testerId + '.mjpeg' : null, frames };
     },
+    'session.rename': ({ id, name }) => store.summarize(sessions.renameSession(id, sessionNameSchema.parse(name))),
     'session.remove': ({ id }) => {
       store.removeSession(id);
       return null;
@@ -194,6 +202,10 @@ function createFindingHandlers(services: RpcServices): HandlersFor<'finding'> {
     'finding.export': ({ ids, format }) => {
       const findings = ids.map((id) => store.get('findings', id));
       return { text: exportFindings(findings, format, (sessionId) => store.get('sessions', sessionId)) };
+    },
+    'finding.openSource': async ({ id }) => {
+      await openFindingSource(store, id);
+      return null;
     },
     'finding.agentPrompt': ({ id }) => {
       const finding = store.get('findings', id);

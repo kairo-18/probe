@@ -15,7 +15,12 @@ export type Strategy = 'exploratory' | 'functional' | 'edge-cases' | 'responsive
 export type ViewportName = 'desktop' | 'tablet' | 'phone';
 export type TesterStatus = 'queued' | 'running' | 'paused' | 'done' | 'stopped' | 'failed';
 export type Severity = 'Critical' | 'High' | 'Medium' | 'Low';
-export type Verification = 'Verified' | 'Verifying' | 'Not verified' | 'Interrupted' | 'Verification error';
+/**
+ * 'No longer reproduces' = it was verified before, and now every replay ran all its steps without showing the bug.
+ * It does not say "fixed": the app may also behave differently for another reason.
+ */
+export type Verification =
+  'Verified' | 'Verifying' | 'Not verified' | 'No longer reproduces' | 'Interrupted' | 'Verification error';
 /** Review state chosen by the developer. */
 export type Triage = 'open' | 'accepted' | 'dismissed';
 export type Billing = 'subscription' | 'api' | 'free' | 'local' | 'unknown';
@@ -374,6 +379,8 @@ export interface Finding {
   severity: Severity;
   verification: Verification;
   replays: { reproduced: number; completed: number; planned: number };
+  /** When the last replays ended. Absent in findings recorded before this was kept. */
+  checkedAt?: number;
   /** "3 of 3 replays", "seen once". */
   runsText: string;
   triage: Triage;
@@ -397,6 +404,27 @@ export interface Finding {
   verificationNote: string | null;
   mapNodeId: string | null;
   createdAt: number;
+}
+
+/** How a bug stands after the latest finished run of its project. */
+export type BugStanding =
+  /** Reported by one run only, the latest. */
+  | 'New'
+  | 'Still there'
+  /** The latest run did not report it. That run may not have looked. */
+  | 'Not in last run'
+  /** Its replay, or its regression check, no longer shows it. */
+  | 'Gone'
+  /** It was gone, and was seen again. */
+  | 'Returned';
+
+/** One defect of a project, with every run that reported it. */
+export interface ProjectBug {
+  /** As the newest run reported it. */
+  finding: Finding;
+  standing: BugStanding;
+  /** Newest first. The first is `finding`. */
+  sightings: Array<{ findingId: string; sessionId: string; sessionName: string; at: number }>;
 }
 
 // ---------- map ----------
@@ -438,6 +466,7 @@ export interface Settings {
   budgetUsd: 2 | 5 | 10;
   verifyReplays: 1 | 3 | 5;
   localOnly: boolean;
+  /** Critical bugs and finished runs. */
   notifyCritical: boolean;
   recordingsDir: string;
   keepRecordings: '7 days' | '30 days' | 'Forever';
@@ -445,6 +474,8 @@ export interface Settings {
   saveBodies: boolean;
   maskSecrets: boolean;
   theme: 'dark' | 'light';
+  /** Opens source files. Absent = vscode. */
+  editor?: 'vscode' | 'cursor' | 'zed';
   /** Manual binary locations, when a harness is not on PATH. */
   harnessPaths: Partial<Record<HarnessId, string>>;
 }
@@ -474,6 +505,8 @@ export interface RpcMethods {
     result: Project;
   };
   'project.remove': { params: { id: string }; result: null };
+  /** The bugs of all runs, each defect once, most severe first. */
+  'project.bugs': { params: { projectId: string }; result: ProjectBug[] };
   /**
    * Opens a browser window on the app, in which the user signs in. Creates the project of a new target.
    * Answers when the window is open. One window at a time: an open one is closed first.
@@ -495,6 +528,7 @@ export interface RpcMethods {
     params: { id: string; testerId: string };
     result: { file: string | null; frames: Array<{ t: number; offset: number; length: number }> };
   };
+  'session.rename': { params: { id: string; name: string }; result: SessionSummary };
   'session.remove': { params: { id: string }; result: null };
   /** testerId omitted = every tester. */
   'session.pause': { params: { id: string; testerId?: string }; result: null };
@@ -511,6 +545,8 @@ export interface RpcMethods {
    */
   'finding.verify': { params: { id: string; url?: string; values?: string[] }; result: Finding };
   'finding.export': { params: { ids: string[]; format: ExportFormat }; result: { text: string } };
+  /** Opens `where` in the user's editor. Refused when it is not a file inside the project folder. */
+  'finding.openSource': { params: { id: string }; result: null };
   /** The prompt offered for editing before sending. */
   'finding.agentPrompt': { params: { id: string }; result: { text: string } };
   /** Opens an interactive terminal session of the agent in the project folder. */
