@@ -6,14 +6,8 @@ import { TOOLS } from './tool-definitions.ts';
 
 export type CallTool = (toolName: string, args: Record<string, unknown>) => Promise<string>;
 
-/** Lets a tester comment on what it does without an extra model turn. */
-const remark = z
-  .string()
-  .max(240)
-  .optional()
-  .describe(
-    'What you just noticed or why you do this: one short first-person sentence for the developer watching. Use on every new page and before each test idea.',
-  );
+/** Lets a tester comment on what it does without an extra model turn. The system prompt says when: once, not per tool. */
+const remark = z.string().max(240).optional().describe('First-person remark.');
 
 /** Answers one MCP request of a tester's harness. Probe's tools are all a tester gets. */
 export async function handleMcpRequest(request: IncomingMessage, response: ServerResponse, callTool: CallTool) {

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Locator, ReplayAction, Verb } from '@probe/contract';
-import { bugChecksSchema, shortText, stepNumber } from './bug-check-schema.ts';
+import { shownBugChecksSchema, shortText, stepNumber } from './bug-check-schema.ts';
 
 // Changing a description here changes how testers behave: run the evaluation before and after (docs/EVALUATION.md).
 
@@ -21,7 +21,7 @@ const bugReportSchema = z.object({
     .boolean()
     .optional()
     .describe('Set true only after Probe showed you a similar report and yours is a different defect.'),
-  checks: bugChecksSchema,
+  checks: shownBugChecksSchema,
 });
 export type BugReport = z.infer<typeof bugReportSchema>;
 
