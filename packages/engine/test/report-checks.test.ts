@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import test, { type TestContext } from 'node:test';
+import type { Finding } from '@probe/contract';
+import { launchBrowser } from '../src/browser/launch-browser.ts';
+import { verifyByReplay } from '../src/findings/replay-verification.ts';
 import type { CallTool } from '../src/testing/scripted-harness.ts';
 import { setup } from './helpers.ts';
 
@@ -104,17 +107,64 @@ test('a check that fits several elements is pinned, and a repro without its firs
 test('earlier steps never rescue a claim about requests or about what was there all along', async (t) => {
   const session = await runTester(t, async (call) => {
     await call('open', { url: '/' });
-    await call('open', { url: '/' });
-    const request = { type: 'requestCount', method: 'GET', path: '/', min: 1 };
-    const heading = { type: 'textVisible', text: 'Shop' };
-    await call('report_bug', { ...REPORT, from_step: 1, checks: [request, { type: 'textVisible', text: 'Lamp' }] });
-    await call('report_bug', { ...REPORT, title: 'Wrong heading', from_step: 1, checks: [heading] });
+    await click(call, await call('open', { url: '/' }), 'Add');
+    await call('open', { url: '/cart' });
+    const twoVisits = { type: 'requestCount', method: 'GET', path: '/', min: 2 };
+    const total = { type: 'elementText', target: { css: '#total' }, equals: '$0' };
+    // True for the tester, who opened "/" twice, but only once since the step it names.
+    await call('report_bug', { ...REPORT, from_step: 0, checks: [twoVisits, total] });
+    await call('report_bug', { ...REPORT, title: 'Loads twice', from_step: 3, checks: [twoVisits] }).then((answer) =>
+      assert.match(answer, /ERROR/),
+    );
+    await call('report_bug', {
+      ...REPORT,
+      title: 'Wrong heading',
+      from_step: 3,
+      checks: [{ type: 'textVisible', text: 'Shop' }],
+    });
     await call('finish');
     await call('finish');
   });
-  assert.equal(session.findings.length, 2);
-  for (const finding of session.findings) {
-    assert.equal(finding.verification, 'Not verified', JSON.stringify(finding));
-    assert.equal(finding.repro.actions.length, 1);
-  }
+  const [honest, always] = session.findings;
+  assert.equal(honest!.verification, 'Verified', JSON.stringify(honest));
+  assert.equal(always!.verification, 'Not verified', JSON.stringify(always));
+  assert.equal(always!.repro.reportedFrom, undefined);
+});
+
+test('requests from before the reported steps do not count in a completed repro', async (t) => {
+  const targetUrl = await serveShop(t);
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const verify = async (min: number) => {
+    const add = { do: 'click', target: { role: 'button', name: 'Add' } } as const;
+    const actions = ['/cart', '/', add, '/cart'].map((step) =>
+      typeof step === 'string' ? { do: 'goto' as const, path: step } : step,
+    );
+    const checks = [
+      { type: 'elementText', target: { css: '#total' }, equals: '$0' },
+      { type: 'requestCount', method: 'GET', path: '/cart', min },
+    ];
+    const finding = {
+      repro: { actions: actions.slice(3), checks },
+      replays: { planned: 3, completed: 0, reproduced: 0 },
+      viewport: { w: 800, h: 600 },
+    } as unknown as Finding;
+    return verifyByReplay(browser, {
+      finding,
+      targetUrl,
+      localOnly: true,
+      instructions: '',
+      actions: actions.slice(3),
+      longerRepro: { actions, maskedActions: actions, reportedFrom: 3 },
+      onProgress: () => {},
+      signal: new AbortController().signal,
+    });
+  };
+  const once = await verify(1);
+  assert.equal(once.verification, 'Verified', JSON.stringify(once));
+  assert.equal(once.repro.actions.length, 4);
+  // "/cart" is opened twice in all, but only once in the reported steps.
+  const twice = await verify(2);
+  assert.equal(twice.verification, 'Not verified', JSON.stringify(twice));
+  assert.equal(twice.repro.actions.length, 1);
 });

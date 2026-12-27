@@ -1,12 +1,4 @@
-import type {
-  BugCheck,
-  ConsoleEntry,
-  Finding,
-  NetworkEntry,
-  ReplayAction,
-  SessionSummary,
-  Tester,
-} from '@probe/contract';
+import type { ConsoleEntry, Finding, NetworkEntry, ReplayAction, SessionSummary, Tester } from '@probe/contract';
 import type { BrowserTab } from '../browser/browser-tab.ts';
 import { explainFalseChecks } from '../browser/bug-checks.ts';
 import { pinAmbiguousChecks } from '../browser/pin-checks.ts';
@@ -20,7 +12,6 @@ import { elapsedMs } from './tester-clock.ts';
 import type { BugReport } from './tools/tool-definitions.ts';
 
 const MAX_LONGER_REPRO_ACTIONS = 40;
-const LOG_CHECKS: BugCheck['type'][] = ['requestCount', 'requestStatus', 'consoleError'];
 
 export interface BugReporterOptions {
   session: SessionSummary;
@@ -73,17 +64,20 @@ export class BugReporter {
     const weakness = explainWeakChecks(checks, actions);
     if (weakness) throw Error(weakness);
     const finding = this.createFinding({ ...report, checks }, stepNumber, path, actions, logs);
-    return { finding, actions, longerRepro: this.findLongerRepro(checks, actions) };
+    return { finding, actions, longerRepro: this.findLongerRepro(actions) };
   }
 
   /** The reproduction from the very first page, for a tester that left out what the bug needs, such as a filled cart. */
-  private findLongerRepro(checks: BugCheck[], actions: ReplayAction[]): LongerRepro | undefined {
+  private findLongerRepro(actions: ReplayAction[]): LongerRepro | undefined {
     const { history, tab } = this.options;
     const allActions = history.allActions();
     const isLonger = allActions.length > actions.length && allActions.length <= MAX_LONGER_REPRO_ACTIONS;
-    // Logs look back over the whole replay, so what happened before the reported steps could satisfy these checks.
-    if (!isLonger || checks.some((check) => LOG_CHECKS.includes(check.type))) return undefined;
-    return { actions: allActions, maskedActions: tab.mask.maskDeep(allActions) };
+    if (!isLonger) return undefined;
+    return {
+      actions: allActions,
+      maskedActions: tab.mask.maskDeep(allActions),
+      reportedFrom: allActions.length - actions.length,
+    };
   }
 
   /** The finding of this session that already describes the same defect. Testers work at the same time. */

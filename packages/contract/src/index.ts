@@ -397,7 +397,15 @@ export interface Finding {
   screenshot: string | null;
   box: Box | null;
   /** Starts with a 'goto'. Every check must hold. Masked values are stored as "[masked]". */
-  repro: { actions: ReplayAction[]; checks: BugCheck[] };
+  repro: {
+    actions: ReplayAction[];
+    checks: BugCheck[];
+    /**
+     * Set when steps from before the reported ones were added, because the bug needs them: the position of the first
+     * reported action. Checks on requests and console errors count from there.
+     */
+    reportedFrom?: number;
+  };
   /** Why it is not verified, for people. */
   verificationNote: string | null;
   mapNodeId: string | null;

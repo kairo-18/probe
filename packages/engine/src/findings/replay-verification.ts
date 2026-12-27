@@ -2,6 +2,7 @@ import type { Browser } from 'playwright-core';
 import type { BugCheck, Finding, ReplayAction } from '@probe/contract';
 import { areAllChecksTrue } from '../browser/bug-checks.ts';
 import type { BrowserState } from '../browser/browser-state.ts';
+import type { ActivityLogs } from '../browser/page-activity.ts';
 import { type BrowserTab, openTab } from '../browser/browser-tab.ts';
 import { assertUrlInScope } from '../safety/network-scope.ts';
 
@@ -22,6 +23,8 @@ export interface LongerRepro {
   actions: ReplayAction[];
   /** What is stored in the finding when these actions are the reproduction. */
   maskedActions: ReplayAction[];
+  /** Position of the first reported action. What was logged before it says nothing about the bug. */
+  reportedFrom: number;
 }
 
 export interface ReplayRequest {
@@ -50,9 +53,13 @@ export async function verifyByReplay(browser: Browser, request: ReplayRequest) {
 
   const { replays } = finding;
   const first = await replayFirst(browser, request);
-  finding.repro.actions = first.maskedActions;
+  if (first.longerRepro) {
+    finding.repro.actions = first.longerRepro.maskedActions;
+    finding.repro.reportedFrom = first.longerRepro.reportedFrom;
+  }
+  const actions = first.longerRepro?.actions ?? request.actions;
   for (let replay = 0; replay < replays.planned && !signal.aborted; replay++) {
-    const failure = replay === 0 ? first.failure : await replayOnce(browser, { ...request, actions: first.actions });
+    const failure = replay === 0 ? first.failure : await replayOnce(browser, { ...request, actions });
     if (signal.aborted) break;
     if (failure) finding.verificationNote = failure;
     else replays.reproduced++;
@@ -77,12 +84,14 @@ export async function verifyByReplay(browser: Browser, request: ReplayRequest) {
  * bug. Either way the bug must show in every planned replay of the one that is used.
  */
 async function replayFirst(browser: Browser, request: ReplayRequest) {
-  const { actions, longerRepro, signal } = request;
+  const { finding, longerRepro, signal } = request;
   const failure = await replayOnce(browser, request);
   const mayNeedMoreSteps = failure !== null && failure !== NEVER_FALSE && !signal.aborted;
-  if (longerRepro && mayNeedMoreSteps && !(await replayOnce(browser, { ...request, actions: longerRepro.actions })))
-    return { ...longerRepro, failure: null };
-  return { actions, maskedActions: request.finding.repro.actions, failure };
+  if (!longerRepro || !mayNeedMoreSteps) return { failure };
+  const { actions, reportedFrom } = longerRepro;
+  const longerFinding = { ...finding, repro: { ...finding.repro, reportedFrom } };
+  const longerFailure = await replayOnce(browser, { ...request, finding: longerFinding, actions });
+  return longerFailure === null ? { failure: null, longerRepro } : { failure };
 }
 
 /** Returns why the bug did not reproduce, or null when it did. */
@@ -117,21 +126,27 @@ async function replayOnce(browser: Browser, request: ReplayRequest): Promise<str
 
 /** The checks must be false at some point after the entry page loads, or they do not depend on the actions. */
 async function replayActions(tab: BrowserTab, { finding, actions, signal, regression }: ReplayRequest) {
-  const { checks } = finding.repro;
+  const { checks, reportedFrom = 0 } = finding.repro;
+  let loggedBefore = { network: 0, console: 0 };
+  const readLogs = (): ActivityLogs => ({
+    network: tab.logs.network.slice(loggedBefore.network),
+    console: tab.logs.console.slice(loggedBefore.console),
+  });
   let wereChecksFalse = checks.every((check) => MAY_HOLD_FROM_START.includes(check.type));
   const observeChecks = async () => {
     if (wereChecksFalse) return;
     // On another page a check can fit several elements. That does not show that it was false.
-    wereChecksFalse = !(await areAllChecksTrue(tab.page, checks, tab.logs).catch(() => true));
+    wereChecksFalse = !(await areAllChecksTrue(tab.page, checks, readLogs()).catch(() => true));
   };
   for (const [index, action] of actions.entries()) {
     signal.throwIfAborted();
     const hasEntryPageLoaded = index > 0;
     if (hasEntryPageLoaded) await observeChecks();
+    if (index === reportedFrom) loggedBefore = { network: tab.logs.network.length, console: tab.logs.console.length };
     const keyPresses = await tab.act(action, undefined, observeChecks);
     if (keyPresses?.missedControl) throw Error(`Focus did not reach "${keyPresses.missedControl}".`);
   }
-  if (await areAllChecksTrue(tab.page, checks, tab.logs)) return wereChecksFalse ? null : NEVER_FALSE;
+  if (await areAllChecksTrue(tab.page, checks, readLogs())) return wereChecksFalse ? null : NEVER_FALSE;
   if (regression) {
     regression.passed =
       (await tab.page.getByText(regression.expectedText, { exact: true }).filter({ visible: true }).count()) > 0;
