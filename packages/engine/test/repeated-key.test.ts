@@ -48,6 +48,7 @@ test('a repeated key is one step that lists where focus went, and its bug replay
     });
     results.enter = await call('press_key', { key: 'Enter', times: 3 });
     results.shiftEnter = await call('press_key', { key: 'Shift+Enter', times: 3 });
+    results.enterShift = await call('press_key', { key: 'Enter+Shift', times: 3 });
     results.back = await call('press_key', { key: 'Shift+Tab', times: 2 });
     results.once = await call('press_key', { key: 'Tab' });
     await call('open', { url: '/' });
@@ -60,7 +61,8 @@ test('a repeated key is one step that lists where focus went, and its bug replay
   assert.ok(results.tab!.includes('Focus went to: ' + path), results.tab);
   assert.ok(results.tab!.indexOf('<untrusted') < results.tab!.indexOf('Focus went to'), 'page text stays untrusted');
   assert.match(results.back!, /Focus went to: button "Close banner" > textbox "Email"/);
-  for (const refused of [results.enter!, results.shiftEnter!]) assert.match(refused, /ERROR[\s\S]*cannot be repeated/);
+  for (const refused of [results.enter!, results.shiftEnter!, results.enterShift!])
+    assert.match(refused, /ERROR[\s\S]*cannot be repeated/);
   assert.doesNotMatch(results.once!, /Focus went to/);
 
   assert.match(results.until!, /Focus went to: link "Home" > link "Cart" > textbox "Email" > button "Close banner"\n/);
