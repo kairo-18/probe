@@ -85,6 +85,28 @@ const checks: Record<string, () => Promise<void>> = {
     assert.doesNotMatch((await stage.first().getAttribute('aria-label'))!, /is clicking/);
     assert.equal(await page.locator('.press').count(), 0);
   },
+  async 'a paused tester is not shown as busy'() {
+    const page = await open();
+    await mock(page, 'startAction(0)');
+    await page.getByRole('img', { name: /is clicking Test button/ }).waitFor();
+    await page.getByRole('button', { name: 'Pause Wren' }).click();
+    await page.getByText('Waiting for you to resume').first().waitFor();
+    const stage = page.getByRole('img', { name: /browser at/ }).first();
+    assert.doesNotMatch((await stage.getAttribute('aria-label'))!, / is clicking/);
+  },
+  async 'reduced motion: the stage shows a step as soon as it is over'() {
+    const page = await open();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const stage = page.getByRole('img', { name: /browser at/ }).first();
+    for (let second = 0; second < 12; second++) {
+      await mock(page, 'advance(1)');
+      await page.waitForTimeout(80);
+      assert.equal(await page.locator('[data-activity]').first().textContent(), 'Thinking');
+      const shownAtOnce = await stage.getAttribute('aria-label');
+      await page.waitForTimeout(PICTURE_HOLD_MS);
+      assert.equal(await stage.getAttribute('aria-label'), shownAtOnce);
+    }
+  },
   async 'the ring plays once, after the pointer arrives and before the picture may change'() {
     const page = await open();
     await mock(page, 'startAction(0)');
@@ -107,6 +129,9 @@ const checks: Record<string, () => Promise<void>> = {
     await testers.nth(0).click();
     await page.getByRole('img', { name: /is clicking Test button/ }).waitFor();
     assert.equal(await ring.count(), 0, 'not again for an old action');
+    await mock(page, 'startAction(0)');
+    await page.waitForTimeout(100);
+    assert.equal(await ring.count(), 0, 'not for the same action sent again with a masked remark');
     await mock(page, 'startAction(0, 2)');
     await ring.waitFor({ state: 'attached' });
   },

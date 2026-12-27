@@ -35,7 +35,7 @@ export function AllTestersStage({
             tester={tester}
             step={lastStep}
             finding={findings.get(lastStep?.findingId ?? '')}
-            restingPointer={steps?.findLast((step) => step.pointer)?.pointer}
+            lastPointed={steps?.findLast((step) => step.pointer)}
             alignTop
           />
         </span>

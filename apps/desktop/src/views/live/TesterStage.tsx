@@ -1,9 +1,9 @@
-import type { Box, Finding, ProbeEvent, SessionSummary, Tester } from '@probe/contract';
+import type { Finding, ProbeEvent, SessionSummary, Tester } from '@probe/contract';
 import { LiveFrames } from '../../components/FrameCanvas.tsx';
 import { PageStage } from '../../components/PageStage.tsx';
 import { Screenshot } from '../../components/Screenshot.tsx';
 import { canRun, ongoingText, reasonText, stageTag } from '../../lib/format.ts';
-import { GLIDE_MS } from '../../lib/live-activity.ts';
+import { centreOf, GLIDE_MS, restingPoint } from '../../lib/live-activity.ts';
 import { useStageTarget } from './useStageTarget.ts';
 
 interface TesterStageProps {
@@ -12,8 +12,8 @@ interface TesterStageProps {
   step: ProbeEvent | undefined;
   /** The bug found at the step. */
   finding: Finding | undefined;
-  /** Where the pointer rests until this view has seen an action itself. */
-  restingPointer?: ProbeEvent['pointer'];
+  /** The last step with a pointer. */
+  lastPointed?: ProbeEvent;
   /** Shows the step's own screenshot instead of the live picture. */
   isPinned?: boolean;
   showTag?: boolean;
@@ -22,8 +22,8 @@ interface TesterStageProps {
 
 /** The page a tester sees now, or the one it saw at a pinned step. */
 export function TesterStage(props: TesterStageProps) {
-  const { session, tester, step, finding, restingPointer, isPinned = false, showTag = false, alignTop } = props;
-  const { target, lastBox, pressKey } = useStageTarget(tester, step);
+  const { session, tester, step, finding, lastPointed, isPinned = false, showTag = false, alignTop } = props;
+  const { target, arrivedAt, pressKey } = useStageTarget(tester, step);
   const action = isPinned ? null : target;
   const stepText = step ? (finding?.note ?? stageTag(tester.name, step)) : '';
   const description = action ? `${tester.name} is ${ongoingText(action)}` : stepText;
@@ -35,7 +35,7 @@ export function TesterStage(props: TesterStageProps) {
       alignTop={alignTop}
       box={action ? action.box : (step?.box ?? finding?.box ?? null)}
       pointer={action ? centreOf(action.box) : (step?.pointer ?? null)}
-      restingPointer={isPinned ? null : (centreOf(lastBox) ?? restingPointer)}
+      restingPointer={isPinned ? null : restingPoint(arrivedAt, lastPointed, step)}
       pressKey={isPinned ? undefined : pressKey}
       glideMs={isPinned ? undefined : GLIDE_MS}
       isBug={!!finding && !action}
@@ -46,10 +46,6 @@ export function TesterStage(props: TesterStageProps) {
       {canRun(tester) && <LiveFrames testerId={tester.id} hidden={isPinned} />}
     </PageStage>
   );
-}
-
-function centreOf(box: Box | null) {
-  return box && { x: box.x + box.w / 2, y: box.y + box.h / 2 };
 }
 
 function textBeforeFirstStep(tester: Tester, targetUrl: string): string {

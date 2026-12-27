@@ -51,6 +51,8 @@ export interface TesterRunOptions {
   readSignInState: () => BrowserState | undefined;
   /** What may be stored of something the user wrote. */
   maskUserText: (text: string) => string;
+  /** Hides what any tester of the session typed as a secret. */
+  maskTypedSecrets: (text: string) => string;
   /** The tester is about to type a password or card number. */
   onSecretTyped: (secret: string) => void;
   /** The tester changed. */
@@ -232,6 +234,7 @@ export class TesterRun {
       recorder: this.recorder,
       reporter,
       maskUserText: this.options.maskUserText,
+      maskTypedSecrets: this.options.maskTypedSecrets,
       isStopped,
       onActionStarted: (action) => publishAction(session.id, action),
       onFinding: (report) => this.verifyInBackground(report),

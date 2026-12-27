@@ -89,7 +89,7 @@ export function LiveView({ session }: { session: SessionSummary }) {
                 tester={tester}
                 step={step}
                 finding={findings.get(step?.findingId ?? '')}
-                restingPointer={steps.findLast((candidate) => candidate.pointer)?.pointer}
+                lastPointed={steps.findLast((candidate) => candidate.pointer)}
                 isPinned={pinnedStep !== null}
                 showTag
               />

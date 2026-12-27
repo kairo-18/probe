@@ -1,4 +1,4 @@
-import type { ProbeEvent, StartedAction, Tester } from '@probe/contract';
+import type { Box, ProbeEvent, StartedAction, Tester } from '@probe/contract';
 import { capitalize, ongoingText, testerLine } from './format.ts';
 import { testerClock } from './select.ts';
 
@@ -36,6 +36,29 @@ export function describeActivity(
   if (waitedMs < LONG_WAIT_MS) return { ...activity, text: 'Thinking' };
   const seconds = Math.floor(waitedMs / 1000);
   return { ...activity, isLongWait: true, text: `Waiting ${seconds} s for the model to answer` };
+}
+
+/** The picture waits only for a pointer that travels. */
+export function doesPictureWait(action: StartedAction | undefined, isMotionReduced: boolean): boolean {
+  return !!action?.box && !isMotionReduced;
+}
+
+/**
+ * Where the pointer rests between actions: at the target of the newest one that is over.
+ * `arrivedAt` is the last action that the pointer reached. Its step has no pointer when the element is gone, as after
+ * a link. An action that was stopped never becomes a step.
+ */
+export function restingPoint(
+  arrivedAt: StartedAction | undefined,
+  lastPointed: ProbeEvent | undefined,
+  lastStep: ProbeEvent | undefined,
+): { x: number; y: number } | null {
+  const isNewest = !!arrivedAt && !isUnderWay(arrivedAt, lastStep) && arrivedAt.k >= (lastPointed?.k ?? 0);
+  return (isNewest && centreOf(arrivedAt.box)) || (lastPointed?.pointer ?? null);
+}
+
+export function centreOf(box: Box | null): { x: number; y: number } | null {
+  return box && { x: box.x + box.w / 2, y: box.y + box.h / 2 };
 }
 
 /** True until the step of the action has arrived. */

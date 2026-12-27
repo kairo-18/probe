@@ -31,7 +31,8 @@ export class SessionText {
     this.cleanRemarks();
   }
 
-  private maskTyped(text: string) {
+  /** Only what testers typed. For text of the page, where the patterns for user text would hide too much. */
+  maskTyped(text: string) {
     return maskTypedSecrets(text, this.typedSecrets);
   }
 

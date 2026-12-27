@@ -26,6 +26,8 @@ export interface OpenTabOptions extends ActivityListeners {
 export interface BrowserTab {
   page: Page;
   mask: SecretMask;
+  /** Throws when `act` would refuse the action. */
+  assertAllowed: (action: ReplayAction, element?: PageElement) => Promise<void>;
   logs: ActivityLogs;
   /** Performs one action and waits for the page to settle. Pass the element when it is already known. */
   act: (action: ReplayAction, knownElement?: PageElement) => Promise<void>;
@@ -68,7 +70,14 @@ export async function openTab(browser: Browser, options: OpenTabOptions): Promis
     scopeGuard.throwIfNavigationBlocked();
   }
 
-  return { page, mask, logs: activity.logs, act, close: () => context.close().catch(() => {}) };
+  return {
+    page,
+    mask,
+    logs: activity.logs,
+    assertAllowed: (action, element) => assertActionAllowed(actionContext, action, element),
+    act,
+    close: () => context.close().catch(() => {}),
+  };
 }
 
 async function createContext(browser: Browser, { viewport, signInState }: OpenTabOptions) {

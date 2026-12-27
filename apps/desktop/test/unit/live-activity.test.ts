@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ProbeEvent, StartedAction, Tester } from '@probe/contract';
-import { describeActivity } from '../../src/lib/live-activity.ts';
+import { describeActivity, restingPoint } from '../../src/lib/live-activity.ts';
 import { applyMessage, emptyData } from '../../src/state/data.ts';
 
 const tester = { status: 'running', clockMs: 20_000, clockAt: 0, now: 'click Next' } as Tester;
@@ -37,4 +37,15 @@ test('only the latest action of each tester is kept', () => {
   const later = { ...action, k: 6 };
   const state = [push(action), push(other), push(later)].reduce(applyMessage, emptyData());
   assert.deepEqual(state.startedActions, { t1: later, t2: other });
+});
+
+test('the pointer rests at the newest target that was really used', () => {
+  const box = (x: number) => ({ x, y: 0, w: 0, h: 0 });
+  const arrivedAt = { ...action, k: 5, box: box(5) };
+  const pointed = (k: number) => ({ k, pointer: { x: k, y: 0 } }) as ProbeEvent;
+  const last = (k: number) => ({ k }) as ProbeEvent;
+  assert.equal(restingPoint(arrivedAt, pointed(3), last(5))?.x, 5, 'a link leaves no pointer in its step');
+  assert.equal(restingPoint(arrivedAt, pointed(3), last(4))?.x, 3, 'stopped before it was over');
+  assert.equal(restingPoint(arrivedAt, undefined, last(4)), null);
+  assert.equal(restingPoint(arrivedAt, pointed(6), last(7))?.x, 6, 'a quick step that the pointer never reached');
 });

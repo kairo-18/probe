@@ -1,4 +1,4 @@
-import type { ExplorationMap, SessionSummary, Tester } from '@probe/contract';
+import type { ExplorationMap, SessionSummary, StartedAction, Tester } from '@probe/contract';
 import { reviewSession } from '../review/session-review.ts';
 import type { BrowserState } from '../browser/browser-state.ts';
 import type { Store } from '../storage/store.ts';
@@ -18,6 +18,7 @@ export type TesterEnvironment = Omit<
   | 'store'
   | 'map'
   | 'maskUserText'
+  | 'maskTypedSecrets'
   | 'onSecretTyped'
   | 'onChange'
   | 'onEnd'
@@ -42,6 +43,8 @@ export class ActiveSession {
   signInState?: BrowserState;
   private readonly options: ActiveSessionOptions;
   private readonly text: SessionText;
+  /** What clients show of each tester at this moment. */
+  private readonly latestActions = new Map<string, StartedAction>();
   private readonly limitTimer: NodeJS.Timeout;
   private endedRunCount = 0;
   private endReason: EndReason = 'completed';
@@ -68,7 +71,9 @@ export class ActiveSession {
       map,
       readSignInState: () => this.signInState,
       maskUserText: (text) => this.text.mask(text),
-      onSecretTyped: (secret) => this.text.forgetSecret(secret),
+      maskTypedSecrets: (text) => this.text.maskTyped(text),
+      onSecretTyped: (secret) => this.forgetSecret(secret),
+      publishAction: (_, action) => this.publishAction(action),
       onChange: () => {
         store.saveSession(session);
         this.enforceLimits();
@@ -77,6 +82,21 @@ export class ActiveSession {
       listRuns: () => this.runs,
     });
     return run;
+  }
+
+  private publishAction(action: StartedAction) {
+    this.latestActions.set(action.testerId, action);
+    this.options.environment.publishAction(this.session.id, action);
+  }
+
+  /** Clients may still show what a tester said before anybody knew that it was a password. */
+  private forgetSecret(secret: string) {
+    this.text.forgetSecret(secret);
+    for (const action of this.latestActions.values()) {
+      const target = this.text.maskTyped(action.target);
+      const remark = this.text.maskTyped(action.remark);
+      if (target !== action.target || remark !== action.remark) this.publishAction({ ...action, target, remark });
+    }
   }
 
   private handleRunEnd(run: TesterRun, reason: EndReason) {

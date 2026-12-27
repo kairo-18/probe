@@ -74,8 +74,10 @@ function drawLiveFrames(canvas: HTMLCanvasElement, testerId: string): () => void
   let lastAction = data.get().startedActions[testerId];
   const stopFollowing = data.subscribe(() => {
     const action = data.get().startedActions[testerId];
-    if (action === lastAction) return;
+    // The same action comes again when a secret in it was masked.
+    const isKnown = action?.k === lastAction?.k;
     lastAction = action;
+    if (isKnown) return;
     hold.follow(action, prefersReducedMotion());
   });
   return () => {
