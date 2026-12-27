@@ -25,22 +25,42 @@ Probe is a local-first desktop app (macOS first) where developers launch autonom
 | Findings shows bugs only | Above the bugs, "What limited this run" lists where testers got stuck or did not look | "0 bugs" looked the same for a clean app and a stuck run |
 | New session has no sign-in | A Sign-in section below Target | Without it, bugs behind a login fail to replay and SSO is out of reach |
 | Verification verdict | Interrupted and Verification error appear alongside the existing verdicts, with retry available | An incomplete replay cannot establish whether a bug still occurs |
-| New session | Start with model availability and a URL when no project exists. Expand advanced settings for strategies, viewports and limits. The terminal command has its own disclosure. | Keep setup short and show the target, duration and usage before launch |
+| New session | Order: target, sign-in, instructions, model. The model is one line until **Change model**. Empty instructions offer starters. Advanced settings hold strategies, viewports and limits, and open by themselves when something in them must be corrected. The terminal command has its own disclosure. | Most sessions keep their model, and a problem in a closed section could not be found |
 | Live | Start with the dock closed unless saved. Reveal new console errors for the selected tester. Name tester controls and show step counts. | Keep the recording visible and distinguish local actions from session controls |
+| Live after the run | A line on top sums up the run and leads to findings and recording. The message field is gone. Elsewhere in the app a message tells it, and in the background a system notification | A run ended without a word |
+| Stop | Asks first, for one tester and for all | It cannot be undone, and it is next to Pause |
+| All testers | More than three wrap into two rows. The tester that the timeline and controls belong to has an outline. A message can go to all | Six in one row left phones 50 px wide |
+| Findings actions | **Check fix** replays a bug at any time. Export and Save regression check are under More. The screenshot enlarges, a request or console error leads to the recording, and the source position opens in the editor chosen in Settings | Checking was only offered after sending the bug to an agent |
+| Verdict after a fix | `No longer reproduces` when a verified bug ran all its steps in every replay without showing. A replay that got stuck stays `Not verified` and says that it does not show a fix | A fixed bug looked the same as one that never reproduced |
+| Project page | The sidebar leads to all bugs of a project and to its regression checks, with a count of failing checks | Bugs of several runs were scattered, and a dialog had to stay open while checks ran |
+| Sidebar menu | Right click, or "…": rename, rerun and delete a session, edit a project. Reruns are numbered | These were only in the command palette, or nowhere |
+| Toasts | In the sidebar instead of over it. Only Critical and High bugs interrupt, counted in one toast | A run that found many bugs kept the corner covered |
 | Live shows a step once it is over | A line above the page says what the tester does now ("Clicking Find sailings", "Thinking") and why, in its own words. The pointer travels to its target before the page changes, and rests there between steps. After 10 s without a step the line counts the wait for the model | About 94% of a run is the model deciding. A still picture looked stuck |
 | Findings | Filter verdicts separately from triage, highlight verified findings, and put individual export under More. Show run outcome with coverage, recording and rerun actions. | Separate confidence from severity and support recovery without launching automatically. A rerun keeps the sign-in choice, and asks for passwords again because they were never stored |
 | Replay | Show the current action, compare adjacent screenshots, solo a tester track and preview steps on hover. Diamonds mark bugs. | Connect actions with visible consequences |
-| Map | Count reached pages among known pages, distinguish scenarios and highlight unexplored targets. | Avoid suggesting that discovery is exhaustive |
+| Map | Count reached pages and scenarios apart, show the number of bugs on a page, and highlight unexplored targets. | Avoid suggesting that discovery is exhaustive |
 | Layout | Use drawers below 1024px, separate the findings list and detail when space is limited, and wrap compact session controls. Increase secondary contrast and log size in both themes. | Keep controls reachable in split windows |
 
 ## Regression checks
 
-A previously verified finding offers **Save regression check**. Enter exact, visible text unique to the corrected outcome. The project sidebar’s **Regression checks** dialog lists saved checks across sessions. **Run all** replays each once, in sequence, without a model. Closing the dialog stops after the current replay. Use test data because the original actions can write to the app.
+A previously verified finding offers **Save regression check** under More. Enter exact, visible text unique to the corrected outcome. **Regression checks** on the project page lists saved checks across sessions. **Run all** replays each once, in sequence, without a model, also while you look at something else. **Run** replays one. **Stop after this check** ends the sequence. Use test data because the original actions can write to the app.
 
 - **Passed** means the original bug check no longer holds and the expected text is visible.
 - **Bug present** means the original bug reproduced before any confirmed pass. **Returned** means it reproduced after a pass.
 - **Needs review** means the replay was blocked, failed or could establish neither outcome.
 
-While Probe is open, reopening the dialog shows how many checks finished in a stopped or interrupted run. Rows skipped by that run label their previous verdict as **Earlier result**. After restarting Probe, **Latest saved results** summarizes each check’s last recorded verdict across runs.
+While Probe is open, the page shows how many checks finished in a stopped or interrupted run. Rows skipped by that run label their previous verdict as **Earlier result**. After restarting Probe, **Latest saved results** summarizes each check’s last recorded verdict across runs.
 
 Editing the expected text resets the result. Checks use the original session’s address, viewport and sign-in choice. Replays requiring masked values cannot be saved. Remove checks before deleting their source session or project.
+
+## Bugs of a project
+
+Every run reports its own findings. The project page lists each defect once: the same page, and the same checks or nearly the same title. Two reports of one run are never joined, because the testers confirmed that they are distinct.
+
+| Standing | Meaning |
+|---|---|
+| New | Only the last finished run, or one still in progress, reported it |
+| Still there | The last run reported it again |
+| Not in last run | The last run did not report it. It may not have looked there |
+| Gone | The latest replay, by Check fix or a regression check, no longer shows it |
+| Returned | It was gone and was seen again |

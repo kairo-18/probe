@@ -61,6 +61,7 @@ const StageNote = ({ children }: { children: ReactNode }) => (
       textAlign: 'center',
       padding: '5%',
       overflowWrap: 'anywhere',
+      whiteSpace: 'pre-line',
       background: '#121416',
     }}
   >

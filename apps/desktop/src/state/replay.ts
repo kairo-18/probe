@@ -1,4 +1,5 @@
 import type { Finding } from '@probe/contract';
+import type { EvidenceLink } from '../lib/evidence-link.ts';
 import { prefersReducedMotion } from '../lib/reduced-motion.ts';
 import { nextBug, stepIndexAt } from '../lib/select.ts';
 import { showView } from './navigation.ts';
@@ -35,6 +36,12 @@ export function replayFinding(finding: Finding): void {
   seek(finding.t - LEAD_IN_MS);
   player.set({ speed: 1 });
   if (!prefersReducedMotion()) togglePlay();
+}
+
+/** Shows the request or console error that a line of evidence quotes. */
+export function replayEvidence(testerId: string, { tab, t }: EvidenceLink): void {
+  replayStep(testerId, t);
+  ui.set({ inspectorTab: tab, showRightPanelWhenNarrow: true });
 }
 
 export function replayStep(testerId: string, time: number): void {

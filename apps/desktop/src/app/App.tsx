@@ -8,6 +8,7 @@ import { Dialogs } from './dialogs/Dialogs.tsx';
 import { MainPanel } from './MainPanel.tsx';
 import { Palette } from './Palette.tsx';
 import { Sidebar } from './Sidebar.tsx';
+import { SidebarMenu } from './SidebarMenu.tsx';
 import { Toasts } from './Toasts.tsx';
 import { useKeyboard } from './useKeyboard.ts';
 
@@ -17,6 +18,7 @@ export function App() {
   const narrow = useStore(ui, (state) => state.isNarrow);
   const showSidebar = useStore(ui, isSidebarOpen);
   const isPaletteOpen = useStore(ui, (state) => !!state.palette);
+  const menu = useStore(ui, (state) => state.menu);
   const isDialogOpen = useStore(ui, (state) => !!state.dialog);
   useKeyboard();
   useWindowWidth(appRef);
@@ -48,7 +50,8 @@ export function App() {
         )}
         <MainPanel />
       </div>
-      <Toasts />
+      {(!showSidebar || narrow) && <Toasts isFloating />}
+      {menu && <SidebarMenu key={menu.kind + menu.id} menu={menu} />}
       {isPaletteOpen && <Palette />}
       {isDialogOpen && <Dialogs />}
     </div>

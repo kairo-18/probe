@@ -7,6 +7,7 @@ import type {
   NetworkEntry,
   ProbeEvent,
   Project,
+  ProjectBug,
   ServerMessage,
   SessionDetail,
   SessionSummary,
@@ -25,6 +26,13 @@ export interface SessionData {
   map: ExplorationMap;
 }
 
+/** What a project's runs add up to. */
+export interface ProjectOverview {
+  bugs: ProjectBug[];
+  /** Findings saved as regression checks. */
+  checks: Finding[];
+}
+
 export interface DataState {
   phase: 'starting' | 'ready' | 'absent' | 'failed';
   connected: boolean;
@@ -36,6 +44,8 @@ export interface DataState {
   startedActions: Record<string, StartedAction>;
   /** Why a session could not be loaded. */
   detailError: Record<string, string>;
+  /** By project. Absent until it is loaded. */
+  overviews: Record<string, ProjectOverview>;
   settings: Settings;
   storageBytes: number;
   harnesses: HarnessInfo[];
@@ -70,6 +80,7 @@ export const emptyData = (): DataState => ({
   details: {},
   startedActions: {},
   detailError: {},
+  overviews: {},
   settings: DEFAULT_SETTINGS,
   storageBytes: 0,
   harnesses: [],

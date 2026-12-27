@@ -8,8 +8,9 @@ export interface ProbeBridge {
   chooseFile(): Promise<string | null>;
   copy(text: string): Promise<void>;
   reveal(path: string): Promise<void>;
-  notify(notification: { title: string; body: string; findingId?: string }): void;
+  notify(notification: { title: string; body: string; findingId?: string; sessionId?: string }): void;
   onOpenFinding(listener: (findingId: string) => void): void;
+  onOpenSession(listener: (sessionId: string) => void): void;
   onDeepLink(listener: (url: string) => void): void;
 }
 declare global {

@@ -1,4 +1,8 @@
-export type ViewId = 'live' | 'replay' | 'findings' | 'map' | 'new' | 'settings';
+export type SessionViewId = 'live' | 'replay' | 'findings' | 'map';
+export type ViewId = SessionViewId | 'project' | 'new' | 'settings';
+/** The others do not belong to a session. */
+export const isSessionView = (view: ViewId): view is SessionViewId =>
+  view !== 'project' && view !== 'new' && view !== 'settings';
 export type Action =
   | 'palette'
   | 'escape'

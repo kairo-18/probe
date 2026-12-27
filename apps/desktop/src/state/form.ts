@@ -1,6 +1,13 @@
 import type { HarnessId, LaunchInput, ModelInfo, Project, SessionSummary, SessionTarget } from '@probe/contract';
 import { client, messageOf } from '../api/client.ts';
-import { type FormValues, budgetApplies, formError, launchedText, maskedTextError } from '../lib/plan.ts';
+import {
+  type FormProblem,
+  type FormValues,
+  budgetApplies,
+  formProblem,
+  launchedText,
+  maskedTextError,
+} from '../lib/plan.ts';
 import { defaultModel, findModel } from '../lib/models.ts';
 import { data } from './data-store.ts';
 import { selectSession, showView } from './navigation.ts';
@@ -19,7 +26,9 @@ export interface FormState extends FormValues {
   modelRef: string | null;
   harness: HarnessId | null;
   modelFilter: string;
-  error: string;
+  /** Why it cannot be launched. A new object for every attempt, so that the view can point at it again. */
+  problem: FormProblem | null;
+  isAdvancedOpen: boolean;
   launching: boolean;
 }
 
@@ -42,11 +51,12 @@ export const form = createStore<FormState>({
   modelRef: null,
   harness: null,
   modelFilter: '',
-  error: '',
+  problem: null,
+  isAdvancedOpen: false,
   launching: false,
 });
 
-export const editForm = (patch: Partial<FormState>): void => form.set({ error: '', ...patch });
+export const editForm = (patch: Partial<FormState>): void => form.set({ problem: null, ...patch });
 
 export const selectableProjects = (projects: readonly Project[]): Project[] =>
   projects.filter((project) => project.kind === 'project');
@@ -107,6 +117,12 @@ export function toLaunchInput(formState: FormState): LaunchInput {
   };
 }
 
+/** Opens the form on a project. A bare address is not in the project list: its URL is filled in. */
+export function startSessionFor({ id, kind, url }: Project): void {
+  editForm(kind === 'project' ? { mode: 'project', projectId: id } : { mode: 'url', url });
+  showView('new');
+}
+
 export function prepareRetry(session: SessionSummary): void {
   const { projects, harnesses, harnessState } = data.get();
   if (harnessState === 'loading') return showToast('Still checking models. Try again when detection finishes.');
@@ -134,16 +150,20 @@ export function prepareRetry(session: SessionSummary): void {
     maxMinutes: Math.max(5, Math.min(60, session.maxMinutes)),
     maxMillionTokens: Math.max(0.1, Math.min(100, (session.maxTokens ?? 10e6) / 1e6)),
   });
-  form.set((formState) => ({ error: retryProblem(formState) }));
+  form.set((formState) => ({ problem: retryProblem(formState) }));
   showView('new');
 }
 
 /** What the original run had, and Probe can no longer supply. */
-function retryProblem(formState: FormState): string {
+function retryProblem(formState: FormState): FormProblem | null {
   const { projects } = data.get();
   if (formState.useSignIn && !signInProject(formState, projects)?.signInSavedAt)
-    return 'The original run was signed in, but that sign-in is gone. Sign in again, or launch to test signed out.';
-  return maskedTextError(formState.instructions);
+    return {
+      field: null,
+      message: 'The original run was signed in, but that sign-in is gone. Sign in again, or launch to test signed out.',
+    };
+  const message = maskedTextError(formState.instructions);
+  return message ? { message, field: 'instructions' } : null;
 }
 
 export async function launchSession(): Promise<void> {
@@ -152,12 +172,13 @@ export async function launchSession(): Promise<void> {
   if (formState.launching || !model) return;
   const { projects } = data.get();
   const mode = effectiveTargetMode(formState, projects);
-  const error = formError({ ...formState, mode }, !!model, !!selectedProject(formState, projects));
-  if (error) {
-    form.set({ error });
+  const problem = formProblem({ ...formState, mode }, !!model, !!selectedProject(formState, projects));
+  if (problem) {
+    const isInAdvanced = problem.field === 'strategies' || problem.field === 'viewports';
+    form.set({ problem, ...(isInAdvanced ? { isAdvancedOpen: true } : {}) });
     return;
   }
-  form.set({ error: '', launching: true });
+  form.set({ problem: null, launching: true });
   try {
     const session = await client().call('session.launch', toLaunchInput(formState));
     form.set({ launching: false });
@@ -165,7 +186,7 @@ export async function launchSession(): Promise<void> {
     if (mode === 'create') form.set({ mode: 'project', projectId: session.projectId, newName: '', newPath: '' });
     showLaunchedSession(session);
   } catch (failure) {
-    form.set({ launching: false, error: messageOf(failure) });
+    form.set({ launching: false, problem: { message: messageOf(failure), field: null } });
   }
 }
 

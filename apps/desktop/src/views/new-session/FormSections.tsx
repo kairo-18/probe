@@ -31,7 +31,7 @@ const toggleItem = <T,>(list: readonly T[], item: T): T[] =>
   list.includes(item) ? list.filter((other) => other !== item) : [...list, item];
 
 export const InstructionsField = ({ formState }: { formState: FormState }) => (
-  <FormSection title="Instructions">
+  <FormSection title="Instructions" field="instructions">
     <label>
       <span className="sr">Testing instructions</span>
       <textarea
@@ -43,11 +43,45 @@ export const InstructionsField = ({ formState }: { formState: FormState }) => (
         style={{ height: 'auto', padding: '9px 10px', resize: 'vertical', lineHeight: 1.5, display: 'block' }}
       />
     </label>
+    {!formState.instructions.trim() && (
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+        <span style={{ color: 'var(--tx3)' }}>Start from</span>
+        {STARTERS.map(({ name, instructions }) => (
+          <button key={name} type="button" className="b" onClick={() => startFrom(instructions)}>
+            {name}
+          </button>
+        ))}
+      </div>
+    )}
   </FormSection>
 );
 
+const STARTERS = [
+  {
+    name: 'Explore everything',
+    instructions:
+      'Explore the whole app the way a first-time visitor would. Open every page you can find, try its main actions, and report what does not work.',
+  },
+  {
+    name: 'Test sign-up',
+    instructions:
+      'Sign up as a new user with made-up test data. Then try again with missing, wrong and already used details, and check that every message is clear.',
+  },
+  {
+    name: 'Break the forms',
+    instructions:
+      'Find every form. Send it empty, with very long, negative and odd values, twice in a row, and after going back. Nothing wrong should be accepted, and nothing typed should be lost.',
+  },
+];
+
+/** The text is there to be edited, so the cursor goes to it. */
+function startFrom(instructions: string): void {
+  editForm({ instructions });
+  document.querySelector<HTMLElement>('[data-field=instructions] textarea')?.focus();
+}
+
 export const StrategyFields = ({ formState: { strategies } }: { formState: FormState }) => (
-  <FormSection title="Strategies" gap={0}>
+  <FormSection title="Strategies" field="strategies" gap={0}>
     {STRATEGIES.map(({ id, name, description }) => {
       const isChosen = strategies.includes(id);
       return (
@@ -92,7 +126,7 @@ const CheckMark = ({ isChecked }: { isChecked: boolean }) => (
 );
 
 export const ViewportFields = ({ formState: { viewports } }: { formState: FormState }) => (
-  <FormSection title="Viewports">
+  <FormSection title="Viewports" field="viewports">
     <SegmentedControl
       label="Viewports"
       value={viewports}

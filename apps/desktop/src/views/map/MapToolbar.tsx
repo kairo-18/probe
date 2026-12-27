@@ -1,7 +1,16 @@
 import type { ExplorationMap } from '@probe/contract';
+import { countReached } from '../../lib/run-outcome.ts';
 import { useStore } from '../../state/store.ts';
 import { ui } from '../../state/ui.ts';
 import { NodeStatusIcon } from './NodeStatus.tsx';
+
+/** Pages and scenarios are counted apart. The legend has no counts: it filters both together. */
+function reachedText(map: ExplorationMap): string {
+  const pages = countReached(map, 'page');
+  const scenarios = countReached(map, 'state');
+  const scenarioText = scenarios.known ? `, ${scenarios.reached}/${scenarios.known} scenarios` : '';
+  return `${pages.reached}/${pages.known} known pages${scenarioText}`;
+}
 
 const LEGEND = [
   { status: 'tested', label: 'Tested' },
@@ -42,9 +51,8 @@ export function MapToolbar({ map }: { map: ExplorationMap }) {
         );
       })}
       <span style={{ flex: 1 }} />
-      <span style={{ color: 'var(--tx2)' }}>
-        {map.nodes.filter((node) => node.kind === 'page' && node.status !== 'unexplored').length} of{' '}
-        {map.nodes.filter((node) => node.kind === 'page').length} known pages reached
+      <span title="Reached by testers" style={{ color: 'var(--tx2)', marginRight: 4 }}>
+        {reachedText(map)}
       </span>
       {LEGEND.map(({ status, label }) => {
         const isHidden = !!hiddenStatuses[status];
@@ -57,7 +65,7 @@ export function MapToolbar({ map }: { map: ExplorationMap }) {
             style={{ height: 26, padding: '0 8px', opacity: isHidden ? 0.45 : 1 }}
           >
             <NodeStatusIcon status={status} />
-            {label} <span className="m">{map.nodes.filter((node) => node.status === status).length}</span>
+            {label}
           </button>
         );
       })}
