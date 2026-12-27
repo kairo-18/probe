@@ -336,7 +336,7 @@ export class StepExecutor {
 
   /** Probe's words come first. Everything the page can influence goes into the untrusted block. */
   private composeResult(step: Step, outcome: StepOutcome, previousSnapshot: string) {
-    const { tab, history } = this.options;
+    const { tab, history, guide, tester } = this.options;
     const { network, console } = this.activityDuring(step);
     const requests = network
       .filter((request) => !/\.(css|js)$/.test(request.path))
@@ -349,7 +349,8 @@ export class StepExecutor {
     const status = outcome.ok ? 'OK' : 'ERROR';
     const entryStep = history.findLastEntryStep() ?? 'none';
     const verdicts = this.verdicts.splice(0).join('\n');
-    const pageContent = [this.currentPath(), outcome.detail, outcome.observed, ...requests, ...messages, page]
+    const news = guide.takeNewsFromPeers(tester.id);
+    const pageContent = [this.currentPath(), outcome.detail, outcome.observed, ...requests, ...messages, page, news]
       .filter(Boolean)
       .join('\n');
     return tab.mask.maskText(

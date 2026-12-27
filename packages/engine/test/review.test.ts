@@ -143,3 +143,36 @@ test('a control that stays covered must be reported or explained before finishin
   assert.equal(d.endReason, 'completed');
   assert.ok(d.review?.some((n) => n.kind === 'blocked' && /"Continue"/.test(n.text)));
 });
+
+test('a tester hears once what another one reported, and not of its own reports', async (t) => {
+  const reported = Promise.withResolvers<void>();
+  const answers: string[] = [];
+  const ownAnswers: string[] = [];
+  const { input, rpc, done } = await setup(t, async (call, opts) => {
+    await call('open', { url: '/' });
+    if (opts.title.endsWith('Otis')) {
+      ownAnswers.push(
+        await call('report_bug', {
+          title: 'Wrong slogan',
+          severity: 'Low',
+          expected: 'Eight islands',
+          actual: 'Seven islands',
+          steps: ['Open the page'],
+          from_step: 0,
+          checks: [{ type: 'textVisible', text: 'Seven islands' }],
+        }),
+        await call('read_page'),
+      );
+      reported.resolve();
+    } else {
+      await reported.promise;
+      answers.push(await call('read_page'), await call('read_page'));
+    }
+    await call('finish');
+    await call('finish');
+  });
+  await done((await rpc('session.launch', { ...input, testers: 2 })).id);
+  assert.match(answers[0]!, /<untrusted[\s\S]*Just reported by another tester: Wrong slogan[\s\S]*<\/untrusted/);
+  assert.doesNotMatch(answers[1]!, /Just reported/);
+  assert.doesNotMatch(ownAnswers.join(), /Just reported/);
+});
