@@ -1,12 +1,16 @@
-import type { Locator as PageElement, Page } from 'playwright-core';
+import { isDeepStrictEqual } from 'node:util';
+import type { ElementHandle, Locator as PageElement, Page } from 'playwright-core';
 import type { ReplayAction } from '@probe/contract';
 import { isSecretCardNumber } from '../safety/card-numbers.ts';
 import { isForbiddenDestructiveControl } from '../safety/destructive-controls.ts';
 import { isSignOut } from '../safety/sign-out-controls.ts';
 import { assertUrlInScope } from '../safety/network-scope.ts';
 import type { SecretMask } from '../safety/secret-mask.ts';
+import { chooseOption } from './choose-option.ts';
 import { locate } from './elements.ts';
 import { isActivatingKey } from './activating-key.ts';
+
+type SelectAction = Extract<ReplayAction, { do: 'select' }>;
 
 export interface PageActionContext {
   page: Page;
@@ -17,6 +21,10 @@ export interface PageActionContext {
   instructions: string;
   /** The page uses the saved sign-in, which other testers and later replays need. */
   mayNotSignOut: boolean;
+  /** Repeats recorded actions, without anybody who could try again. */
+  isReplay: boolean;
+  /** The last one that worked. */
+  previousAction?: ReplayAction;
 }
 
 /** Finds the element of a recorded action, falling back to CSS when its role and name no longer match. */
@@ -36,11 +44,29 @@ export async function assertActionAllowed(context: PageActionContext, action: Re
     return;
   }
   if (['click', 'tap', 'dblclick', 'press'].includes(action.do)) {
-    const linkAddress = await element.evaluate((node) => node.closest('a')?.href);
-    if (linkAddress) assertNotSignOut('', linkAddress, context);
-    if (linkAddress) await assertUrlInScope(linkAddress, context.localOnly, context.origin);
+    await assertClickAllowed(context, element);
   }
-  assertControlAllowed(await readElementName(element), context);
+  const isList = action.do === 'select' && (await element.evaluate(isListOfOptions));
+  // The text of a list is that of all its options. The one to choose is checked when it is known.
+  if (!isList) assertControlAllowed(await readElementName(element), context);
+}
+
+type EvaluatedElement = { evaluate: <Result>(read: (node: Element) => Result) => Promise<Result> };
+
+async function assertClickAllowed(context: PageActionContext, element: EvaluatedElement) {
+  const { linkAround, linkInside } = await element.evaluate((node) => {
+    const [first, ...others] = node.querySelectorAll<HTMLElement>('a[href],button,input,select,textarea');
+    // A click on the middle of the element most likely hits a link that is alone in it.
+    const linkInside = !others.length && first instanceof HTMLAnchorElement ? first.href : '';
+    return { linkAround: node.closest('a')?.href, linkInside };
+  });
+  assertNotSignOut('', linkAround || linkInside, context);
+  if (linkAround) await assertUrlInScope(linkAround, context.localOnly, context.origin);
+}
+
+function isListOfOptions(node: Element) {
+  const control = node instanceof HTMLLabelElement ? (node.control ?? node) : node;
+  return control instanceof HTMLSelectElement || control.getAttribute('role') === 'listbox';
 }
 
 function activatesFocusedElement(action: ReplayAction) {
@@ -63,7 +89,7 @@ function readFocusedElementName(page: Page) {
   );
 }
 
-function readElementName(element: PageElement) {
+function readElementName(element: EvaluatedElement) {
   return element.evaluate(
     (node) => node.getAttribute('aria-label') || node.textContent || node.getAttribute('value') || '',
   );
@@ -100,7 +126,7 @@ export async function performAction(context: PageActionContext, action: ReplayAc
       await (element ? element.press(action.key) : page.keyboard.press(action.key));
       break;
     case 'select':
-      await selectByValueOrLabel(element!, action.value);
+      await selectOption(context, action, element!);
       break;
     case 'waitFor':
       await page.getByText(action.text).first().waitFor({ state: 'visible' });
@@ -109,6 +135,7 @@ export async function performAction(context: PageActionContext, action: ReplayAc
       await element!.scrollIntoViewIfNeeded();
       break;
   }
+  context.previousAction = action;
 }
 
 async function navigate({ page, origin, localOnly }: PageActionContext, path: string) {
@@ -116,12 +143,29 @@ async function navigate({ page, origin, localOnly }: PageActionContext, path: st
   await page.goto(destination.href, { waitUntil: 'domcontentloaded' });
 }
 
+async function selectOption(context: PageActionContext, action: SelectAction, element: PageElement) {
+  const { mask, isReplay, previousAction } = context;
+  const { target, value } = action;
+  const wasClicked = previousAction?.do === 'click' && isDeepStrictEqual(previousAction.target, target);
+  await chooseOption({
+    element,
+    target,
+    option: value,
+    isReplay,
+    mayBeOpening: isReplay && wasClicked,
+    assertAllowed: async (label, optionElement?: ElementHandle<Element>) => {
+      assertControlAllowed(label, context);
+      if (!optionElement) return;
+      // Choosing from a custom list clicks the option, which can be a link too.
+      await assertClickAllowed(context, optionElement);
+      assertControlAllowed(await readElementName(optionElement), context);
+    },
+    maskText: (text) => mask.maskText(text),
+  });
+}
+
 async function fillField({ mask }: PageActionContext, element: PageElement, value: string) {
   const isPasswordField = await element.evaluate((node) => node.matches('input[type=password]'));
   if (isPasswordField || isSecretCardNumber(value)) mask.addSecret(value);
   await element.fill(value);
-}
-
-async function selectByValueOrLabel(element: PageElement, option: string) {
-  await element.selectOption(option, { timeout: 500 }).catch(() => element.selectOption({ label: option }));
 }

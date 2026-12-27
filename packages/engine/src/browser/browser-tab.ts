@@ -19,6 +19,8 @@ export interface OpenTabOptions extends ActivityListeners {
   maskSecrets?: boolean;
   /** Starts signed in. Signing out is then refused: it would end the sign-in of every tester. */
   signInState?: BrowserState;
+  /** Repeats recorded actions, so it waits longer for what is known to have been there. */
+  isReplay?: boolean;
   /** A value is about to be typed into a password field, or is a card number. */
   onSecretTyped?: (secret: string) => void;
 }
@@ -60,6 +62,7 @@ export async function openTab(browser: Browser, options: OpenTabOptions): Promis
     localOnly,
     instructions,
     mayNotSignOut: !!options.signInState,
+    isReplay: options.isReplay ?? false,
   };
 
   async function act(action: ReplayAction, knownElement?: PageElement, afterEachPress?: () => Promise<void>) {

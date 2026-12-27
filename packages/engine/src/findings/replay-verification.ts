@@ -62,6 +62,7 @@ async function replayOnce(browser: Browser, request: ReplayRequest): Promise<str
     localOnly,
     instructions,
     signInState,
+    isReplay: true,
   });
   const closeTab = () => void tab.close();
   signal.addEventListener('abort', closeTab, { once: true });
