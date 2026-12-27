@@ -33,7 +33,25 @@ test('only old results are shortened, several at a time, and stay marked as untr
   );
 });
 
-test('it works from its source text, as PI runs it', async () => {
+test('the results of OpenCode are shortened too, as text or as parts', () => {
+  const text = 'Step 1 open OK\n' + wrapUntrusted('/page\n' + 'y'.repeat(900));
+  const results = [
+    { type: 'text', value: text },
+    { type: 'content', value: [{ type: 'text', text }] },
+  ];
+  const messages = Array.from({ length: 12 }, (_, step) => ({
+    role: 'tool',
+    content: [{ type: 'tool-result', id: String(step), result: results[step % 2]! }],
+  }));
+  const shortened = forgetOldPages(messages).map(({ content }) => JSON.stringify(content[0]!.result));
+  assert.deepEqual(
+    shortened.map((result) => result.includes('[older page left out]')),
+    [...Array(6).fill(true), ...Array(6).fill(false)],
+  );
+  assert.match(shortened[1]!, /^\{"type":"content","value":\[\{"type":"text","text":"Step 1 open OK/);
+});
+
+test('it works from its source text, as the harnesses run it', async () => {
   const source = 'export default ' + forgetOldPages.toString();
   const module = await import('data:text/javascript,' + encodeURIComponent(source));
   const rebuilt = module.default as typeof forgetOldPages;
