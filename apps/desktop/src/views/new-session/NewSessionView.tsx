@@ -34,7 +34,7 @@ export function NewSessionView() {
   const testers =
     plan?.testers.length === input.testers
       ? plan.testers
-      : planTesters(formState.strategies, formState.viewports, input.testers);
+      : planTesters(formState.strategies, formState.viewports, input.testers, input.signInAs);
   const targetName =
     effectiveTargetMode(formState, projects) === 'project'
       ? (selectedProject(formState, projects)?.name ?? '')

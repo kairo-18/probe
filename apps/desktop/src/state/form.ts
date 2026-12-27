@@ -1,6 +1,14 @@
-import type { HarnessId, LaunchInput, ModelInfo, Project, SessionSummary, SessionTarget } from '@probe/contract';
+import type {
+  HarnessId,
+  LaunchInput,
+  ModelInfo,
+  Project,
+  SessionSummary,
+  SessionTarget,
+  SignInUser,
+} from '@probe/contract';
 import { client, messageOf } from '../api/client.ts';
-import { type FormValues, budgetApplies, formError, launchedText, maskedTextError } from '../lib/plan.ts';
+import { type FormValues, budgetApplies, formError, launchedText, maskedTextError, usersError } from '../lib/plan.ts';
 import { defaultModel, findModel } from '../lib/models.ts';
 import { data } from './data-store.ts';
 import { selectSession, showView } from './navigation.ts';
@@ -12,8 +20,8 @@ export interface FormState extends FormValues {
   testerCount: number | null;
   budgetUsd: number | null;
   maxMinutes: number;
-  /** Use the saved sign-in of the target, if it has one. */
-  useSignIn: boolean;
+  /** IDs of saved users that testers should not be. A new user takes part unless it is switched off. */
+  unusedUserIds: string[];
   /** Millions. Used for models that are not billed per use; those stop at the budget instead. */
   maxMillionTokens: number;
   modelRef: string | null;
@@ -37,7 +45,7 @@ export const form = createStore<FormState>({
   testerCount: null,
   budgetUsd: null,
   maxMinutes: 10,
-  useSignIn: true,
+  unusedUserIds: [],
   maxMillionTokens: 10,
   modelRef: null,
   harness: null,
@@ -58,7 +66,7 @@ export const selectedProject = (formState: FormState, projects: readonly Project
   return selectable.find((project) => project.id === formState.projectId) ?? selectable[0];
 };
 
-/** The project that keeps the target's sign-in. Sessions on a bare address share a hidden one per site. */
+/** The project that keeps the users of the target. Sessions on a bare address share a hidden one per site. */
 export function signInProject(formState: FormState, projects: readonly Project[]): Project | undefined {
   const mode = effectiveTargetMode(formState, projects);
   if (mode === 'project') return selectedProject(formState, projects);
@@ -66,6 +74,10 @@ export function signInProject(formState: FormState, projects: readonly Project[]
   const origin = originOf(formState.url);
   return projects.find((project) => project.kind === 'url' && origin && originOf(project.url) === origin);
 }
+
+/** The saved users that testers will be. */
+export const chosenUsers = (formState: FormState, projects: readonly Project[]): SignInUser[] =>
+  (signInProject(formState, projects)?.signIns ?? []).filter((user) => !formState.unusedUserIds.includes(user.id));
 
 const originOf = (url: string): string | null => URL.parse(url.trim())?.origin ?? null;
 
@@ -102,7 +114,7 @@ export function toLaunchInput(formState: FormState): LaunchInput {
     testers: formState.testerCount ?? settings.testers,
     budgetUsd: formState.budgetUsd ?? settings.budgetUsd,
     maxMinutes: formState.maxMinutes,
-    useSignIn: formState.useSignIn && !!signInProject(formState, projects)?.signInSavedAt,
+    signInAs: chosenUsers(formState, projects).map((user) => user.name),
     maxTokens: budgetApplies(model?.billing ?? null) ? null : Math.round(formState.maxMillionTokens * 1e6),
   };
 }
@@ -123,7 +135,7 @@ export function prepareRetry(session: SessionSummary): void {
     projectId: session.projectId,
     url: session.targetUrl,
     instructions: session.instructions,
-    useSignIn: !!session.isSignedIn,
+    unusedUserIds: [],
     modelRef: model.ref,
     harness: model.harness,
     modelFilter: '',
@@ -134,15 +146,22 @@ export function prepareRetry(session: SessionSummary): void {
     maxMinutes: Math.max(5, Math.min(60, session.maxMinutes)),
     maxMillionTokens: Math.max(0.1, Math.min(100, (session.maxTokens ?? 10e6) / 1e6)),
   });
-  form.set((formState) => ({ error: retryProblem(formState) }));
+  const usersOfRun = new Set(session.testers.flatMap((tester) => tester.signInAs ?? []));
+  form.set((formState) => ({
+    unusedUserIds: chosenUsers(formState, projects)
+      .filter((user) => !usersOfRun.has(user.name))
+      .map((user) => user.id),
+    error: retryProblem(formState, usersOfRun),
+  }));
   showView('new');
 }
 
 /** What the original run had, and Probe can no longer supply. */
-function retryProblem(formState: FormState): string {
-  const { projects } = data.get();
-  if (formState.useSignIn && !signInProject(formState, projects)?.signInSavedAt)
-    return 'The original run was signed in, but that sign-in is gone. Sign in again, or launch to test signed out.';
+function retryProblem(formState: FormState, usersOfRun: Set<string>): string {
+  const savedUsers = chosenUsers(formState, data.get().projects).map((user) => user.name);
+  const missing = [...usersOfRun].filter((name) => !savedUsers.includes(name));
+  if (missing.length)
+    return `The original run was signed in as ${missing.join(', ')}, but that sign-in is gone. Sign in again, or launch without it.`;
   return maskedTextError(formState.instructions);
 }
 
@@ -152,14 +171,17 @@ export async function launchSession(): Promise<void> {
   if (formState.launching || !model) return;
   const { projects } = data.get();
   const mode = effectiveTargetMode(formState, projects);
-  const error = formError({ ...formState, mode }, !!model, !!selectedProject(formState, projects));
+  const input = toLaunchInput(formState);
+  const error =
+    formError({ ...formState, mode }, !!model, !!selectedProject(formState, projects)) ||
+    usersError(input.signInAs?.length ?? 0, input.testers);
   if (error) {
     form.set({ error });
     return;
   }
   form.set({ error: '', launching: true });
   try {
-    const session = await client().call('session.launch', toLaunchInput(formState));
+    const session = await client().call('session.launch', input);
     form.set({ launching: false });
     // The new project exists now: launching again must not create it twice.
     if (mode === 'create') form.set({ mode: 'project', projectId: session.projectId, newName: '', newPath: '' });

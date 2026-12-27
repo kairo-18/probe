@@ -195,3 +195,7 @@ export const consoleLevelColor = (level: ConsoleEntry['level']): string =>
 export const requestStatusColor = ({ status }: NetworkEntry): string =>
   status === null || status >= 400 ? 'var(--bug)' : 'var(--tx)';
 export const requestStatusText = ({ status }: NetworkEntry): string => (status === null ? 'failed' : String(status));
+
+/** The user comes first: it tells testers with the same strategy apart. */
+export const testerRole = ({ role, signInAs }: { role: string; signInAs?: string }): string =>
+  signInAs ? `${signInAs} · ${role}` : role;

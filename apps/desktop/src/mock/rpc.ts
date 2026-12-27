@@ -5,6 +5,7 @@ import type {
   RpcMethod,
   RpcParams,
   RpcResult,
+  SignInUser,
   SteerNote,
   Strategy,
 } from '@probe/contract';
@@ -58,7 +59,7 @@ export function createMockRpc(world: MockWorld, onLaunch: () => void): MockRpc {
       return world.settings;
     },
 
-    'project.create': (values) => addProject(world, { ...values, kind: 'project' }),
+    'project.create': (values) => addProject(world, { ...values, kind: 'project', signIns: [] }),
     'project.update': ({ id, patch }) => {
       setProjects(
         world,
@@ -78,10 +79,11 @@ export function createMockRpc(world: MockWorld, onLaunch: () => void): MockRpc {
     },
 
     // The window itself cannot be shown: it stays open until it is saved or cancelled.
-    'signIn.open': ({ target }) => {
+    'signIn.open': ({ target, name }) => {
       const url = target.mode === 'project' ? '' : target.url;
       const project = findOrAddProject(world, { target }, url);
       world.signInProjectId = project.id;
+      world.signInUserName = name ?? nextFreeName(project.signIns);
       return project;
     },
     'signIn.closed': () =>
@@ -89,7 +91,12 @@ export function createMockRpc(world: MockWorld, onLaunch: () => void): MockRpc {
         world.onSignInClosed = () => resolve(null);
       }),
     'signIn.save': () => {
-      const project = setSignIn(world, world.signInProjectId, world.now);
+      const { signInProjectId, signInUserName: name } = world;
+      const project = changeSignIns(world, signInProjectId, (users) =>
+        users.some((user) => isSameName(user.name, name))
+          ? users.map((user) => (isSameName(user.name, name) ? { ...user, savedAt: world.now } : user))
+          : [...users, { id: world.createId('u'), name, savedAt: world.now }],
+      );
       world.onSignInClosed();
       return project;
     },
@@ -97,7 +104,8 @@ export function createMockRpc(world: MockWorld, onLaunch: () => void): MockRpc {
       world.onSignInClosed();
       return null;
     },
-    'signIn.remove': ({ projectId }) => setSignIn(world, projectId, null),
+    'signIn.remove': ({ projectId, userId }) =>
+      changeSignIns(world, projectId, (users) => users.filter((user) => user.id !== userId)),
 
     'session.plan': (input) => {
       const { target, testers, maxMinutes, budgetUsd, modelRef } = input;
@@ -107,7 +115,7 @@ export function createMockRpc(world: MockWorld, onLaunch: () => void): MockRpc {
           : target.url;
       const isBilled = findModel(modelRef)?.billing === 'api';
       return {
-        testers: planTesters(input.strategies, input.viewports, testers),
+        testers: planTesters(input.strategies, input.viewports, testers, input.signInAs),
         estimateUsd: isBilled ? Math.min(budgetUsd, testers * maxMinutes * 0.11) : null,
         command: planCommand(input, targetName, modelRef),
       };
@@ -190,10 +198,20 @@ function setProjects(world: MockWorld, projects: Project[]): void {
   world.push({ type: 'projects', projects });
 }
 
-function setSignIn(world: MockWorld, projectId: string, signInSavedAt: number | null): Project {
+const isSameName = (first: string, second: string): boolean => first.toLowerCase() === second.toLowerCase();
+
+function nextFreeName(users: SignInUser[]): string {
+  let number = 1;
+  while (users.some((user) => isSameName(user.name, 'User ' + number))) number++;
+  return 'User ' + number;
+}
+
+function changeSignIns(world: MockWorld, projectId: string, change: (users: SignInUser[]) => SignInUser[]): Project {
   setProjects(
     world,
-    world.projects.map((project) => (project.id === projectId ? { ...project, signInSavedAt } : project)),
+    world.projects.map((project) =>
+      project.id === projectId ? { ...project, signIns: change(project.signIns) } : project,
+    ),
   );
   return world.projects.find((project) => project.id === projectId)!;
 }
@@ -214,9 +232,10 @@ function findOrAddProject(world: MockWorld, { target }: Pick<LaunchInput, 'targe
   const name = target.mode === 'create' ? target.name : bareUrl(url);
   const existing = world.projects.find((project) => project.name === name);
   if (existing) return existing;
-  if (target.mode === 'url') return addProject(world, { name, path: null, startCommand: null, url, kind: 'url' });
+  if (target.mode === 'url')
+    return addProject(world, { name, path: null, startCommand: null, url, kind: 'url', signIns: [] });
   const { path, startCommand } = target;
-  return addProject(world, { name, path, startCommand, url, kind: 'project' });
+  return addProject(world, { name, path, startCommand, url, kind: 'project', signIns: [] });
 }
 
 // ---------- sessions ----------
@@ -232,7 +251,6 @@ function createSession(
     id,
     name: firstPhrase.slice(0, 80),
     instructions: input.instructions.replace(/(password )\S+/, '$1[masked]'),
-    isSignedIn: input.useSignIn,
     createdAt: world.now,
     endedAt: null,
     endReason: null,
@@ -242,10 +260,11 @@ function createSession(
     baseCostUsd: 0,
     modelRef: input.modelRef,
     findings: [],
-    testers: planTesters(input.strategies, input.viewports, input.testers).map((plan, index) => ({
+    testers: planTesters(input.strategies, input.viewports, input.testers, input.signInAs).map((plan, index) => ({
       id: id + '-' + index,
       name: plan.name,
       role: plan.role,
+      signInAs: plan.signInAs,
       strategy: plan.strategy,
       script: SCRIPT_OF_STRATEGY[plan.strategy],
       stepIndex: 0,

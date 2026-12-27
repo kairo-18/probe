@@ -1,10 +1,11 @@
 import type { Browser } from 'playwright-core';
-import type { Project } from '@probe/contract';
+import type { Project, SignInUser, Tester } from '@probe/contract';
 import type { VisibleBrowser } from '../browser/visible-browser.ts';
 import type { ProjectServers } from '../projects/project-servers.ts';
 import type { Store } from '../storage/store.ts';
 import { decrypt, encrypt } from './encryption.ts';
 import type { ReadEncryptionKey } from './encryption-key.ts';
+import { findUser, nextFreeName } from '../shared/sign-in-users.ts';
 import { isStillSignedIn } from './sign-in-check.ts';
 import { type SignIn, SignInWindow } from './sign-in-window.ts';
 
@@ -20,13 +21,16 @@ export interface SavedSignInsOptions {
 
 interface OpenedWindow {
   projectId: string;
+  /** Who signs in. Absent = a new user without a name of its own. */
+  userName?: string;
   cancellation: AbortController;
   /** Set as soon as the browser starts. */
   browser?: Promise<VisibleBrowser>;
+  isSaved?: boolean;
   window?: SignInWindow;
 }
 
-/** The sign-in of each project: saved from a window in which the user signs in, reused by testers and replays. */
+/** The users of each project: saved from a window in which someone signs in, reused by testers and replays. */
 export class SavedSignIns {
   private readonly options: SavedSignInsOptions;
   private current?: OpenedWindow;
@@ -39,10 +43,10 @@ export class SavedSignIns {
 
   // ---------- the window ----------
 
-  async openWindow(project: Project) {
+  async openWindow(project: Project, userName?: string) {
     const { projectServers, shutdown, openVisibleBrowser } = this.options;
     const previous = this.current;
-    const opening: OpenedWindow = { projectId: project.id, cancellation: new AbortController() };
+    const opening: OpenedWindow = { projectId: project.id, userName, cancellation: new AbortController() };
     // Before waiting for anything, so that a cancel from now on reaches this window.
     this.current = opening;
     const isCancelled = () => shutdown.aborted || this.current !== opening;
@@ -71,14 +75,40 @@ export class SavedSignIns {
     const { store, readKey, getBrowser } = this.options;
     const { current } = this;
     if (!current?.window) throw Error('The sign-in window is closed. Open it again to sign in.');
-    const { projectId, window } = current;
+    const { window } = current;
     const signIn = await window.readSignIn();
     if (!(await isStillSignedIn(await getBrowser(), signIn, store.settings.localOnly)))
       throw Error('The app asks to sign in again in a new browser, so Probe cannot reuse this sign-in.');
-    store.saveSignIn(projectId, encrypt(JSON.stringify(signIn), await readKey(), projectId));
-    const project = store.saveProject({ ...store.get('projects', projectId), signInSavedAt: Date.now() });
+    const project = this.saveUser(current, signIn, await readKey());
     await window.close();
     return project;
+  }
+
+  private saveUser(opened: OpenedWindow, signIn: SignIn, key: Buffer) {
+    // Reading the browser took a while: the user may have cancelled, saved twice or moved the project meanwhile.
+    if (opened.cancellation.signal.aborted || opened.isSaved)
+      throw Error('The sign-in was cancelled or saved already.');
+    const { store } = this.options;
+    const saved = store.updateProject(opened.projectId, (project) => {
+      if (new URL(project.url).origin !== signIn.origin)
+        throw Error('The address of the project has changed. Sign in again.');
+      return this.withUser(project, opened.userName, signIn, key);
+    });
+    opened.isSaved = true;
+    return saved;
+  }
+
+  /** A known name keeps its ID and its place in the list. */
+  private withUser(project: Project, userName: string | undefined, signIn: SignIn, key: Buffer): Project {
+    const { store } = this.options;
+    const name = userName ?? nextFreeName(project.signIns);
+    const known = findUser(project.signIns, name);
+    const user: SignInUser = { id: known?.id ?? crypto.randomUUID(), name: known?.name ?? name, savedAt: Date.now() };
+    store.saveSignIn(user.id, encrypt(JSON.stringify(signIn), key, user.id));
+    const signIns = known
+      ? project.signIns.map((other) => (other === known ? user : other))
+      : [...project.signIns, user];
+    return { ...project, signIns };
   }
 
   async cancel() {
@@ -106,32 +136,43 @@ export class SavedSignIns {
     this.options.projectServers.stopIfUnused(opened.projectId);
   }
 
-  // ---------- the saved sign-in ----------
+  // ---------- the saved users ----------
 
-  remove(projectId: string): Project {
+  remove(projectId: string, userId: string): Project {
     const { store } = this.options;
-    store.removeSignIn(projectId);
-    return store.saveProject({ ...store.get('projects', projectId), signInSavedAt: null });
+    return store.updateProject(projectId, (project) => {
+      if (project.signIns.some((user) => user.id === userId)) store.removeSignIn(userId);
+      return { ...project, signIns: project.signIns.filter((user) => user.id !== userId) };
+    });
   }
 
-  /** The browser state to start with. Throws unless the app still accepts it. */
-  async readWorkingState(projectId: string, targetUrl: string) {
+  /** The browser state that a user starts with. Throws unless the app still accepts it. */
+  async readWorkingState(projectId: string, tester: Tester, targetUrl: string) {
     const { store, getBrowser } = this.options;
-    const signIn = await this.read(projectId);
+    const userName = tester.signInAs;
+    const signIn = await this.read(projectId, tester);
     if (new URL(targetUrl).origin !== signIn.origin)
-      throw Error(`The saved sign-in only works on ${signIn.origin}, not on ${new URL(targetUrl).origin}.`);
+      throw Error(
+        `The saved sign-in of ${userName} only works on ${signIn.origin}, not on ${new URL(targetUrl).origin}.`,
+      );
     if (await isStillSignedIn(await getBrowser(), signIn, store.settings.localOnly)) return signIn.state;
-    throw Error('The saved sign-in no longer works. Sign in again from New session.');
+    throw Error(`The saved sign-in of ${userName} no longer works. Sign in again from New session.`);
   }
 
-  private async read(projectId: string): Promise<SignIn> {
+  private async read(projectId: string, { signInAs: userName, signInId }: Tester): Promise<SignIn> {
     const { store, readKey } = this.options;
-    const encrypted = store.findSignIn(projectId);
-    if (!encrypted) throw Error('There is no saved sign-in. Sign in from New session.');
+    const user = store.get('projects', projectId).signIns.find(({ id }) => id === signInId);
+    const encrypted = user && store.findSignIn(user.id);
+    if (!encrypted)
+      throw Error(
+        `The sign-in of ${userName} that was used here was removed. One added later may be another account, so test again with that.`,
+      );
     try {
-      return JSON.parse(decrypt(encrypted, await readKey(), projectId));
+      return JSON.parse(decrypt(encrypted, await readKey(), user.id));
     } catch (error) {
-      throw Error('The saved sign-in could not be read. Sign in again from New session.', { cause: error });
+      throw Error(`The saved sign-in of ${userName} could not be read. Sign in again from New session.`, {
+        cause: error,
+      });
     }
   }
 }

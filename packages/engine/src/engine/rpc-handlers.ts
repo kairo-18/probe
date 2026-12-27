@@ -1,4 +1,5 @@
 import { mkdirSync } from 'node:fs';
+import { ZodError } from 'zod';
 import type { RpcMethod, RpcParams, RpcResult, Settings } from '@probe/contract';
 import { buildFixPrompt, exportFindings } from '../findings/export-findings.ts';
 import { sendFindingToAgent, triageFinding, verifyFindingAgain } from './finding-actions.ts';
@@ -19,6 +20,7 @@ import {
   settingsPatchSchema,
   targetUrlSchema,
   triageSchema,
+  userNameSchema,
 } from './input-schemas.ts';
 
 const ENGINE_VERSION = '0.1.0';
@@ -45,8 +47,19 @@ export function createRpc(services: RpcServices): CallRpc {
   };
   return async (method, params) => {
     if (!Object.hasOwn(handlers, method)) throw Error('Unknown method');
-    return handlers[method](params);
+    try {
+      return await handlers[method](params);
+    } catch (error) {
+      throw error instanceof ZodError ? Error(describeInvalidInput(error), { cause: error }) : error;
+    }
   };
+}
+
+/** Zod's own message is JSON. People read this one in the app and on the command line. */
+function describeInvalidInput({ issues }: ZodError) {
+  return issues
+    .map(({ code, path, message }) => (code === 'custom' || !path.length ? message : `${path.join('.')}: ${message}`))
+    .join('. ');
 }
 
 type HandlersFor<Prefix extends string> = Pick<Handlers, Extract<RpcMethod, `${Prefix}.${string}`>>;
@@ -78,7 +91,7 @@ function createAppHandlers({ store, harnesses }: RpcServices): HandlersFor<'app'
   };
 }
 
-function createProjectHandlers({ store, signIns }: RpcServices): HandlersFor<'project'> {
+function createProjectHandlers({ store }: RpcServices): HandlersFor<'project'> {
   return {
     'project.create': (params) =>
       store.saveProject({
@@ -86,12 +99,17 @@ function createProjectHandlers({ store, signIns }: RpcServices): HandlersFor<'pr
         kind: 'project',
         id: crypto.randomUUID(),
         createdAt: Date.now(),
+        signIns: [],
       }),
     'project.update': ({ id, patch }) => {
-      const before = store.get('projects', id);
-      const project = store.saveProject({ ...before, ...projectSchema.partial().parse(patch) });
-      const hasMoved = new URL(project.url).origin !== new URL(before.url).origin;
-      return hasMoved && project.signInSavedAt ? signIns.remove(id) : project;
+      const changes = projectSchema.partial().parse(patch);
+      return store.updateProject(id, (before) => {
+        const project = { ...before, ...changes };
+        if (new URL(project.url).origin === new URL(before.url).origin) return project;
+        // Sign-ins only work on the address where they were saved.
+        for (const user of before.signIns) store.removeSignIn(user.id);
+        return { ...project, signIns: [] };
+      });
     },
     'project.remove': ({ id }) => {
       store.removeProject(id);
@@ -102,12 +120,13 @@ function createProjectHandlers({ store, signIns }: RpcServices): HandlersFor<'pr
 
 function createSignInHandlers({ store, signIns }: RpcServices): HandlersFor<'signIn'> {
   return {
-    'signIn.open': async ({ target }) => {
+    'signIn.open': async ({ target, name }) => {
       const checkedTarget = sessionTargetSchema.parse(target);
+      const userName = userNameSchema.optional().parse(name);
       // Before the project exists: a refused address must not leave an empty one behind.
       await assertUrlInScope(resolveTargetUrl(store, checkedTarget), store.settings.localOnly);
       const project = findOrCreateProject(store, checkedTarget);
-      await signIns.openWindow(project);
+      await signIns.openWindow(project, userName);
       return project;
     },
     'signIn.closed': async () => {
@@ -119,7 +138,7 @@ function createSignInHandlers({ store, signIns }: RpcServices): HandlersFor<'sig
       await signIns.cancel();
       return null;
     },
-    'signIn.remove': ({ projectId }) => signIns.remove(projectId),
+    'signIn.remove': ({ projectId, userId }) => signIns.remove(projectId, userId),
   };
 }
 

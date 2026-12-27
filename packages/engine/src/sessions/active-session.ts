@@ -1,6 +1,6 @@
 import type { ExplorationMap, SessionSummary, StartedAction, Tester } from '@probe/contract';
 import { reviewSession } from '../review/session-review.ts';
-import type { BrowserState } from '../browser/browser-state.ts';
+import { type BrowserState, findTokens } from '../browser/browser-state.ts';
 import type { Store } from '../storage/store.ts';
 import { SessionText } from './session-text.ts';
 import { TesterRun, type TesterRunOptions } from '../tester/tester-run.ts';
@@ -15,6 +15,7 @@ export type TesterEnvironment = Omit<
   | 'session'
   | 'tester'
   | 'readSignInState'
+  | 'listSignInTokens'
   | 'store'
   | 'map'
   | 'maskUserText'
@@ -39,8 +40,8 @@ export interface ActiveSessionOptions {
 export class ActiveSession {
   readonly session: SessionSummary;
   readonly runs: TesterRun[];
-  /** Set before the testers start, when the session is signed in. */
-  signInState?: BrowserState;
+  /** By ID of the user. Filled before the testers start. */
+  readonly signInStates = new Map<string, BrowserState>();
   private readonly options: ActiveSessionOptions;
   private readonly text: SessionText;
   /** What clients show of each tester at this moment. */
@@ -69,7 +70,8 @@ export class ActiveSession {
       tester,
       store,
       map,
-      readSignInState: () => this.signInState,
+      readSignInState: () => (tester.signInId ? this.signInStates.get(tester.signInId) : undefined),
+      listSignInTokens: () => [...this.signInStates.values()].flatMap(findTokens),
       maskUserText: (text) => this.text.mask(text),
       maskTypedSecrets: (text) => this.text.maskTyped(text),
       onSecretTyped: (secret) => this.forgetSecret(secret),

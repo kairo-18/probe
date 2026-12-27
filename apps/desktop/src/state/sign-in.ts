@@ -8,13 +8,15 @@ import { createStore } from './store.ts';
 export interface SignInState {
   /** The browser window in which the user signs in. */
   window: 'closed' | 'opening' | 'open' | 'saving';
+  /** Who signs in there. Empty = a user without a name yet. */
+  userName: string;
   error: string;
 }
 
-export const signIn = createStore<SignInState>({ window: 'closed', error: '' });
+export const signIn = createStore<SignInState>({ window: 'closed', userName: '', error: '' });
 
-/** Opens the window on the chosen target. */
-export async function openSignInWindow(): Promise<void> {
+/** Opens the window on the chosen target, for a new user or to renew the one with this name. */
+export async function openSignInWindow(userName: string): Promise<void> {
   const { projects } = data.get();
   const formState = { ...form.get(), mode: effectiveTargetMode(form.get(), projects) };
   const error = targetError(formState, !!selectedProject(formState, projects));
@@ -22,10 +24,13 @@ export async function openSignInWindow(): Promise<void> {
     signIn.set({ error });
     return;
   }
-  signIn.set({ window: 'opening', error: '' });
+  signIn.set({ window: 'opening', userName, error: '' });
   try {
     if (formState.mode === 'create') await createChosenProject();
-    await client().call('signIn.open', { target: toSessionTarget(form.get(), data.get().projects) });
+    await client().call('signIn.open', {
+      target: toSessionTarget(form.get(), data.get().projects),
+      name: userName || undefined,
+    });
     signIn.set({ window: 'open' });
     await client().call('signIn.closed', {});
     signIn.set({ window: 'closed' });
@@ -50,8 +55,10 @@ async function createChosenProject(): Promise<void> {
 export async function saveSignIn(): Promise<void> {
   signIn.set({ window: 'saving', error: '' });
   try {
-    rememberProject(await client().call('signIn.save', {}));
-    form.set({ useSignIn: true });
+    const project = await client().call('signIn.save', {});
+    rememberProject(project);
+    const saved = project.signIns.toSorted((a, b) => b.savedAt - a.savedAt)[0];
+    form.set(({ unusedUserIds }) => ({ unusedUserIds: unusedUserIds.filter((id) => id !== saved?.id) }));
     signIn.set({ window: 'closed' });
   } catch (failure) {
     // The window stays open while there is something left to do in it.
@@ -61,8 +68,8 @@ export async function saveSignIn(): Promise<void> {
 
 export const cancelSignIn = (): Promise<void> => run(() => client().call('signIn.cancel', {}));
 
-export const removeSignIn = (projectId: string): Promise<void> =>
-  run(async () => rememberProject(await client().call('signIn.remove', { projectId })));
+export const removeSignIn = (projectId: string, userId: string): Promise<void> =>
+  run(async () => rememberProject(await client().call('signIn.remove', { projectId, userId })));
 
 async function run(action: () => Promise<unknown>): Promise<void> {
   signIn.set({ error: '' });

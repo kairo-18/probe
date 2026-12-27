@@ -76,7 +76,10 @@ export class VerificationQueue {
       shutdown.throwIfAborted();
       if (isSaved) await this.startProjectIfNeeded(session);
       // A signed-out replay would miss the bug, which would then look fixed.
-      const signInState = session.isSignedIn ? await signIns.readWorkingState(session.projectId, targetUrl) : undefined;
+      const tester = session.testers.find(({ id }) => id === finding.testerId);
+      const signInState = tester?.signInAs
+        ? await signIns.readWorkingState(session.projectId, tester, targetUrl)
+        : undefined;
       return await verifyByReplay(await getBrowser(), {
         finding,
         targetUrl,

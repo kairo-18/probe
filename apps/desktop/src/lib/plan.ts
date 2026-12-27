@@ -21,6 +21,7 @@ export function planTesters(
   strategies: readonly Strategy[],
   viewports: readonly ViewportName[],
   count: number,
+  users: readonly string[] = [],
 ): TesterPlan[] {
   const largeViewports = viewports.filter((viewport) => viewport !== 'phone');
   const smallestViewport = viewports.filter((viewport) => viewport !== 'desktop').at(-1) ?? viewports[0];
@@ -37,13 +38,21 @@ export function planTesters(
       strategy,
       viewport,
       ...VIEWPORTS[viewport],
+      ...(users.length ? { signInAs: users[userForTester(index, strategyCount, users.length)] } : {}),
     };
   });
 }
 
+/** Moves on by one when strategies and users would start over together, so that every user gets other strategies. */
+function userForTester(index: number, strategyCount: number, userCount: number): number {
+  let sharedTurn = Math.max(strategyCount, userCount);
+  while (sharedTurn % strategyCount || sharedTurn % userCount) sharedTurn++;
+  return (index + Math.floor(index / sharedTurn)) % userCount;
+}
+
 /** Mock of the engine's command line. */
 export function planCommand(input: LaunchInput, target: string, modelRef: string): string {
-  const { testers, budgetUsd, maxMinutes, maxTokens, strategies, viewports, useSignIn } = input;
+  const { testers, budgetUsd, maxMinutes, maxTokens, strategies, viewports, signInAs } = input;
   const tokenLimit = maxTokens ? ' --max-tokens ' + maxTokens : '';
   return [
     'probe run ' + target,
@@ -51,7 +60,7 @@ export function planCommand(input: LaunchInput, target: string, modelRef: string
     '--strategy ' + (strategies.join(',') || 'none'),
     '--viewport ' + (viewports.join(',') || 'none'),
     ...(modelRef ? ['--model ' + modelRef] : []),
-    ...(useSignIn ? ['--signed-in'] : []),
+    ...(signInAs?.length ? [`--as='${signInAs.join(',').replaceAll("'", "'\\''")}'`] : []),
   ].join(' \\\n  ');
 }
 
@@ -128,6 +137,11 @@ export function targetError(form: Pick<FormValues, 'mode' | 'newName' | 'url'>, 
     return 'Enter a full URL, such as http://localhost:3000.';
   return '';
 }
+
+export const usersError = (userCount: number, testerCount: number): string =>
+  userCount > testerCount
+    ? `${userCount} users need at least ${plural(userCount, 'tester')}. Add testers under Advanced settings, or switch off a user.`
+    : '';
 
 export const launchedText = (testerCount: number, url: string): string =>
   plural(testerCount, 'tester') + ' launched against ' + bareUrl(url) + '.';

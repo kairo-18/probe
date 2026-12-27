@@ -1,6 +1,6 @@
 import type { LaunchInput, LaunchPlan, ModelInfo, TesterPlan } from '@probe/contract';
 import { mod } from '../../bridge.ts';
-import { formatSize, plural } from '../../lib/format.ts';
+import { formatSize, plural, testerRole } from '../../lib/format.ts';
 import { planCommand, planSummary } from '../../lib/plan.ts';
 import type { FormState } from '../../state/form.ts';
 
@@ -43,7 +43,7 @@ export function LaunchPanel({ formState, input, model, plan, testers, targetName
             style={{ padding: '9px 0', borderTop: '1px solid var(--line)', display: 'flex', gap: 10 }}
           >
             <b style={{ fontWeight: 600, width: 44 }}>{tester.name}</b>
-            <span style={{ flex: 1, color: 'var(--tx2)' }}>{tester.role}</span>
+            <span style={{ flex: 1, color: 'var(--tx2)' }}>{testerRole(tester)}</span>
             <span className="m" style={{ color: 'var(--tx2)' }}>
               {formatSize(tester.w, tester.h)}
             </span>

@@ -96,6 +96,40 @@ const shots: Shot[] = [
     },
   },
   {
+    name: '09d-new-session-two-users-dark',
+    q: L,
+    go: async (p) => {
+      await p.keyboard.press('n');
+      for (const name of ['Admin', 'Member']) {
+        await p.getByLabel('Name of the user').fill(name);
+        await p.keyboard.press('Enter');
+        await btn(p, 'Save sign-in');
+        await p.getByRole('switch', { name: `Test as ${name}` }).waitFor();
+      }
+    },
+  },
+  {
+    name: '09e-live-long-user-name-800-dark',
+    q: L,
+    w: 800,
+    go: async (p) => {
+      await p.keyboard.press('n');
+      for (const name of ['Regional Customer Support Team Admins 26', 'Member']) {
+        await p.getByLabel('Name of the user').fill(name);
+        await p.keyboard.press('Enter');
+        await btn(p, 'Save sign-in');
+        await p.getByRole('switch', { name: `Test as ${name}` }).waitFor();
+      }
+      await btn(p, /^Launch/);
+      // The name is cut off, not the strategy.
+      const strategy = p
+        .getByRole('tab', { name: /Regional/ })
+        .first()
+        .getByText('· First-time visitor');
+      assert.ok(await strategy.evaluate((element) => element.scrollWidth <= element.clientWidth));
+    },
+  },
+  {
     name: '10-new-session-error-dark',
     q: L,
     go: async (p) => {

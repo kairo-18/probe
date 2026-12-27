@@ -46,7 +46,7 @@ The contract is `packages/contract/src/index.ts`. UI, CLI and engine depend on i
 | `sessions/` | Plans, launches and ends sessions; enforces their limits |
 | `tester/` | One tester: `tester-run.ts` is its life, `step-executor.ts` one tool call. `tools/` is what the model can call, `prompts.ts` what it is told |
 | `findings/` | Judges, verifies, exports and hands over bugs |
-| `sign-in/` | The saved sign-in of a project: the window, the encryption, the check that it still works |
+| `sign-in/` | The saved users of a project: the window, the encryption, the check that it still works |
 | `projects/` | Finds or creates the project of a target; runs the start command of the app under test |
 | `storage/` | SQLite, retention, recovery after a crash |
 | `exploration/`, `review/` | The map of visited pages; what limited a run |
@@ -148,7 +148,7 @@ When the option is missing or disabled the tester hears so within about half a s
 1. **Refuse at once**, saying what to change: `from_step` is not an `open`; a check is false right now (Probe names it and suggests one that would hold); the checks cannot isolate the bug (only a page address, only a value the tester typed, or a generated ID that changes on every replay).
 2. **De-duplicate** against this session and the project's dismissed bugs: same checks, or same path with a similar title. For a similar one the tester must say it is `distinct`.
 3. **Store as `Verifying`, return immediately,** and replay in a background queue (2 at a time) from a clean context N times (setting 1, 3, 5).
-4. **Not trivial:** during the replay the combined checks must be false at least once after the entry page has loaded and before the last action. `elementCovered`, `horizontalOverflow`, `consoleError` and `requestStatus` may be true from the first load.
+4. **Not trivial:** during the replay the combined checks must be false at least once after the entry page has loaded and before the last action. `elementCovered`, `horizontalOverflow`, `consoleError` and `requestStatus` may be true from the first load. When the reproduction only opens a page, such as one that this user should not see, the checks must be false on the start page of the target instead. Replays share the app's data, so what an earlier one left behind may show the bug from the start: it is then enough that the actions add another match on the same page. A check on an element holds when one of several matches fits. Old data can keep a check true after the fix when the replay starts on another page.
 5. All N reproduce and not trivial = `Verified`; otherwise `Not verified` with counts and a reason. The tester hears the verdict in its next tool result.
 6. The same path serves `probe verify` and "after the fix".
 
@@ -156,14 +156,21 @@ A verified bug means "this behaviour reliably happens". Whether it is unwanted i
 
 Actions are stored with durable locators (role + name, then CSS), not snapshot refs.
 
-## Saved sign-in
+## Saved users
 
-1. `signIn.open` starts the installed Chrome with an empty temporary profile, like any other program. Google refuses a sign-in in a browser started for automation, so Probe connects only to save (a debugging port on 127.0.0.1, open while the window is). The user signs in, through SSO if needed: this window has no address limits, and no tester uses it.
+A project keeps a sign-in for each user of the app that testers can be, such as Admin and Member. Names are unique in the project, whatever the case.
+
+1. `signIn.open` starts the installed Chrome with an empty temporary profile, like any other program. Google refuses a sign-in in a browser started for automation, so Probe connects only to save (a debugging port on 127.0.0.1, open while the window is). The user signs in or signs up, through SSO if needed: this window has no address limits, and no tester uses it.
 2. `signIn.save` keeps the cookies of the site (its parent and sibling hosts too), and the local storage and IndexedDB of its origin. Cookies of the identity provider are left out. It is refused on a sign-in page, and when a new browser with this state is asked to sign in again.
-3. Every tester and every replay of a session launched with `useSignIn` starts from this copy. Changes that testers make to their cookies are not written back.
-4. Before the first tester, and before each verification, Probe opens the page on which the sign-in was saved. A password field, a sign-in address or another site means that it expired: the session ends with that reason, and the finding gets `Verification error`. A signed-out replay would otherwise make the bug look fixed.
+3. `signInAs` of a launch names the users. Testers take turns through them, and work at the same time, each in a browser context of its own. When the turns through strategies and users would start over together, the users move on by one, so that a user gets other strategies. A launch with more users than testers is refused. Changes that testers make to their cookies are not written back.
+4. The first prompt tells a tester which user it is, who the others are, and to check what its user may see and do. When all testers are the same user, it only says that they are signed in.
+5. A tester stores the name and ID of its user, and replays of its findings start as that user. After the user is removed they are refused, also when the name was added again: it may be another account, with which the bug would look fixed. Only that tester's own steps are replayed: a bug that needs another user to act at that moment ends as "Not verified".
+6. The saved tokens of every user of the session are masked for every tester, because an app may show one user what belongs to another. The same defect found as another user is refused once, with the hint to report it as `distinct` if access by this user is the defect.
+7. Before the first tester, Probe opens the page on which the sign-in was saved, for each user of the session, and before each verification for the user of the finding. A password field, a sign-in address or another site means that it expired: the session ends with that reason, and the finding gets `Verification error`. A signed-out replay would otherwise make the bug look fixed.
 
-One sign-in per project, bound to its origin, so replaying against another address is refused. Changing the project's origin, or removing the project, deletes it. All testers act as the same user at the same time. An expired sign-in on a page that shows a signed-out view without a password field or redirect is not noticed. From the command line: `probe sign-in <url>`, then `probe run <url> --signed-in`.
+Sign-ins are bound to the project's origin, so replaying against another address is refused. Changing the origin, or removing the project, deletes them. A sign-in from before users had names is called "User 1", also in the sessions that used it. Such rows are translated each time they are read, because an older engine may still write to the same database. An expired sign-in on a page that shows a signed-out view without a password field or redirect is not noticed. From the command line: `probe sign-in <url> --as Admin`, the same for Member, then `probe run <url> --testers 2 --as Admin,Member`. When several projects have the same address, `--project <id>` says which one; the command shown in New session includes it.
+
+**Signing up during a run:** when the instructions of a signed-out session mention signing up, registering or creating an account, each tester gets a name and an `example.com` address of its own, so that they do not collide. Each replay of the sign-up gets another address, because the app has seen the first one.
 
 ## Safety
 
@@ -173,7 +180,7 @@ One sign-in per project, bound to its origin, so replaying against another addre
 | Leaving scope | `context.route` + `routeWebSocket`: navigation only to the target origin; with "Local addresses only", every request must resolve to loopback or private ranges; link-local and metadata addresses (also IPv6-mapped), `file:` and other schemes are always refused. Document redirects are followed one hop at a time and re-checked. Popups close; an in-scope URL opens in the same page. Service workers blocked. A public target with the setting on is refused at launch with a clear message |
 | Destructive actions | The tester is told not to delete, and controls whose name matches delete/remove account/etc. are refused unless the instructions mention them. Enter and Space on the focused control count as a click, with modifiers in any order |
 | Secrets | Password fields and card numbers (Luhn) are masked before storage and before the model. Published processor test cards are not. The user's own instructions and steering notes reach the tester as typed; only the stored copy is masked: first by how people write passwords in sentences, then, once a tester types a value into a password field, by that exact value. A password that no pattern recognises stays stored until then. This does not depend on "Hide passwords and card numbers", which is about recordings. Real typed values stay in memory for in-session replays only; after a restart, `probe verify` takes them with `--value`. `Authorization` and `Cookie` are never stored |
-| Saved sign-in | See [Saved sign-in](#saved-sign-in). Encrypted with a key in the macOS Keychain, never sent to a client or model, its tokens masked in recordings while "Hide passwords and card numbers" is on. Controls and addresses that sign out are refused |
+| Saved sign-ins | See [Saved users](#saved-users). Encrypted with a key in the macOS Keychain, never sent to a client or model, their tokens masked in recordings while "Hide passwords and card numbers" is on. Controls and addresses that sign out are refused |
 | Local attackers | Loopback bind, random token, Origin check, artifact path containment. While the sign-in window is open, its debugging port has no token: a program on this computer could connect, a web page cannot. The temporary profile is removed when the window closes, or at the next start after a crash |
 
 ## Storage
