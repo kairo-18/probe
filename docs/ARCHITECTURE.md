@@ -120,11 +120,12 @@ Each tester has its own process, scratch directory and MCP token. The readiness 
 
 **Dropdowns:** `select_option` works on a `<select>` and on a custom dropdown (role `combobox` or `listbox`, or `aria-haspopup="listbox"`), which it opens before it clicks the option. Nothing else is clicked open, because another button could submit or navigate. It refuses rather than guesses:
 
-- Options come only from the list the control names (`aria-controls` or `aria-owns`), in the control's own frame. Without a name they must have appeared with the click, in one single list.
+- Options come only from the list the control names (`aria-controls` or `aria-owns`), in the control's own frame and, for web components, its own shadow root or one around it. Options in a slot belong to the list around the slot.
+- Without a name they must have appeared with the click, in one single list, with no other options in view. A control that is open already is closed and opened again to see which options are its own.
 - A `<select>` option must still have the same position, value and label at the moment it is chosen. Labels go before values.
-- An option passes the same address, destructive and sign-out checks as a click on it.
+- An option passes the same address, destructive and sign-out checks as a click on it, also in a `<select>`. The other options in the list do not count. A sign-out link that is alone inside an element counts as the element.
 
-When the option is missing or disabled the tester hears so within about half a second, with the names that exist. A list with nothing to choose from yet gets 2 s, and so does every list in a replay, where the option is known to have existed. When a choice fails after the dropdown was opened, the opening click is recorded, so that what the tester does next in the open list can be replayed.
+When the option is missing or disabled the tester hears so within about half a second, with the names that exist. A list with nothing to choose from yet gets 2 s, and so does every list in a replay, where the option is known to have existed and may only be disabled for a moment. When a choice fails after the dropdown was opened, the opening click is recorded, so that what the tester does next in the open list can be replayed.
 
 **Spreading out:** `coverage` and nudges say where the other testers are. After 40 steps on one page, and every 25 after that, Probe suggests moving on if others are there too or known pages are unopened.
 
