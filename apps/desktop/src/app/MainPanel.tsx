@@ -1,6 +1,7 @@
 import type { SessionSummary } from '@probe/contract';
 import { EmptyState } from '../components/EmptyState.tsx';
 import { useTabs } from '../components/useTabs.ts';
+import { isSessionView, type SessionViewId } from '../lib/shortcuts.ts';
 import { data } from '../state/data-store.ts';
 import { showView } from '../state/navigation.ts';
 import { loadSessionDetail } from '../state/session-details.ts';
@@ -10,11 +11,11 @@ import { FindingsView } from '../views/findings/FindingsView.tsx';
 import { LiveView } from '../views/live/LiveView.tsx';
 import { MapView } from '../views/map/MapView.tsx';
 import { NewSessionView } from '../views/new-session/NewSessionView.tsx';
+import { ProjectView } from '../views/project/ProjectView.tsx';
 import { ReplayView } from '../views/replay/ReplayView.tsx';
 import { SettingsView } from '../views/settings/SettingsView.tsx';
 import { Header, SESSION_VIEWS } from './Header.tsx';
 
-type SessionViewId = (typeof SESSION_VIEWS)[number];
 const VIEW_COMPONENTS = { live: LiveView, replay: ReplayView, findings: FindingsView, map: MapView };
 
 /** The header and the current view, or why there is none. */
@@ -22,15 +23,20 @@ export function MainPanel() {
   const view = useStore(ui, (state) => state.view);
   const sessionId = useStore(ui, (state) => state.sessionId);
   const session = useStore(data, (state) => state.sessions.find((candidate) => candidate.id === sessionId));
+  const projectId = useStore(ui, (state) => state.projectId);
+  const project = useStore(data, (state) => state.projects.find((candidate) => candidate.id === projectId));
   const isReady = useStore(data, (state) => state.phase === 'ready');
   const tabs = useTabs<string>(SESSION_VIEWS, view, (id) => showView(id as SessionViewId), 'view');
   return (
     <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-      <Header session={session} tabs={tabs} />
+      <Header session={session} project={project} tabs={tabs} />
       <EngineStatus />
       {isReady && view === 'new' && <NewSessionView />}
       {isReady && view === 'settings' && <SettingsView />}
-      {isReady && view !== 'new' && view !== 'settings' && session && (
+      {isReady &&
+        view === 'project' &&
+        (project ? <ProjectView key={project.id} project={project} /> : <ProjectGone />)}
+      {isReady && isSessionView(view) && session && (
         <div {...tabs.panel} style={{ flex: 1, minHeight: 0, display: 'flex' }}>
           <SessionContent session={session} view={view} />
         </div>
@@ -38,6 +44,8 @@ export function MainPanel() {
     </main>
   );
 }
+
+const ProjectGone = () => <EmptyState title="This project was removed">Choose another one on the left.</EmptyState>;
 
 /** Nothing while the engine answers. */
 function EngineStatus() {

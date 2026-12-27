@@ -1,9 +1,11 @@
-import type { Finding, ServerMessage } from '@probe/contract';
+import type { Finding, ServerMessage, SessionSummary } from '@probe/contract';
 import { bridge } from '../bridge.ts';
-import { SEVERITY_COLOR } from '../lib/format.ts';
+import { plural, SEVERITY_COLOR } from '../lib/format.ts';
+import { runOutcome } from '../lib/run-outcome.ts';
 import { applyMessage } from './data.ts';
 import { data } from './data-store.ts';
-import { openFinding, openFirstSession } from './navigation.ts';
+import { openFinding, openFirstSession, openSession } from './navigation.ts';
+import { refreshAfter } from './project-overview.ts';
 import { currentTester } from './selection.ts';
 import { keepForLoadingSession, rememberFinding } from './session-details.ts';
 import { showToast, ui } from './ui.ts';
@@ -24,7 +26,7 @@ function applyPendingMessages(): void {
   batchTimer = undefined;
   const batch = pendingMessages;
   pendingMessages = [];
-  const previous = data.get().details;
+  const { details: previous, sessions: previousSessions } = data.get();
   data.set((state) => batch.reduce(applyMessage, state));
   const { view, sessionId, showDock, pinnedStep, showAllTesters, autoDockSession, dismissedDocks } = ui.get();
   if (
@@ -45,25 +47,40 @@ function applyPendingMessages(): void {
   ) {
     ui.set({ autoDockSession: sessionId, dockTab: 'console' });
   }
-  for (const message of batch)
-    if (message.type === 'finding') {
-      rememberFinding(message.finding.id, message.sessionId);
-      if (message.isNew) announceBug(message.finding);
-      else if (
-        message.finding.verification === 'Verified' &&
-        !ui.get().toasts.length &&
-        previous[message.sessionId]?.findings.some(
-          (finding) => finding.id === message.finding.id && finding.verification === 'Verifying',
-        )
-      ) {
-        showToast(
-          'Verified · ' + message.finding.title,
-          { label: 'Review', run: () => void openFinding(message.finding.id, message.sessionId) },
-          'var(--success)',
-        );
-      }
-    }
+  for (const message of batch) {
+    if (message.type === 'session') announceEnd(message.session, previousSessions);
+    if (message.type !== 'finding') continue;
+    const { finding, sessionId, isNew } = message;
+    rememberFinding(finding.id, sessionId);
+    const before = previous[sessionId]?.findings.find((known) => known.id === finding.id);
+    if (isNew) announceBug(finding);
+    else if (before?.verification === 'Verifying') announceVerdict(finding);
+  }
+  refreshAfter(batch);
   leaveRemovedSession();
+}
+
+/** Tells that a run is over. After "Stop all" the user knows. */
+function announceEnd(session: SessionSummary, previousSessions: readonly SessionSummary[]): void {
+  const wasRunning = previousSessions.some((known) => known.id === session.id && !known.endedAt);
+  if (!wasRunning || !session.endedAt || session.endReason === 'user-stopped') return;
+  const { title, color } = runOutcome(session);
+  const bugs = plural(session.bugCount, 'bug') + ' found';
+  const review = { label: 'Review findings', run: () => openSession(session.id) };
+  const { view, sessionId } = ui.get();
+  // These views of the session show the result themselves.
+  const isShown = sessionId === session.id && (view === 'live' || view === 'findings');
+  if (!isShown) showToast(`${title} · ${session.name} · ${bugs}`, review, color, 'news');
+  if (data.get().settings.notifyCritical && !document.hasFocus())
+    bridge?.notify({ title: `${title}: ${bugs}`, body: session.name, sessionId: session.id });
+}
+
+/** A run verifies many bugs, which is only worth telling when nothing else is. A check of a fix always is. */
+function announceVerdict({ id, sessionId, title, verification }: Finding): void {
+  const isGone = verification === 'No longer reproduces';
+  if ((verification !== 'Verified' && !isGone) || (!isGone && ui.get().toasts.length)) return;
+  const review = { label: 'Review', run: () => void openFinding(id, sessionId) };
+  showToast(`${isGone ? verification : 'Verified'} · ${title}`, review, 'var(--success)', 'news');
 }
 
 function leaveRemovedSession(): void {
@@ -72,10 +89,12 @@ function leaveRemovedSession(): void {
   if (sessionId && !isStillThere) openFirstSession();
 }
 
+/** Only what is worth an interruption. Others show in the timeline and the bug count. */
 function announceBug(finding: Finding): void {
   const { id, sessionId, severity, title } = finding;
+  if (severity !== 'Critical' && severity !== 'High') return;
   const review = { label: 'Review', run: () => void openFinding(id, sessionId) };
-  showToast(`${severity} bug found: ${title}`, review, SEVERITY_COLOR[severity], true);
+  showToast(`${severity} bug found: ${title}`, review, SEVERITY_COLOR[severity], 'bug');
   if (severity === 'Critical' && data.get().settings.notifyCritical && !document.hasFocus())
     bridge?.notify({ title: 'Critical bug found', body: title, findingId: id });
 }

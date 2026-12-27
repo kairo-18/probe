@@ -1,8 +1,20 @@
 import type { ReactNode } from 'react';
+import type { FormField } from '../../lib/plan.ts';
 
 /** A titled group of fields. `gap` is the space between them in pixels, when it is not the default. */
-export const FormSection = ({ title, gap, children }: { title: string; gap?: number; children: ReactNode }) => (
-  <fieldset className="fs">
+export const FormSection = ({
+  title,
+  field,
+  gap,
+  children,
+}: {
+  title: string;
+  /** Which part of the form it is, so that a problem can point at it. */
+  field?: FormField;
+  gap?: number;
+  children: ReactNode;
+}) => (
+  <fieldset className="fs" data-field={field}>
     <legend>{title}</legend>
     <div className="fb" style={gap === undefined ? undefined : { gap }}>
       {children}

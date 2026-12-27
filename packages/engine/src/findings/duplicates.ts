@@ -19,6 +19,14 @@ export function isDuplicate(known: Finding, bug: ReportedBug, checks: BugCheck[]
   return countShared(newWords, knownWords) >= 0.65 * Math.max(newWords.size, knownWords.size);
 }
 
+/**
+ * Two reports of different runs. Stricter than within a run, where testers confirm that similar reports are distinct:
+ * the same general check, such as a blank page, only means the same defect on the same page.
+ */
+export function isSameDefect(known: Finding, other: Finding) {
+  return isOnSamePage(known, other) && isDuplicate(known, other, other.repro.checks);
+}
+
 /** Same page and overlapping wording: the tester decides whether it is the same defect. */
 export function isSimilar(known: Finding, bug: ReportedBug) {
   if (!isOnSamePage(known, bug)) return false;

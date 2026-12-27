@@ -1,11 +1,12 @@
 import { type FormEvent, memo, useMemo } from 'react';
-import type { Finding, ProbeEvent, SteerNote, Tester } from '@probe/contract';
+import type { Finding, ProbeEvent, SessionSummary, SteerNote, Tester } from '@probe/contract';
+import { SegmentedControl } from '../../components/controls.tsx';
 import { SidePanel } from '../../components/SidePanel.tsx';
 import { StepRow } from '../../components/StepRow.tsx';
 import { useNow } from '../../components/useNow.ts';
 import { VirtualList } from '../../components/VirtualList.tsx';
-import { formatClock, hasEnded, reasonText, SEVERITY_COLOR } from '../../lib/format.ts';
-import { testerClock } from '../../lib/select.ts';
+import { canRun, formatClock, hasEnded, reasonText, SEVERITY_COLOR } from '../../lib/format.ts';
+import { isActive, testerClock } from '../../lib/select.ts';
 import { buildTimeline, type TimelineRow } from '../../lib/timeline.ts';
 import { openFinding } from '../../state/navigation.ts';
 import { useStore } from '../../state/store.ts';
@@ -19,6 +20,7 @@ const FILTERS = [
 ] as const;
 
 interface TimelineProps {
+  session: SessionSummary;
   tester: Tester;
   steps: ProbeEvent[];
   findings: Map<string, Finding>;
@@ -31,7 +33,7 @@ export function TimelinePanel(props: TimelineProps) {
     <SidePanel label="Action timeline" resizerLabel="Resize timeline">
       <TimelineHeader />
       <Timeline {...props} />
-      <SteerForm tester={props.tester} />
+      {isActive(props.session) && <SteerForm session={props.session} tester={props.tester} />}
     </SidePanel>
   );
 }
@@ -92,7 +94,14 @@ function Timeline({ tester, steps, findings, steers }: TimelineProps) {
     >
       {isFollowing && tester.status === 'running' && <DecidingRow tester={tester} />}
       {tester.status === 'failed' && (
-        <div style={{ padding: '6px 12px 6px 56px', color: 'var(--warn)', overflowWrap: 'anywhere' }}>
+        <div
+          style={{
+            padding: '6px 12px 6px 56px',
+            color: 'var(--warn)',
+            overflowWrap: 'anywhere',
+            whiteSpace: 'pre-wrap',
+          }}
+        >
           {reasonText(tester.statusReason) || tester.name + ' stopped unexpectedly.'}
         </div>
       )}
@@ -158,24 +167,49 @@ function DecidingRow({ tester }: { tester: Tester }) {
   );
 }
 
-function SteerForm({ tester }: { tester: Tester }) {
-  const text = useStore(ui, (state) => state.steerText);
-  const isDisabled = hasEnded(tester);
+function SteerForm({ session, tester }: { session: SessionSummary; tester: Tester }) {
+  const { text, steerAll } = useStore(ui, (state) => ({ text: state.steerText, steerAll: state.steerAll }));
+  const canSteerAll = session.testers.filter(canRun).length > 1;
+  const isForAll = steerAll && canSteerAll;
+  const receiver = isForAll ? 'all testers' : tester.name;
+  const isDisabled = !isForAll && hasEnded(tester);
   return (
     <form
       onSubmit={(event: FormEvent) => {
         event.preventDefault();
         void sendSteerText();
       }}
-      style={{ borderTop: '1px solid var(--line)', padding: 10, display: 'flex', gap: 6, flex: 'none' }}
+      style={{
+        borderTop: '1px solid var(--line)',
+        padding: 10,
+        display: 'flex',
+        flexWrap: 'wrap',
+        gap: 6,
+        flex: 'none',
+      }}
     >
+      {canSteerAll && (
+        <div style={{ flex: '1 0 100%' }}>
+          <SegmentedControl
+            label="Send to"
+            height={24}
+            padding="0 7px"
+            value={isForAll ? 'all' : 'one'}
+            onSelect={(choice) => ui.set({ steerAll: choice === 'all' })}
+            options={[
+              { id: 'one', label: tester.name },
+              { id: 'all', label: 'All testers' },
+            ]}
+          />
+        </div>
+      )}
       <label style={{ flex: 1, minWidth: 0 }}>
-        <span className="sr">Message {tester.name}</span>
+        <span className="sr">Message {receiver}</span>
         <input
           className="in"
           value={text}
           onChange={(event) => ui.set({ steerText: event.target.value })}
-          placeholder={`Tell ${tester.name} what to try next`}
+          placeholder={`Tell ${receiver} what to try next`}
           disabled={isDisabled}
         />
       </label>

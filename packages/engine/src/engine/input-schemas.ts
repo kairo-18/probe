@@ -58,9 +58,11 @@ export const settingsPatchSchema = z
     saveBodies: z.boolean(),
     maskSecrets: z.boolean(),
     theme: z.enum(['light', 'dark']),
+    editor: z.enum(['vscode', 'cursor', 'zed']),
     harnessPaths: z.partialRecord(harnessId, z.string()),
   })
   .partial();
 
 export const triageSchema = z.enum(['accepted', 'open', 'dismissed']);
+export const sessionNameSchema = requiredText.max(80);
 export const maskedValuesSchema = z.array(z.string());

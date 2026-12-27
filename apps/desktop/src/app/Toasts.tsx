@@ -4,7 +4,17 @@ import { toastDuration } from '../lib/toasts.ts';
 import { useStore } from '../state/store.ts';
 import { dismissToast, ui } from '../state/ui.ts';
 
-export function Toasts() {
+const FLOATING = {
+  position: 'absolute',
+  left: 10,
+  bottom: 54,
+  width: 226,
+  zIndex: 20,
+  boxShadow: '0 8px 24px rgba(0,0,0,.3)',
+} as const;
+
+/** In the sidebar it takes its own place. Without a sidebar it lies over the window. */
+export function Toasts({ isFloating }: { isFloating?: boolean }) {
   const toast = useStore(ui, (state) => state.toasts[0]);
   const waitingCount = useStore(ui, (state) => state.toasts.length - 1);
   const id = toast?.id;
@@ -18,18 +28,13 @@ export function Toasts() {
       {toast && (
         <div
           style={{
-            position: 'absolute',
-            left: 10,
-            bottom: 54,
-            width: 226,
+            ...(isFloating ? FLOATING : { margin: '0 10px 10px' }),
             display: 'flex',
             gap: 10,
             background: 'var(--raise)',
             border: '1px solid var(--line2)',
             borderRadius: 7,
             padding: '10px 6px 10px 12px',
-            zIndex: 20,
-            boxShadow: '0 8px 24px rgba(0,0,0,.3)',
           }}
         >
           <i aria-hidden="true" style={{ width: 2, background: toast.color, flex: 'none' }} />

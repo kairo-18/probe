@@ -1,6 +1,7 @@
 import type { SessionSummary } from '@probe/contract';
 import { SegmentedControl } from '../../components/controls.tsx';
 import { plural } from '../../lib/format.ts';
+import { runOutcome } from '../../lib/run-outcome.ts';
 import { countFindings, type FindingFilter, isActive } from '../../lib/select.ts';
 import { prepareRetry } from '../../state/form.ts';
 import { showView } from '../../state/navigation.ts';
@@ -31,7 +32,7 @@ export function FindingsView({ session }: { session: SessionSummary }) {
   const counts = countFindings(allFindings.filter((finding) => !verification || finding.verification === verification));
   const reviewNotes = isActive(session) ? [] : (session.review ?? []);
 
-  const [outcome, color] = runOutcome(session);
+  const { title: outcome, color } = runOutcome(session);
   const detailOnly = narrow && selected;
   const emptyText = () => {
     if (verification) return 'No matching findings.';
@@ -103,7 +104,14 @@ export function FindingsView({ session }: { session: SessionSummary }) {
                 onChange={(event) => ui.set({ verificationFilter: event.target.value, selectedFindingId: null })}
               >
                 <option value="">All verdicts</option>
-                {['Verified', 'Verifying', 'Not verified', 'Interrupted', 'Verification error'].map((value) => (
+                {[
+                  'Verified',
+                  'Verifying',
+                  'Not verified',
+                  'No longer reproduces',
+                  'Interrupted',
+                  'Verification error',
+                ].map((value) => (
                   <option key={value}>{value}</option>
                 ))}
               </select>
@@ -167,11 +175,4 @@ export function FindingsView({ session }: { session: SessionSummary }) {
       )}
     </div>
   );
-}
-
-function runOutcome(session: SessionSummary) {
-  if (session.endReason === 'error') return ['Run failed', 'var(--bug)'];
-  if (session.endReason === 'user-stopped') return ['Run stopped', 'var(--tx3)'];
-  if (session.review?.length || session.endReason !== 'completed') return ['Testing incomplete', 'var(--warn)'];
-  return ['Run complete', 'var(--success)'];
 }

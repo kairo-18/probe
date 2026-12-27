@@ -1,5 +1,5 @@
-import type { FormEvent } from 'react';
-import { planTesters } from '../../lib/plan.ts';
+import { type FormEvent, useEffect } from 'react';
+import { type FormField, planTesters } from '../../lib/plan.ts';
 import { data } from '../../state/data-store.ts';
 import {
   effectiveTargetMode,
@@ -31,14 +31,14 @@ export function NewSessionView() {
   const input = toLaunchInput(formState);
   const plan = useLaunchPlan(input);
   // Until the engine has answered, Probe's own preview is shown.
-  const testers =
-    plan?.testers.length === input.testers
-      ? plan.testers
-      : planTesters(formState.strategies, formState.viewports, input.testers);
+  const canPlan = formState.strategies.length > 0 && formState.viewports.length > 0;
+  const previewedTesters = canPlan ? planTesters(formState.strategies, formState.viewports, input.testers) : [];
+  const testers = canPlan && plan?.testers.length === input.testers ? plan.testers : previewedTesters;
   const targetName =
     effectiveTargetMode(formState, projects) === 'project'
       ? (selectedProject(formState, projects)?.name ?? '')
       : formState.url;
+  useEffect(() => pointAt(formState.problem?.field), [formState.problem]);
   return (
     <form
       className="ask"
@@ -64,14 +64,18 @@ export function NewSessionView() {
           </h2>
           {!model && harnessState !== 'loading' && (
             <strong style={{ color: 'var(--warn)' }}>
-              Choose an available model in OpenCode or PI to start testing.
+              Choose an available model in OpenCode or PI, below, to start testing.
             </strong>
           )}
-          <ModelPicker formState={formState} />
           <TargetFields formState={formState} />
           <SignInFields formState={formState} />
           <InstructionsField formState={formState} />
-          <details className="advanced">
+          <ModelPicker formState={formState} />
+          <details
+            className="advanced"
+            open={formState.isAdvancedOpen}
+            onToggle={(event) => form.set({ isAdvancedOpen: event.currentTarget.open })}
+          >
             <summary>Advanced settings</summary>
             <div style={{ display: 'grid', gap: 24, marginTop: 20 }}>
               <StrategyFields formState={formState} />
@@ -92,6 +96,14 @@ export function NewSessionView() {
       />
     </form>
   );
+}
+
+/** Brings the section that has to be corrected into view, with the focus in it. */
+function pointAt(field: FormField | null | undefined): void {
+  if (!field) return;
+  const section = document.querySelector(`[data-field=${field}]`);
+  const control = section?.querySelector<HTMLElement>('input, textarea, button[aria-pressed=true], button');
+  control?.focus();
 }
 
 const wholeForm = (formState: FormState) => formState;

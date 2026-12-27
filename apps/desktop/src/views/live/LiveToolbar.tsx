@@ -2,7 +2,7 @@ import type { ProbeEvent, SessionSummary, Tester } from '@probe/contract';
 import { GlobeIcon, Icon } from '../../components/icons.tsx';
 import { canRun, formatClock, formatSize, splitUrl } from '../../lib/format.ts';
 import { useStore } from '../../state/store.ts';
-import { stopTester, toggleTester } from '../../state/testers.ts';
+import { askToStop, toggleTester } from '../../state/testers.ts';
 import { ui } from '../../state/ui.ts';
 
 /** The address the tester is on, and what one can do with this tester. */
@@ -71,7 +71,7 @@ function TesterControls({ tester }: { tester: Tester }) {
           {isRunning ? 'Pause' : 'Resume'} {tester.name}
         </button>
       )}
-      <button className="g" onClick={() => stopTester(tester)}>
+      <button className="g" onClick={() => askToStop(tester)}>
         <Icon name="stop" />
         Stop {tester.name}
       </button>

@@ -144,6 +144,10 @@ export class Store {
     return rows.map((row) => JSON.parse(String(row.data)) as Finding);
   }
 
+  listProjectSessions(projectId: string) {
+    return this.listSessions().filter((session) => session.projectId === projectId);
+  }
+
   removeProject(id: string) {
     if (this.listRegressions(id).length) throw Error('Remove saved regression checks before removing this project.');
     this.removeSignIn(id);

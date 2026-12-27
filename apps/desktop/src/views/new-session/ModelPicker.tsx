@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef } from 'react';
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import type { HarnessInfo, ModelInfo } from '@probe/contract';
 import { SegmentedControl } from '../../components/controls.tsx';
 import { filterModels, sortModels } from '../../lib/models.ts';
@@ -27,24 +27,24 @@ export function ModelPicker({ formState }: { formState: FormState }) {
   }));
   if (!harnesses.length && harnessState === 'loading')
     return (
-      <FormSection title="Model">
+      <FormSection title="Model" field="model">
         <div style={{ color: 'var(--tx2)', padding: '6px 0' }}>Looking for OpenCode and PI on this computer</div>
       </FormSection>
     );
   if (!harnesses.length)
     return (
-      <FormSection title="Model">
+      <FormSection title="Model" field="model">
         <HarnessProblem isError text={harnessProblem || 'Probe could not look for OpenCode and PI.'} />
       </FormSection>
     );
   if (harnesses.every((harness) => harness.status === 'not-found'))
     return (
-      <FormSection title="Model">
+      <FormSection title="Model" field="model">
         <HarnessProblem canLocate text={<InstallHelp />} />
       </FormSection>
     );
   return (
-    <FormSection title="Model">
+    <FormSection title="Model" field="model">
       <ModelChoice formState={formState} harnesses={harnesses} />
     </FormSection>
   );
@@ -83,6 +83,9 @@ function ModelChoice({ formState, harnesses }: { formState: FormState; harnesses
   const firstReady = harnesses.find((harness) => harness.status === 'ready') ?? harnesses[0]!;
   const harnessId = formState.harness ?? model?.harness ?? firstReady.id;
   const harness = harnesses.find((candidate) => candidate.id === harnessId);
+  const [isOpen, setOpen] = useState(!model);
+  if (model && !isOpen) return <ChosenModel model={model} harnesses={harnesses} onChange={() => setOpen(true)} />;
+
   const hasModels = !harness || (harness.status === 'ready' && harness.models.length > 0);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -266,7 +269,15 @@ function ModelRow({ model, index, isSelected, isTabStop }: ModelRowProps) {
   );
 }
 
-function ChosenModel({ model, harnesses }: { model: ModelInfo | null; harnesses: HarnessInfo[] }) {
+interface ChosenModelProps {
+  model: ModelInfo | null;
+  harnesses: HarnessInfo[];
+  /** Offered while the list is closed. */
+  onChange?: () => void;
+}
+
+/** Most sessions use the same model, so this line is all there is until the user wants another. */
+function ChosenModel({ model, harnesses, onChange }: ChosenModelProps) {
   const defaultModelRef = useStore(data, (state) => state.settings.modelRef);
   return (
     <div
@@ -275,8 +286,7 @@ function ChosenModel({ model, harnesses }: { model: ModelInfo | null; harnesses:
         flexWrap: 'wrap',
         gap: '4px 12px',
         alignItems: 'center',
-        minHeight: 24,
-        fontSize: 12,
+        minHeight: 28,
         color: 'var(--tx2)',
       }}
     >
@@ -284,7 +294,7 @@ function ChosenModel({ model, harnesses }: { model: ModelInfo | null; harnesses:
         {model ? (
           <>
             Testers use <b style={{ fontWeight: 600, color: 'var(--tx)' }}>{model.label}</b> through{' '}
-            {harnesses.find((harness) => harness.id === model.harness)?.label}.
+            {harnesses.find((harness) => harness.id === model.harness)?.label}. {model.billingLabel}.
           </>
         ) : (
           'No model is chosen. Models that are billed per use are never chosen for you.'
@@ -298,6 +308,11 @@ function ChosenModel({ model, harnesses }: { model: ModelInfo | null; harnesses:
           onClick={() => updateSettings({ modelRef: model.ref, harness: model.harness })}
         >
           Make it the default
+        </button>
+      )}
+      {onChange && (
+        <button type="button" className="b" style={{ marginLeft: 'auto' }} onClick={onChange}>
+          Change model
         </button>
       )}
     </div>

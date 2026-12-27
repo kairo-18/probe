@@ -36,7 +36,7 @@ export function TestingSettings() {
         setting="localOnly"
       />
       <SwitchSetting
-        title="Notify when a critical bug is found"
+        title="Notify about critical bugs and finished runs"
         description="Shows a system notification while Probe is in the background"
         setting="notifyCritical"
       />

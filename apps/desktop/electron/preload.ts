@@ -16,8 +16,9 @@ contextBridge.exposeInMainWorld('probe', {
   chooseFile: () => ipcRenderer.invoke('choose-file'),
   copy: (text: string) => ipcRenderer.invoke('copy', text),
   reveal: (path: string) => ipcRenderer.invoke('reveal', path),
-  notify: (notification: { title: string; body: string; findingId?: string }) =>
+  notify: (notification: { title: string; body: string; findingId?: string; sessionId?: string }) =>
     ipcRenderer.send('notify', notification),
   onOpenFinding: listenOn('open-finding'),
+  onOpenSession: listenOn('open-session'),
   onDeepLink: listenOn('deep-link'),
 });

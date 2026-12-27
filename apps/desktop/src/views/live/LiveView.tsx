@@ -3,7 +3,7 @@ import type { SessionSummary } from '@probe/contract';
 import { useNow } from '../../components/useNow.ts';
 import { useTabs } from '../../components/useTabs.ts';
 import { canRun } from '../../lib/format.ts';
-import { indexById, isRunning, sessionClock } from '../../lib/select.ts';
+import { indexById, isActive, isRunning, sessionClock } from '../../lib/select.ts';
 import { data } from '../../state/data-store.ts';
 import { useStore } from '../../state/store.ts';
 import { isDockOpen, isRightPanelOpen, ui } from '../../state/ui.ts';
@@ -11,6 +11,7 @@ import { ActivityLine } from './ActivityLine.tsx';
 import { ActivityDock } from './ActivityDock.tsx';
 import { AllTestersStage } from './AllTestersStage.tsx';
 import { LiveToolbar } from './LiveToolbar.tsx';
+import { RunResult } from './RunResult.tsx';
 import { TesterStage } from './TesterStage.tsx';
 import { TesterTab } from './TesterTab.tsx';
 import { TimelinePanel } from './TimelinePanel.tsx';
@@ -47,6 +48,7 @@ export function LiveView({ session }: { session: SessionSummary }) {
   return (
     <div style={{ flex: 1, minHeight: 0, minWidth: 0, display: 'flex', position: 'relative' }}>
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+        {!isActive(session) && <RunResult session={session} findings={detail.findings} map={detail.map} />}
         <div
           {...tabs.list}
           aria-label="Testers"
@@ -59,7 +61,7 @@ export function LiveView({ session }: { session: SessionSummary }) {
               stripMs={stripMs}
               steps={detail.events[candidate.id] ?? NONE}
               findings={findings}
-              isSelected={index === testerIndex && !showAllTesters}
+              isSelected={index === testerIndex}
               tabProps={tabs.tab(candidate.id)}
             />
           ))}
@@ -81,7 +83,12 @@ export function LiveView({ session }: { session: SessionSummary }) {
           }}
         >
           {showAllTesters ? (
-            <AllTestersStage session={session} stepsByTester={detail.events} findings={findings} />
+            <AllTestersStage
+              session={session}
+              selectedIndex={testerIndex}
+              stepsByTester={detail.events}
+              findings={findings}
+            />
           ) : (
             <div key={tester.id} style={{ flex: 1, minWidth: 0 }}>
               <TesterStage
@@ -105,7 +112,9 @@ export function LiveView({ session }: { session: SessionSummary }) {
           />
         )}
       </div>
-      {showTimeline && <TimelinePanel tester={tester} steps={steps} findings={findings} steers={steers} />}
+      {showTimeline && (
+        <TimelinePanel session={session} tester={tester} steps={steps} findings={findings} steers={steers} />
+      )}
     </div>
   );
 }

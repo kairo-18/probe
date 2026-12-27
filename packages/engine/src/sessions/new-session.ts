@@ -9,17 +9,26 @@ export interface NewSessionRequest {
   targetUrl: string;
   model: ModelInfo;
   testerPlans: TesterPlan[];
+  /** Names of the project's other sessions. */
+  usedNames: string[];
 }
 
 /** The record of a session whose testers have not started yet. */
-export function createSession({ input, project, targetUrl, model, testerPlans }: NewSessionRequest): SessionSummary {
+export function createSession({
+  input,
+  project,
+  targetUrl,
+  model,
+  testerPlans,
+  usedNames,
+}: NewSessionRequest): SessionSummary {
   const createdAt = Date.now();
   const instructions = maskUserText(input.instructions);
   return {
     id: crypto.randomUUID(),
     projectId: project.id,
     projectName: project.name,
-    name: nameFromInstructions(instructions) || project.name,
+    name: numberIfUsed(nameFromInstructions(instructions) || project.name, usedNames),
     targetUrl,
     instructions,
     isSignedIn: !!input.useSignIn,
@@ -42,6 +51,17 @@ export function createSession({ input, project, targetUrl, model, testerPlans }:
 /** Sessions are named after the first line of their instructions. */
 export function nameFromInstructions(instructions: string) {
   return instructions.split('\n')[0]!.slice(0, MAX_NAME_LENGTH);
+}
+
+/** Runs with the same instructions are told apart: "Book a crossing", "Book a crossing (2)". */
+export function numberIfUsed(name: string, usedNames: string[]) {
+  let number = 1;
+  let candidate = name;
+  while (usedNames.includes(candidate)) {
+    const suffix = ` (${++number})`;
+    candidate = name.slice(0, MAX_NAME_LENGTH - suffix.length) + suffix;
+  }
+  return candidate;
 }
 
 function createTester(plan: TesterPlan, index: number, model: ModelInfo, createdAt: number): Tester {
