@@ -1,11 +1,19 @@
-import type { ConsoleEntry, Finding, NetworkEntry, ReplayAction, SessionSummary, Tester } from '@probe/contract';
+import type {
+  BugCheck,
+  ConsoleEntry,
+  Finding,
+  NetworkEntry,
+  ReplayAction,
+  SessionSummary,
+  Tester,
+} from '@probe/contract';
 import type { BrowserTab } from '../browser/browser-tab.ts';
 import { explainFalseChecks } from '../browser/bug-checks.ts';
 import { pinAmbiguousChecks } from '../browser/pin-checks.ts';
 import { isDuplicate, isSimilar } from '../findings/duplicates.ts';
 import { describeEvidence } from '../findings/evidence.ts';
 import type { LongerRepro } from '../findings/replay-verification.ts';
-import { explainWeakChecks } from '../findings/weak-checks.ts';
+import { explainWeakChecks, onlyNamesPage } from '../findings/weak-checks.ts';
 import type { Store } from '../storage/store.ts';
 import type { StepHistory } from './step-history.ts';
 import { elapsedMs } from './tester-clock.ts';
@@ -38,6 +46,8 @@ interface RecordedLogs {
 /** Decides whether a bug report is acceptable. Every refusal tells the tester what to change. */
 export class BugReporter {
   private readonly options: BugReporterOptions;
+  /** Pages for which the tester was asked whether reaching them is the defect. */
+  private readonly questionedPages = new Set<string>();
 
   constructor(options: BugReporterOptions) {
     this.options = options;
@@ -63,8 +73,20 @@ export class BugReporter {
     const actions = history.actionsSince(firstStep);
     const weakness = explainWeakChecks(checks, actions, history.textBeforeLastAction);
     if (weakness) throw Error(weakness);
+    if (actions.length > 1) await this.questionPageAsEvidence(checks, path);
     const finding = this.createFinding({ ...report, checks }, stepNumber, path, actions, logs);
     return { finding, actions, longerRepro: this.findLongerRepro(actions) };
+  }
+
+  /** Asked once per page: only the tester knows whether the page itself is wrong. */
+  private async questionPageAsEvidence(checks: BugCheck[], path: string) {
+    if (this.questionedPages.has(path)) return;
+    const headings = await this.options.tab.page.getByRole('heading').allInnerTexts();
+    if (!onlyNamesPage(checks, headings)) return;
+    this.questionedPages.add(path);
+    throw Error(
+      'These checks only show that this page was reached. If the wrong value was on an earlier page, go back and report it there, with a check for that value. If this page itself is the defect, report again unchanged.',
+    );
   }
 
   /** The reproduction from the very first page, for a tester that left out what the bug needs, such as a filled cart. */

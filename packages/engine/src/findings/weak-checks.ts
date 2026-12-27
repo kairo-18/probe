@@ -24,6 +24,20 @@ export function explainWeakChecks(checks: BugCheck[], actions: ReplayAction[], t
   return null;
 }
 
+/**
+ * True when the checks say no more than which page this is: its address, its headings, and what it does not say.
+ * That can be the defect, as with an error page. More often the wrong value was on the page before.
+ */
+export function onlyNamesPage(checks: BugCheck[], headings: string[]) {
+  const isHeading = (text: string) => headings.some((heading) => heading.includes(text));
+  return checks.every(
+    (check) =>
+      check.type === 'urlMatches' ||
+      check.type === 'textAbsent' ||
+      (check.type === 'textVisible' && isHeading(check.text)),
+  );
+}
+
 type ValueEntry = Extract<ReplayAction, { do: 'fill' | 'select' }>;
 
 function isValueEntry(action: ReplayAction): action is ValueEntry {

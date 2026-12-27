@@ -13,7 +13,8 @@ const PAGE = `<h1>Shop</h1><p id=out></p>
   <button onclick="toast.textContent='Something broke';setTimeout(()=>toast.textContent='',600)">Fade</button>
   <div role=alert id=toast></div>
   <table><tr><td>Lamp</td><td>$5</td><td id=total></td></tr></table>
-  <script>if(location.pathname=='/cart')total.textContent=sessionStorage.cart?'$0':'';</script>`;
+  <script>if(location.pathname=='/cart')total.textContent=sessionStorage.cart?'$0':'';
+  if(location.pathname=='/filled')out.outerHTML='<h2>Filled</h2>';</script>`;
 
 async function serveShop(t: TestContext) {
   const server = createServer((_, res) => {
@@ -167,4 +168,21 @@ test('requests from before the reported steps do not count in a completed repro'
   const twice = await verify(2);
   assert.equal(twice.verification, 'Not verified', JSON.stringify(twice));
   assert.equal(twice.repro.actions.length, 1);
+});
+
+test('checks that only name the page are questioned once, then accepted', async (t) => {
+  const answers: string[] = [];
+  const session = await runTester(t, async (call) => {
+    await click(call, await call('open', { url: '/' }), 'Add');
+    const checks = [
+      { type: 'urlMatches', pattern: '/filled' },
+      { type: 'textVisible', text: 'Filled' },
+    ];
+    for (let attempt = 0; attempt < 2; attempt++)
+      answers.push(await call('report_bug', { ...REPORT, from_step: 0, checks }));
+    await call('finish');
+  });
+  assert.match(answers[0]!, /ERROR[\s\S]*only show that this page was reached/);
+  assert.match(answers[1]!, /OK/);
+  assert.equal(session.findings.length, 1);
 });
