@@ -40,16 +40,33 @@ export function LaunchPanel({ formState, input, model, plan, testers, targetName
         {!testers.length && (
           <div style={{ color: 'var(--warn)' }}>No testers yet. Choose a strategy and a viewport.</div>
         )}
-        {testers.map((tester) => (
+        {testers.map((tester, index) => (
           <div
-            key={tester.name}
-            style={{ padding: '9px 0', borderTop: '1px solid var(--line)', display: 'flex', gap: 10 }}
+            key={`${tester.name}-${index}`}
+            style={{
+              padding: '9px 0',
+              borderTop: '1px solid var(--line)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 3,
+            }}
           >
-            <b style={{ fontWeight: 600, width: 44 }}>{tester.name}</b>
-            <span style={{ flex: 1, color: 'var(--tx2)' }}>{testerRole(tester)}</span>
-            <span className="m" style={{ color: 'var(--tx2)' }}>
-              {formatSize(tester.w, tester.h)}
-            </span>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
+              <b className="e" style={{ fontWeight: 600, minWidth: 44, maxWidth: 108 }}>
+                {tester.name}
+              </b>
+              <span className="e" style={{ flex: 1, color: 'var(--tx2)' }} title={testerRole(tester)}>
+                {testerRole(tester)}
+              </span>
+              <span className="m" style={{ color: 'var(--tx2)', flex: 'none' }}>
+                {formatSize(tester.w, tester.h)}
+              </span>
+            </div>
+            {tester.task && (
+              <span className="e" style={{ color: 'var(--tx3)', fontSize: 12 }} title={tester.task}>
+                {tester.task}
+              </span>
+            )}
           </div>
         ))}
       </div>

@@ -39,10 +39,20 @@ export class SessionText {
   private cleanSession() {
     const { session, store } = this;
     const instructions = this.maskTyped(session.instructions);
-    if (instructions === session.instructions) return;
-    session.instructions = instructions;
-    session.name = nameFromInstructions(instructions) || session.projectName;
-    store.saveSession(session);
+    let didChange = instructions !== session.instructions;
+    if (didChange) {
+      session.instructions = instructions;
+      session.name = nameFromInstructions(instructions) || session.projectName;
+    }
+    for (const tester of session.testers) {
+      if (!tester.task) continue;
+      const cleanedTask = this.maskTyped(tester.task);
+      if (cleanedTask !== tester.task) {
+        tester.task = cleanedTask;
+        didChange = true;
+      }
+    }
+    if (didChange) store.saveSession(session);
   }
 
   private cleanSteerNotes() {

@@ -119,7 +119,7 @@ export function createMockRpc(world: MockWorld, onLaunch: () => void): MockRpc {
           : target.url;
       const isBilled = findModel(modelRef)?.billing === 'api';
       return {
-        testers: planTesters(input.strategies, input.viewports, testers, input.signInAs),
+        testers: planTesters(input.strategies, input.viewports, testers, input.signInAs, input.customTesters),
         estimateUsd: isBilled ? Math.min(budgetUsd, testers * maxMinutes * 0.11) : null,
         command: planCommand(input, targetName, modelRef),
       };
@@ -279,7 +279,8 @@ function createSession(
   resolved: Pick<MockSession, 'projectId' | 'url' | 'billing' | 'modelLabel'>,
 ): MockSession {
   const id = world.createId('n');
-  const firstPhrase = input.instructions.trim().split(/[.,\n]/)[0]!;
+  const firstTask = input.customTesters?.map((tester) => tester.task?.trim() ?? '').find(Boolean) ?? '';
+  const firstPhrase = (input.instructions.trim() || firstTask || bareUrl(resolved.url)).split(/[.,\n]/)[0]!;
   return {
     ...resolved,
     id,
@@ -294,22 +295,25 @@ function createSession(
     baseCostUsd: 0,
     modelRef: input.modelRef,
     findings: [],
-    testers: planTesters(input.strategies, input.viewports, input.testers, input.signInAs).map((plan, index) => ({
-      id: id + '-' + index,
-      name: plan.name,
-      role: plan.role,
-      signInAs: plan.signInAs,
-      strategy: plan.strategy,
-      script: SCRIPT_OF_STRATEGY[plan.strategy],
-      stepIndex: 0,
-      clockSeconds: 0,
-      w: plan.w,
-      h: plan.h,
-      modelLabel: resolved.modelLabel,
-      status: 'running',
-      statusReason: null,
-      notes: [],
-    })),
+    testers: planTesters(input.strategies, input.viewports, input.testers, input.signInAs, input.customTesters).map(
+      (plan, index) => ({
+        id: id + '-' + index,
+        name: plan.name,
+        role: plan.role,
+        signInAs: plan.signInAs,
+        task: plan.task,
+        strategy: plan.strategy,
+        script: SCRIPT_OF_STRATEGY[plan.strategy],
+        stepIndex: 0,
+        clockSeconds: 0,
+        w: plan.w,
+        h: plan.h,
+        modelLabel: resolved.modelLabel,
+        status: 'running',
+        statusReason: null,
+        notes: [],
+      }),
+    ),
   };
 }
 

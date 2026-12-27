@@ -103,6 +103,7 @@ function prepareSessionAt(node: MapNode, session: SessionSummary, stepsByTester:
       ? { mode: 'project', projectId: project.id }
       : { mode: 'url', url: session.targetUrl }),
     testerCount: 1,
+    customTesters: null,
     strategies: ['exploratory'],
     viewports: viewportFor(viewportsUsedHere, session.viewports),
     instructions: sendHereText(node),

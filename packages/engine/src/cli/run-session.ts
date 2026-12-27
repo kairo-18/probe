@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type {
+  CustomTesterInput,
   LaunchInput,
   Project,
   SessionDetail,
@@ -58,18 +59,36 @@ function buildLaunchInput(
   settings: Settings,
 ): LaunchInput {
   const maxTokens = options['max-tokens'];
+  const customTesters = options.tester?.length ? options.tester.map(parseTesterSpec) : undefined;
+  const testers = options.testers ? Number(options.testers) : (customTesters?.length ?? settings.testers);
   return {
     modelRef,
     target,
     instructions: options.instructions ?? '',
     signInAs: options.as?.split(','),
     blockedPaths: options['block-path'],
-    testers: Number(options.testers ?? settings.testers),
+    testers,
+    customTesters,
     strategies: (options.strategy || 'exploratory,functional,responsive').split(',') as Strategy[],
     viewports: (options.viewport || 'desktop,phone').split(',') as ViewportName[],
     maxMinutes: Number(options['max-minutes'] ?? 15),
     budgetUsd: Number(options.budget ?? settings.budgetUsd),
     maxTokens: maxTokens === 'none' ? null : Number(maxTokens ?? DEFAULT_MAX_TOKENS),
+  };
+}
+
+/** Accepts either JSON ({"name":"Aria","role":"Auditor","task":"..."}) or Name[:Role]. */
+export function parseTesterSpec(spec: string): CustomTesterInput {
+  const trimmed = spec.trim();
+  if (trimmed.startsWith('{')) {
+    const parsed = JSON.parse(trimmed);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw Error('Invalid --tester JSON object');
+    return parsed as CustomTesterInput;
+  }
+  const [name, role] = trimmed.split(':');
+  return {
+    ...(name?.trim() ? { name: name.trim() } : {}),
+    ...(role?.trim() ? { role: role.trim() } : {}),
   };
 }
 

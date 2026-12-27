@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import type { Billing, LaunchInput, Strategy, ViewportName } from '@probe/contract';
+import { MAX_TESTERS, type Billing, type LaunchInput, type Strategy, type ViewportName } from '@probe/contract';
 import { SegmentedControl } from '../../components/controls.tsx';
 import { Icon } from '../../components/icons.tsx';
 import { formatMoney } from '../../lib/format.ts';
 import { budgetApplies } from '../../lib/plan.ts';
-import { editForm, type FormState } from '../../state/form.ts';
+import { editForm, type FormState, setTesterCount } from '../../state/form.ts';
 import { FormSection } from './FormSection.tsx';
 
 const STRATEGIES: { id: Strategy; name: string; description: string }[] = [
@@ -161,14 +161,14 @@ export function LimitFields({
   const [initialLimit] = useState(maxMillionTokens);
   const { testers, budgetUsd } = input;
   return (
-    <FormSection title="Limits" field="testers" gap={12}>
+    <FormSection title="Limits" gap={12}>
       <Slider
         name="Testers"
         min={1}
-        max={6}
+        max={MAX_TESTERS}
         value={testers}
         text={String(testers)}
-        onChange={(testerCount) => editForm({ testerCount })}
+        onChange={setTesterCount}
       />
       {budgetApplies(billing) ? (
         <Slider

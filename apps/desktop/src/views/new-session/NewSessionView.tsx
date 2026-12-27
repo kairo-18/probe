@@ -16,6 +16,7 @@ import { LaunchPanel } from './LaunchPanel.tsx';
 import { ModelPicker } from './ModelPicker.tsx';
 import { SignInFields } from './SignInFields.tsx';
 import { TargetFields } from './TargetFields.tsx';
+import { TesterRosterFields } from './TesterRosterFields.tsx';
 import { useLaunchPlan } from './useLaunchPlan.ts';
 
 export function NewSessionView() {
@@ -33,7 +34,7 @@ export function NewSessionView() {
   // Until the engine has answered, Probe's own preview is shown.
   const canPlan = formState.strategies.length > 0 && formState.viewports.length > 0;
   const previewedTesters = canPlan
-    ? planTesters(formState.strategies, formState.viewports, input.testers, input.signInAs)
+    ? planTesters(formState.strategies, formState.viewports, input.testers, input.signInAs, input.customTesters)
     : [];
   const testers = canPlan && plan?.testers.length === input.testers ? plan.testers : previewedTesters;
   const targetName =
@@ -72,6 +73,7 @@ export function NewSessionView() {
           <TargetFields formState={formState} />
           <SignInFields formState={formState} />
           <InstructionsField formState={formState} />
+          <TesterRosterFields formState={formState} testers={testers} count={input.testers} />
           <ModelPicker formState={formState} />
           <details
             className="advanced"
@@ -104,7 +106,9 @@ export function NewSessionView() {
 function pointAt(field: FormField | null | undefined): void {
   if (!field) return;
   const section = document.querySelector(`[data-field=${field}]`);
-  const control = section?.querySelector<HTMLElement>('input, textarea, button[aria-pressed=true], button');
+  const control =
+    section?.querySelector<HTMLElement>('input, textarea') ??
+    section?.querySelector<HTMLElement>('button[aria-pressed=true], button');
   control?.focus();
 }
 

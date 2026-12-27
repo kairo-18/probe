@@ -1,4 +1,5 @@
 import type { SessionSummary, Strategy, Tester } from '@probe/contract';
+import { DEFAULT_STRATEGY_ROLES } from '../sessions/launch-plan.ts';
 import { accountIdOf } from '../shared/made-up-account.ts';
 
 // Changing any text here changes how testers behave: run the evaluation before and after (docs/EVALUATION.md).
@@ -39,14 +40,33 @@ function describeNewAccount(tester: Tester, instructions: string) {
   return ` If you create an account, use the name "${uniqueName}" and the email address ${uniqueName.toLowerCase()}@example.com, with a password you make up. Only you use this account. As an exception to the rule about signing in, you may sign in with it. For a further account, put +2, +3 and so on before the @. A replay starts signed out: for a bug behind the sign-in, from_step must be an open before you signed up.`;
 }
 
+function describeCustomRole({ role, strategy }: Tester) {
+  const trimmed = role.trim();
+  if (!trimmed || trimmed === DEFAULT_STRATEGY_ROLES[strategy]) return '';
+  return ` Your role is "${trimmed}".`;
+}
+
+function combineTaskInstructions(instructions: string, task: string) {
+  const shared = instructions.trim();
+  const specific = task.trim();
+  if (!specific) return instructions;
+  if (!shared) return specific;
+  return `${shared}\nYour specific task: ${specific}`;
+}
+
 export function firstPrompt(
   session: SessionSummary,
   tester: Tester,
   instructions: string,
   sessionKnowledge: string,
   queuedNotes: string,
+  task = '',
 ) {
-  const userContext = tester.signInAs ? describeUsers(session, tester) : describeNewAccount(tester, instructions);
-  return `Open ${session.targetUrl}.${userContext} ${instructions}
+  const effectiveInstructions = combineTaskInstructions(instructions, task);
+  const roleContext = describeCustomRole(tester);
+  const userContext = tester.signInAs
+    ? describeUsers(session, tester)
+    : describeNewAccount(tester, effectiveInstructions);
+  return `Open ${session.targetUrl}.${roleContext}${userContext} ${effectiveInstructions}
 After completing the journey you MUST try a negative case for every limit mentioned in the task. Enter conflicting, empty and malformed field values, exceed a stated quantity limit, and submit a nonexistent identifier in lookup forms if present. If invalid input succeeds, report immediately using the evidence on that screen. Do not finish until you have exercised the negative cases.\n${sessionKnowledge} ${queuedNotes}`;
 }

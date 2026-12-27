@@ -19,6 +19,7 @@ export interface MockTester {
   name: string;
   role: string;
   signInAs?: string;
+  task?: string;
   strategy: Strategy;
   script: ScriptId;
   /** Position in the script; -1 before the first step. */

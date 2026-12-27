@@ -15,6 +15,7 @@ export type TesterEnvironment = Omit<
   TesterRunOptions,
   | 'session'
   | 'tester'
+  | 'task'
   | 'readSignInState'
   | 'listSignInTokens'
   | 'store'
@@ -32,6 +33,8 @@ export interface ActiveSessionOptions {
   session: SessionSummary;
   map: ExplorationMap;
   store: Store;
+  /** Unmasked per-tester tasks keyed by tester ID. */
+  testerTasks?: Map<string, string>;
   environment: TesterEnvironment;
   /** All testers ended. */
   onSessionEnd: () => void;
@@ -66,11 +69,12 @@ export class ActiveSession {
   }
 
   private createRun(tester: Tester): TesterRun {
-    const { session, map, store, environment } = this.options;
+    const { session, map, store, environment, testerTasks } = this.options;
     const run: TesterRun = new TesterRun({
       ...environment,
       session,
       tester,
+      task: testerTasks?.get(tester.id) ?? tester.task ?? '',
       store,
       map,
       unusedControls: this.unusedControls,
