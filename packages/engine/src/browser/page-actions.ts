@@ -6,6 +6,7 @@ import { isSignOut } from '../safety/sign-out-controls.ts';
 import { assertUrlInScope } from '../safety/network-scope.ts';
 import type { SecretMask } from '../safety/secret-mask.ts';
 import { locate } from './elements.ts';
+import { isActivatingKey } from './activating-key.ts';
 
 export interface PageActionContext {
   page: Page;
@@ -43,7 +44,7 @@ export async function assertActionAllowed(context: PageActionContext, action: Re
 }
 
 function activatesFocusedElement(action: ReplayAction) {
-  return action.do === 'press' && ['Enter', 'Space', ' '].includes(action.key);
+  return action.do === 'press' && isActivatingKey(action.key);
 }
 
 function assertControlAllowed(controlName: string, context: PageActionContext) {
