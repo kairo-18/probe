@@ -17,7 +17,7 @@ const RUNS: Pick<LaunchInput, 'instructions' | 'testers' | 'strategies'>[] = [
   },
 ];
 
-const engine = await startEngine({ dataDir: process.argv[2], ...(await copyEngineOptions(randomBytes(32))) });
+const engine = await startEngine({ dataDir: process.argv[2] ?? '', ...(await copyEngineOptions(randomBytes(32))) });
 await engine.rpc('settings.update', { patch: { harness: 'pi', modelRef: SCRIPTED_MODEL_REF } });
 const project = await engine.rpc('project.create', {
   name: 'Skerry ferries',

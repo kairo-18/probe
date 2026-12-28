@@ -22,7 +22,7 @@ export const testSampleSite: TesterScript = async (callTool, options) => {
   sessions.set(options, session);
   // A step that a pause refused is done again when the tester goes on.
   while (session.done < steps.length) {
-    await steps[session.done](session.progress);
+    await steps[session.done]?.(session.progress);
     session.done++;
     options.onUsage({
       inputTokens: session.done * 1200,

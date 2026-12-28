@@ -17,7 +17,7 @@ import {
   maskedTextError,
   usersProblem,
 } from '../lib/plan.ts';
-import { isDesktopApp } from '../lib/format.ts';
+import { bareUrl, isDesktopApp } from '../lib/format.ts';
 import { defaultModel, findModel } from '../lib/models.ts';
 import { data } from './data-store.ts';
 import { selectSession, showView } from './navigation.ts';
@@ -156,10 +156,11 @@ export function prepareRetry(session: SessionSummary): void {
     showView('settings', { settingsTab: 'agentClis' });
     return;
   }
+  const modeOfTarget = isDesktopApp(session.targetUrl) ? 'electron' : 'url';
   editForm({
-    mode: selectableProjects(projects).some((project) => project.id === session.projectId) ? 'project' : 'url',
+    mode: selectableProjects(projects).some((project) => project.id === session.projectId) ? 'project' : modeOfTarget,
     projectId: session.projectId,
-    url: session.targetUrl,
+    ...(modeOfTarget === 'electron' ? { appPath: bareUrl(session.targetUrl) } : { url: session.targetUrl }),
     instructions: session.instructions,
     unusedUserIds: [],
     modelRef: model.ref,

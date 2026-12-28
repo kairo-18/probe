@@ -26,8 +26,8 @@ Local-first desktop app: autonomous AI testers explore web apps, verify bugs by 
 
 ## Commands
 
-`pnpm install`, `pnpm dev`, `pnpm test`, `pnpm typecheck`, `pnpm lint` (oxlint, type-aware; config and reasons in `.oxlintrc.json`), `pnpm format` (Prettier), `pnpm skerry` (sample app on :3000), `pnpm probe run <url>`, `pnpm eval --model <ref>`, `pnpm --filter @probe/desktop package` (Mac app in `apps/desktop/release/`)
+`pnpm install`, `pnpm dev`, `pnpm test`, `pnpm typecheck`, `pnpm lint` (oxlint, type-aware; config and reasons in `.oxlintrc.json`), `pnpm format` (Prettier), `pnpm skerry` (sample app on :3000), `pnpm probe run <url>`, `pnpm eval --model <ref>`, `pnpm probe run --electron <path>`, `node eval/self-test/build-copy.ts` (a copy of Probe for Probe to test), `pnpm --filter @probe/desktop package` (Mac app in `apps/desktop/release/`)
 
 UI without an engine: `pnpm --filter @probe/desktop dev:web`, then open `/?mock`. Visual check: `node apps/desktop/test/visual/shots.ts`.
 
-Changing a prompt, tool text or report rule? Run the evaluation before and after, buggy and `--clean`. Keep prompts generic: never mention Skerry's bugs.
+Changing a prompt, tool text or report rule? Run the evaluation before and after, buggy and `--clean`. Keep prompts generic: never mention the bugs of Skerry or of `eval/self-test/seeded-bugs.ts`, which is frozen.

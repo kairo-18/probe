@@ -157,6 +157,9 @@ export const stepText = (step: Pick<ProbeEvent, 'verb' | 'target'>): string =>
     : capitalize(step.verb) + (VERBS_WITHOUT_TARGET.has(step.verb) ? '' : ' ' + step.target);
 
 export function splitUrl(url: string): { host: string; path: string } {
+  if (isDesktopApp(url)) return { host: '', path: appPathOf(url) };
+  // A window of a desktop app can show a file. Where the app is installed says nothing about the page.
+  if (url.startsWith('file:')) return { host: '', path: url.slice(url.lastIndexOf('/')) };
   const [, host, path] = /^([a-z][a-z0-9+.-]*:\/\/[^/?#]*)(.*)$/i.exec(url) ?? [];
   return host ? { host, path: path || '/' } : { host: '', path: url };
 }

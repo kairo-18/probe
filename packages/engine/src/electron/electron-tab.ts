@@ -15,6 +15,7 @@ const REPLAY_TIMEOUT_MS = 20_000;
 const ACTION_TIMEOUT_MS = 2000;
 /** From a click to the window it opens: the main process has to hear of it first. */
 const WINDOW_DELAY_MS = 150;
+const CLIPBOARD_KEYS = /^(?=.*(?:Meta|ControlOrMeta)\+).*\+[cxv]$/i;
 const OPENS_WINDOWS: ReplayAction['do'][] = ['click', 'dblclick', 'press'];
 
 export type StartApp = (onNote: (note: MainProcessNote) => void) => Promise<RunningApp>;
@@ -66,9 +67,13 @@ export class ElectronTab implements BrowserTab {
     return tab;
   }
 
-  assertAllowed = (action: ReplayAction, element?: PageElement) => assertActionAllowed(this.context, action, element);
+  assertAllowed = async (action: ReplayAction, element?: PageElement) => {
+    assertClipboardUntouched(action);
+    await assertActionAllowed(this.context, action, element);
+  };
 
   act = async (action: ReplayAction, knownElement?: PageElement, afterEachPress?: () => Promise<void>) => {
+    assertClipboardUntouched(action);
     if (action.do !== 'goto') this.isUntouched = false;
     const element = knownElement ?? (await this.findElement(action));
     try {
@@ -156,6 +161,12 @@ export class ElectronTab implements BrowserTab {
     this.page = page;
     this.context.page = page;
   }
+}
+
+/** The keys go past everything that Probe can replace, straight to the clipboard of the user. */
+function assertClipboardUntouched(action: ReplayAction) {
+  if (action.do === 'press' && CLIPBOARD_KEYS.test(action.key))
+    throw Error('This key would use the clipboard of the computer, which testers may not touch. This is not a defect.');
 }
 
 function watch({ activity, watched }: AppCopy, page: Page) {

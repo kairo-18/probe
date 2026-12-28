@@ -83,6 +83,7 @@ test('a tester follows windows, and nothing leaves the app', options, async (con
   assert.match(tab.page.url(), /index\.html$/);
   await tab.act(button('Export…'));
   assert.equal(await tab.page.innerText('[role=status]'), 'Export cancelled.');
+  await assert.rejects(tab.act({ do: 'press', key: 'Meta+c' }), /clipboard of the computer/);
   await tab.act(button('Help on the web'));
   assert.ok(messages.some((text) => /save a file \("Export notes"\).*cancelled/.test(text)));
   assert.ok(messages.some((text) => /asked the system to open https:\/\/example\.com\/jot-help/.test(text)));

@@ -15,7 +15,7 @@ export async function createProbeBenchmark(): Promise<Benchmark> {
   process.once('exit', () => rmSync(variants.folder, { recursive: true, force: true }));
   const startVariant: StartVariant = async (fixed) => {
     const [bug] = fixed;
-    const folder = fixed === 'all' ? variants.clean : bug ? variants.oneFixed[bug] : variants.buggy;
+    const folder = fixed === 'all' ? variants.clean : ((bug && variants.oneFixed[bug]) ?? variants.buggy);
     return { url: toElectronAddress(folder), close: async () => {} };
   };
   return {

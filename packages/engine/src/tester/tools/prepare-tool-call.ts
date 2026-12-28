@@ -42,7 +42,7 @@ export async function prepareToolCall(
   if (action?.do === 'goto') action.path = toPathOnTarget(action.path, context.targetUrl);
 
   const element = resolved?.element;
-  const address = action?.do === 'goto' ? action.path : url;
+  const address = action?.do === 'goto' ? describeStart(action.path, context.targetUrl) : url;
   return {
     action,
     element,
@@ -50,6 +50,11 @@ export async function prepareToolCall(
     detail: toolName === 'check_layout' ? await describeLayout(tab, element) : (value ?? key ?? ''),
     box: element ? await measureBox(element) : null,
   };
+}
+
+/** What `open` opens, as the timeline says it. */
+function describeStart(path: string, targetUrl: string) {
+  return isElectronAddress(targetUrl) ? 'a new copy of the app' : path;
 }
 
 /** Recorded paths are relative, so that a finding can be replayed against another deployment. */

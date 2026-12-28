@@ -31,6 +31,7 @@ packages/engine CLI: probe run | verify     └───────────
 | D8 | **Verification is a deterministic replay without a model** | A tester, or a page that injects it, cannot talk its way to "Verified" |
 | D9 | **Screenshot per step + recorded screencast frames**, not rrweb or WebM | One capture serves live view and replay, is stamped with the pause-aware clock, and is seekable while the session still runs. WebM runs on wall time and only exists after the browser closes |
 | D10 | **One harness process per tester** | Same lifecycle for both harnesses; no shared MCP config, event stream or crash |
+| D11 | **Probe starts Electron apps itself**, not through Playwright's `_electron` | A guard has to be in place before the first line of the app runs, also in packaged apps. `--inspect-brk` allows that, `_electron` only in development builds |
 
 The contract is `packages/contract/src/index.ts`. UI, CLI and engine depend on it and not on each other.
 
@@ -50,6 +51,7 @@ The contract is `packages/contract/src/index.ts`. UI, CLI and engine depend on i
 | `projects/` | Finds or creates the project of a target; runs the start command of the app under test |
 | `storage/` | SQLite, retention, recovery after a crash |
 | `exploration/`, `review/` | The map of visited pages; what limited a run |
+| `electron/` | Desktop apps under test: finds, copies, starts and guards them, and makes one look like a browser tab |
 | `browser/` | Playwright: tabs, elements, actions, bug checks, staying in scope |
 | `harness/` | OpenCode and PI behind one interface; models and billing |
 | `safety/` | Allowed addresses, masking, destructive controls, untrusted text |
@@ -179,6 +181,25 @@ A project keeps a sign-in for each user of the app that testers can be, such as 
 Sign-ins are bound to the project's origin, so replaying against another address is refused. Changing the origin, or removing the project, deletes them. A sign-in from before users had names is called "User 1", also in the sessions that used it. Such rows are translated each time they are read, because an older engine may still write to the same database. An expired sign-in on a page that shows a signed-out view without a password field or redirect is not noticed. From the command line: `probe sign-in <url> --as Admin`, the same for Member, then `probe run <url> --testers 2 --as Admin,Member`. When several projects have the same address, `--project <id>` says which one; the command shown in New session includes it.
 
 **Signing up during a run:** when the instructions of a signed-out session mention signing up, registering or creating an account, each tester gets a name and an `example.com` address of its own, so that they do not collide. Each replay of the sign-up gets another address, because the app has seen the first one.
+
+## Desktop apps under test
+
+A target is a site or an Electron app. An app has the address `electron:///<path>`, so sessions, findings and exports need no second kind of target. The path is a project folder (built, with Electron installed) or a packaged `.app`. macOS only for now.
+
+1. **Private runtime.** Probe clones the program that runs the app (`cp -c`, under 0.1 s and without using space) and gives the clone an ID of its own and no link or file types. All Electron projects share one ID, so starting the installed one could lead `probe://` links of the user's own app astray. One clone serves all copies of an engine, because macOS checks a new one for over a second.
+2. **A copy per tester and per replay.** Its own process, home folder, profile and temporary folder, all in `/tmp/probe-app-<engine>-…`. The environment has none of the user's variables and only the system's programs on `PATH`. Chromium uses a mock Keychain.
+3. **Guard.** The app waits before its first line (`--inspect-brk`) until `app-guard.ts` has replaced parts of Electron's API. Windows count as shown but never appear or take the focus. Links, files, the Trash, sign-in items, default protocols, shortcuts, updates and system notifications do nothing, and the clipboard is one of its own. The keys to copy, cut and paste are refused, because they would use that of the user. Native dialogs are answered with Cancel. The tester reads about each in the result of its step, so that none passes for a defect.
+4. **`ElectronTab`** has the interface of a browser tab. `open` starts a new copy, so a sequence from an `open` is complete and a replay needs nothing from before it. `reload` keeps the data. After each step the tester continues in the window opened last, and returns when it closes. An app that quits, or closes its last window for good, is recorded as an uncaught error, and a new copy takes over.
+5. **Replays** wait up to 20 s for an element that the tester used, because the app may need as long as it did then. The checks get 6 s to become true, and must stay true for 0.8 s: what is still loading can pass for something that is missing. Sites are judged at once, as before.
+6. **The end.** Probe asks the app to quit, waits 6 s, then kills its process group and every process that has the folder in its command line, and deletes the folder and what macOS noted about the clone. The guard ends an app whose engine is gone. The next engine removes folders of one that crashed.
+
+All windows have one size, 1280 x 800. Saved users and blocked paths are for sites.
+
+**What is not isolated.** The app is code that the user chose to run. Its main process can read files outside its folder by absolute path, start programs and reach any address: "Local addresses only" covers the requests of its windows, not those of Node.js. Its project folder is used in place, not copied. Settings that macOS keeps by app ID are shared by the copies of one engine. While it runs, its two debugging ports on 127.0.0.1 have no token. A menu bar icon does appear. An app built without the fuse for `--inspect` cannot be tested.
+
+### Probe tests itself
+
+`node eval/self-test/build-copy.ts` builds a copy of this app: the real shell, UI and engine, with only its edges replaced (`copy-options.ts`). A script plays the AI, saved users have a key in memory, and its browser knows one sample site inside the copy. `locked-down.ts` runs before the engine: no program but that browser can start, so start commands, coding agents, the Keychain tool and `open` are out of reach even though testers can use everything on the screen. The copy does not register `probe://`, and refuses to run outside of a tested profile. A new profile starts with recorded sessions. The seeded bugs are in [EVALUATION.md](EVALUATION.md).
 
 ## Safety
 

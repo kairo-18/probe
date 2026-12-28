@@ -2,7 +2,7 @@ import type { Finding, ProbeEvent, SessionSummary, Tester } from '@probe/contrac
 import { LiveFrames } from '../../components/FrameCanvas.tsx';
 import { PageStage } from '../../components/PageStage.tsx';
 import { Screenshot } from '../../components/Screenshot.tsx';
-import { canRun, ongoingText, reasonText, stageTag } from '../../lib/format.ts';
+import { bareUrl, canRun, isDesktopApp, ongoingText, reasonText, stageTag } from '../../lib/format.ts';
 import { centreOf, GLIDE_MS, restingPoint } from '../../lib/live-activity.ts';
 import { useStageTarget } from './useStageTarget.ts';
 
@@ -50,6 +50,6 @@ export function TesterStage(props: TesterStageProps) {
 
 function textBeforeFirstStep(tester: Tester, targetUrl: string): string {
   if (tester.status === 'queued') return tester.name + ' starts when another tester finishes';
-  if (canRun(tester)) return 'Opening ' + targetUrl;
+  if (canRun(tester)) return 'Opening ' + (isDesktopApp(targetUrl) ? bareUrl(targetUrl) : targetUrl);
   return tester.name + ' stopped before the first step. ' + reasonText(tester.statusReason);
 }

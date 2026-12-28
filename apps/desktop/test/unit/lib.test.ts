@@ -15,6 +15,7 @@ import {
   formatClock,
   portOf,
   spendText,
+  bareUrl,
   splitUrl,
   stageTag,
   stepText,
@@ -31,7 +32,7 @@ import {
   viewportFor,
   zoomAt,
 } from '../../src/lib/mapview.ts';
-import { formProblem, planSummary, planTesters } from '../../src/lib/plan.ts';
+import { formProblem, planSummary, planTesters, targetError } from '../../src/lib/plan.ts';
 import { testerClock, filterFindings, neighbour, nextBug, sessionAge, stepIndexAt } from '../../src/lib/select.ts';
 import { BINDINGS, SHORTCUT_HELP, matchShortcut, type KeyInfo } from '../../src/lib/shortcuts.ts';
 import { fitPage, layoutOverlay } from '../../src/lib/stage.ts';
@@ -396,4 +397,13 @@ test('the palette finds a command by its words in any order', () => {
   );
   assert.equal(findCommands(commands, '').length, 2);
   assert.equal(findCommands(commands, 'timetable').length, 1);
+});
+
+test('a desktop app is shown by where it is, and needs no URL', () => {
+  assert.equal(bareUrl('electron:///Users/me/My%20App.app'), '/Users/me/My App.app');
+  assert.deepEqual(splitUrl('electron:///Users/me/jot'), { host: '', path: '/Users/me/jot' });
+  assert.deepEqual(splitUrl('file:///Users/me/jot/index.html'), { host: '', path: '/index.html' });
+  assert.deepEqual(splitUrl('http://localhost:3000/fares'), { host: 'http://localhost:3000', path: '/fares' });
+  assert.match(targetError({ mode: 'electron', appPath: ' ', newName: '', url: '' }, false), /Choose the Electron app/);
+  assert.equal(targetError({ mode: 'electron', appPath: '~/jot', newName: '', url: '' }, false), '');
 });

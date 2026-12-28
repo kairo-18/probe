@@ -19,7 +19,7 @@ const apps = new ElectronApps();
 const rows = [];
 try {
   for (const { id, title } of SEEDED_PROBE_BUGS) {
-    const [withBug, fixed] = await Promise.all([replay(id, variants.buggy), replay(id, variants.oneFixed[id])]);
+    const [withBug, fixed] = await Promise.all([replay(id, variants.buggy), replay(id, variants.oneFixed[id] ?? '')]);
     const row = {
       id,
       title,
@@ -48,7 +48,7 @@ process.exit(isProven ? 0 : 1);
 
 /** The same replays that judge a finding of a tester. */
 async function replay(id: string, folder: string) {
-  const { actions, checks } = REFERENCE_REPLAYS[id];
+  const { actions, checks } = REFERENCE_REPLAYS[id] ?? { actions: [], checks: [] };
   const finding = {
     repro: { actions, checks },
     replays: { planned: replayCount, completed: 0, reproduced: 0 },
