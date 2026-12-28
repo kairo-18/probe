@@ -2,6 +2,7 @@ import {
   TESTER_NAMES,
   VIEWPORTS,
   type Billing,
+  type CustomTesterInput,
   type LaunchInput,
   type Strategy,
   type TesterPlan,
@@ -9,12 +10,14 @@ import {
 } from '@probe/contract';
 import { bareUrl, formatMoney, isMetered, formatTokens, plural } from './format.ts';
 
-const ROLES: Record<Strategy, string> = {
+export const DEFAULT_ROLES: Record<Strategy, string> = {
   exploratory: 'First-time visitor',
   functional: 'Core journey',
   'edge-cases': 'Edge cases',
   responsive: 'Responsive',
 };
+
+export const defaultTesterName = (index: number): string => TESTER_NAMES[index] ?? `Tester ${index + 1}`;
 
 /** Preview shown until the engine's own plan arrives, and in the mock. Rules: IMPLEMENTATION-GAPS 2.4. */
 export function planTesters(
@@ -22,23 +25,30 @@ export function planTesters(
   viewports: readonly ViewportName[],
   count: number,
   users: readonly string[] = [],
+  customTesters?: readonly CustomTesterInput[],
 ): TesterPlan[] {
   const largeViewports = viewports.filter((viewport) => viewport !== 'phone');
   const smallestViewport = viewports.filter((viewport) => viewport !== 'desktop').at(-1) ?? viewports[0];
   const rotation = largeViewports.length ? largeViewports : viewports;
   const strategyCount = Math.max(1, strategies.length);
   return Array.from({ length: count }, (_, index) => {
-    const strategy = strategies[index % strategyCount] ?? 'exploratory';
+    const custom = customTesters?.[index];
+    const strategy = custom?.strategy ?? strategies[index % strategyCount] ?? 'exploratory';
     const round = Math.floor(index / strategyCount);
-    const viewport =
+    const autoViewport =
       (strategy === 'responsive' ? smallestViewport : rotation[round % Math.max(1, rotation.length)]) ?? 'desktop';
+    const viewport = custom?.viewport ?? autoViewport;
+    const autoSignIn = users.length ? users[userForTester(index, strategyCount, users.length)] : undefined;
+    const signInAs = custom?.signInAs !== undefined ? custom.signInAs || undefined : autoSignIn;
+    const task = custom?.task?.trim() || undefined;
     return {
-      name: TESTER_NAMES[index % TESTER_NAMES.length]!,
-      role: ROLES[strategy],
+      name: custom?.name?.trim() || defaultTesterName(index),
+      role: custom?.role?.trim() || DEFAULT_ROLES[strategy],
       strategy,
       viewport,
       ...VIEWPORTS[viewport],
-      ...(users.length ? { signInAs: users[userForTester(index, strategyCount, users.length)] } : {}),
+      ...(signInAs ? { signInAs } : {}),
+      ...(task ? { task } : {}),
     };
   });
 }
@@ -52,7 +62,7 @@ function userForTester(index: number, strategyCount: number, userCount: number):
 
 /** Mock of the engine's command line. */
 export function planCommand(input: LaunchInput, target: string, modelRef: string): string {
-  const { testers, budgetUsd, maxMinutes, maxTokens, strategies, viewports, signInAs } = input;
+  const { testers, budgetUsd, maxMinutes, maxTokens, strategies, viewports, signInAs, customTesters } = input;
   const tokenLimit = maxTokens ? ' --max-tokens ' + maxTokens : '';
   return [
     'probe run ' + target,
@@ -61,6 +71,7 @@ export function planCommand(input: LaunchInput, target: string, modelRef: string
     '--viewport ' + (viewports.join(',') || 'none'),
     ...(modelRef ? ['--model ' + modelRef] : []),
     ...(signInAs?.length ? [`--as='${signInAs.join(',').replaceAll("'", "'\\''")}'`] : []),
+    ...(customTesters?.map((tester) => `--tester='${JSON.stringify(tester).replaceAll("'", "'\\''")}'`) ?? []),
   ].join(' \\\n  ');
 }
 
@@ -112,6 +123,7 @@ export interface FormValues {
   instructions: string;
   strategies: Strategy[];
   viewports: ViewportName[];
+  customTesters?: readonly { name?: string; task?: string }[] | null;
 }
 
 export type FormField = 'target' | 'signIn' | 'instructions' | 'model' | 'strategies' | 'viewports' | 'testers';
@@ -119,21 +131,59 @@ export interface FormProblem {
   message: string;
   /** The section to correct, or null when it is not about one. */
   field: FormField | null;
+  /** Specific tester row to focus when the problem is on an individual task. */
+  testerIndex?: number;
 }
 
 /** One problem at a time, in the order the form reads. */
 export function formProblem(form: FormValues, hasModel: boolean, projectExists: boolean): FormProblem | null {
-  const messages: Partial<Record<FormField, string>> = {
-    target: targetError(form, projectExists),
-    instructions: form.instructions.trim()
-      ? maskedTextError(form.instructions)
-      : 'Write what the testers should do, or start from a suggestion.',
-    model: hasModel ? '' : 'Choose a model for the testers.',
-    strategies: form.strategies.length ? '' : 'Choose at least one strategy.',
-    viewports: form.viewports.length ? '' : 'Choose at least one viewport.',
-  };
-  const field = (Object.keys(messages) as FormField[]).find((candidate) => messages[candidate]);
-  return field ? { message: messages[field]!, field } : null;
+  const custom = form.customTesters;
+  const hasCustom = !!custom?.length;
+  const missingTaskIndexes = custom
+    ? custom.map((tester, index) => (tester.task?.trim() ? -1 : index)).filter((index) => index >= 0)
+    : [];
+  const allHaveOwnTask = hasCustom && missingTaskIndexes.length === 0;
+  const maskedTaskIndex = custom ? custom.findIndex((tester) => !!maskedTextError(tester.task ?? '')) : -1;
+
+  const targetMsg = targetError(form, projectExists);
+  if (targetMsg) return { message: targetMsg, field: 'target' };
+
+  if (!form.instructions.trim() && !allHaveOwnTask) {
+    if (hasCustom && missingTaskIndexes.length < custom.length) {
+      const names = missingTaskIndexes.map((index) => custom[index]?.name?.trim() || defaultTesterName(index));
+      return {
+        message: `Write shared instructions, or add a task for ${formatNameList(names)}.`,
+        field: 'testers',
+        testerIndex: missingTaskIndexes[0],
+      };
+    }
+    return {
+      message: 'Write what the testers should do, or give each tester its own task.',
+      field: 'instructions',
+    };
+  }
+
+  const instructionsMasked = maskedTextError(form.instructions);
+  if (instructionsMasked) return { message: instructionsMasked, field: 'instructions' };
+
+  if (maskedTaskIndex >= 0) {
+    return {
+      message: maskedTextError(custom![maskedTaskIndex]!.task ?? ''),
+      field: 'testers',
+      testerIndex: maskedTaskIndex,
+    };
+  }
+
+  if (!hasModel) return { message: 'Choose a model for the testers.', field: 'model' };
+  if (!hasCustom && !form.strategies.length) return { message: 'Choose at least one strategy.', field: 'strategies' };
+  if (!hasCustom && !form.viewports.length) return { message: 'Choose at least one viewport.', field: 'viewports' };
+  return null;
+}
+
+function formatNameList(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
 /** Instructions of an earlier run come back without their passwords. Testers would type the placeholder. */

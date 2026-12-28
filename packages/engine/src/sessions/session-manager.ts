@@ -66,13 +66,15 @@ export class SessionManager {
     await assertUrlInScope(targetUrl, settings.localOnly);
     shutdown.throwIfAborted();
 
-    const project = findOrCreateProject(store, request.target, request.signInAs);
-    const users = findSavedUsers(project.signIns, request.signInAs ?? []);
-    const input = { ...request, signInAs: users.map((user) => user.name) };
+    const project = findOrCreateProject(store, request.target, allRequestedUsers(request));
+    const users = findSavedUsers(project.signIns, allRequestedUsers(request));
+    const canonicalByLower = new Map(users.map((user) => [user.name.toLowerCase(), user.name]));
+    const input = canonicalizeUsers(request, canonicalByLower);
     const { testers: testerPlans } = createLaunchPlan(input, targetUrl, model);
     const usedNames = store.listProjectSessions(project.id).map((known) => known.name);
     const session = createSession({ input, project, targetUrl, model, testerPlans, createdAt, usedNames });
-    const activeSession = this.activate(session, { input, model, settings });
+    const testerTasks = new Map(session.testers.map((tester, index) => [tester.id, testerPlans[index]?.task ?? '']));
+    const activeSession = this.activate(session, { input, model, settings, testerTasks });
 
     void this.prepareTarget(project, activeSession).then(
       () => this.startQueue.add(activeSession.runs),
@@ -150,7 +152,12 @@ export class SessionManager {
   /** Saves the session and creates its testers, which wait to be started. */
   private activate(
     session: SessionSummary,
-    { input, model, settings }: { input: LaunchInput; model: ModelInfo; settings: Settings },
+    {
+      input,
+      model,
+      settings,
+      testerTasks,
+    }: { input: LaunchInput; model: ModelInfo; settings: Settings; testerTasks: Map<string, string> },
   ) {
     const { store, harnesses, projectServers, getEngineUrl, getBrowser, publishFrame, publishAction, verifyFinding } =
       this.options;
@@ -160,6 +167,7 @@ export class SessionManager {
       session,
       map,
       store,
+      testerTasks,
       environment: {
         settings,
         instructions: input.instructions,
@@ -187,9 +195,34 @@ export class SessionManager {
 }
 
 /** Otherwise a user that was asked for would silently not be tested. */
-function assertEveryUserGetsTester({ signInAs = [], testers }: LaunchInput) {
-  if (signInAs.length > testers)
+function assertEveryUserGetsTester({ signInAs = [], testers, customTesters }: LaunchInput) {
+  if (!customTesters && signInAs.length > testers)
     throw Error(`${signInAs.length} users need at least ${signInAs.length} testers. Add testers, or use fewer users.`);
+}
+
+function allRequestedUsers({ signInAs = [], customTesters = [] }: LaunchInput) {
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const name of [...signInAs, ...customTesters.map((tester) => tester.signInAs ?? '')]) {
+    const trimmed = name.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    names.push(trimmed);
+  }
+  return names;
+}
+
+function canonicalizeUsers(request: LaunchInput, canonicalByLower: Map<string, string>): LaunchInput {
+  const resolve = (name: string) => canonicalByLower.get(name.toLowerCase()) ?? name;
+  return {
+    ...request,
+    signInAs: request.signInAs?.map(resolve),
+    customTesters: request.customTesters?.map((tester) =>
+      tester.signInAs ? { ...tester, signInAs: resolve(tester.signInAs) } : tester,
+    ),
+  };
 }
 
 function assertModelUsable(model: ModelInfo | undefined): asserts model is ModelInfo {

@@ -4,6 +4,7 @@ import { RecordedFrames } from '../../components/FrameCanvas.tsx';
 import { PageStage } from '../../components/PageStage.tsx';
 import { Screenshot } from '../../components/Screenshot.tsx';
 import { SidePanel } from '../../components/SidePanel.tsx';
+import { TesterDetailsBar } from '../../components/TesterDetailsBar.tsx';
 import { useNow } from '../../components/useNow.ts';
 import { stageTag, stepText } from '../../lib/format.ts';
 import { indexById, isRunning, stepIndexAt } from '../../lib/select.ts';
@@ -53,6 +54,7 @@ export function ReplayView({ session }: { session: SessionSummary }) {
             Compare before / after
           </button>
         </div>
+        <TesterDetailsBar tester={tester} />
         {compare && steps[stepIndex - 1]?.screenshot && step?.screenshot ? (
           <div className="comparison">
             {[steps[stepIndex - 1]!, step].map((frame, index) => (

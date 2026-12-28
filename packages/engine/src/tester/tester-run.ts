@@ -44,6 +44,8 @@ export interface TesterRunOptions {
   settings: Settings;
   /** Instructions as typed. `session.instructions` is the masked copy that is stored. */
   instructions: string;
+  /** Unmasked per-tester task, if any. `tester.task` is the masked copy that is stored. */
+  task: string;
   adapter: HarnessAdapter;
   model: ModelInfo;
   engineUrl: string;
@@ -185,13 +187,13 @@ export class TesterRun {
   // ---------- starting ----------
 
   private openBrowserTab(browser: Browser) {
-    const { session, tester, settings, store } = this.options;
+    const { session, tester, settings, store, task } = this.options;
     const isRecording = () => !this.lifetime.signal.aborted && !this.isPaused;
     return openTab(browser, {
       targetUrl: session.targetUrl,
       viewport: tester,
       localOnly: settings.localOnly,
-      instructions: session.instructions,
+      instructions: [session.instructions, task].filter(Boolean).join('\n'),
       blockedPaths: session.blockedPaths,
       saveBodies: settings.saveBodies,
       maskSecrets: settings.maskSecrets,
@@ -277,10 +279,10 @@ export class TesterRun {
   }
 
   private async beginExploring() {
-    const { session, tester, instructions } = this.options;
+    const { session, tester, instructions, task } = this.options;
     this.setStatus('running', 'Starting exploration');
     const knowledge = this.guide.describeSessionKnowledge();
-    await this.harness!.prompt(firstPrompt(session, tester, instructions, knowledge, this.takeQueuedNotes()));
+    await this.harness!.prompt(firstPrompt(session, tester, instructions, knowledge, this.takeQueuedNotes(), task));
   }
 
   /** The model ended its turn without calling finish. */

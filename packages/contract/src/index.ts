@@ -30,7 +30,21 @@ export const VIEWPORTS: Record<ViewportName, { w: number; h: number }> = {
   tablet: { w: 768, h: 1024 },
   phone: { w: 390, h: 844 },
 };
-export const TESTER_NAMES = ['Wren', 'Otis', 'Juno', 'Pike', 'Sol', 'Mara'] as const;
+export const MAX_TESTERS = 12;
+export const TESTER_NAMES = [
+  'Wren',
+  'Otis',
+  'Juno',
+  'Pike',
+  'Sol',
+  'Mara',
+  'Finn',
+  'Nora',
+  'Bram',
+  'Cleo',
+  'Tove',
+  'Hale',
+] as const;
 
 // ---------- harnesses ----------
 export interface ModelInfo {
@@ -98,6 +112,20 @@ export interface TesterPlan {
   h: number;
   /** Name of the saved user it is signed in as. Absent = signed out. */
   signInAs?: string;
+  /** Specific task for this tester, in addition to or instead of shared instructions. */
+  task?: string;
+}
+
+/** Optional per-tester customization passed when launching a session. */
+export interface CustomTesterInput {
+  name?: string;
+  role?: string;
+  strategy?: Strategy;
+  viewport?: ViewportName;
+  /** Saved user name, or '' for signed out. Omit to follow session-level signInAs rotation. */
+  signInAs?: string;
+  /** Specific task for this tester. */
+  task?: string;
 }
 
 export type SessionTarget =
@@ -111,7 +139,7 @@ export interface LaunchInput {
   strategies: Strategy[];
   viewports: ViewportName[];
   modelRef: string;
-  testers: number; // 1..6
+  testers: number; // 1..12
   budgetUsd: number; // 1..25, enforced for billing 'api' and 'unknown'
   /** Session total over all testers: input, output and cached input. 100,000 to 100,000,000; null = no limit. */
   maxTokens: number | null;
@@ -123,6 +151,8 @@ export interface LaunchInput {
    * Launch refuses a name without a saved sign-in, and more users than testers. Absent or empty = signed out.
    */
   signInAs?: string[];
+  /** Per-tester overrides for name, role, strategy, viewport, sign-in and task. Length matches `testers`. */
+  customTesters?: CustomTesterInput[];
 }
 
 export interface LaunchPlan {
@@ -157,6 +187,8 @@ export interface Tester {
   signInAs?: string;
   /** ID of that user. A user that was removed and added again under the same name may be another account. */
   signInId?: string;
+  /** Specific task for this tester (stored copy is masked). */
+  task?: string;
   modelLabel: string;
   status: TesterStatus;
   /** Why it ended or is blocked, e.g. "Usage limit reached. Resets at 14:00." */

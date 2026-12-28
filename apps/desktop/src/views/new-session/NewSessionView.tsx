@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect } from 'react';
-import { type FormField, planTesters } from '../../lib/plan.ts';
+import { planTesters } from '../../lib/plan.ts';
 import { data } from '../../state/data-store.ts';
 import {
   effectiveTargetMode,
@@ -16,6 +16,7 @@ import { LaunchPanel } from './LaunchPanel.tsx';
 import { ModelPicker } from './ModelPicker.tsx';
 import { SignInFields } from './SignInFields.tsx';
 import { TargetFields } from './TargetFields.tsx';
+import { TesterRosterFields } from './TesterRosterFields.tsx';
 import { useLaunchPlan } from './useLaunchPlan.ts';
 
 export function NewSessionView() {
@@ -31,16 +32,17 @@ export function NewSessionView() {
   const input = toLaunchInput(formState);
   const plan = useLaunchPlan(input);
   // Until the engine has answered, Probe's own preview is shown.
-  const canPlan = formState.strategies.length > 0 && formState.viewports.length > 0;
+  const canPlan =
+    !!formState.customTesters?.length || (formState.strategies.length > 0 && formState.viewports.length > 0);
   const previewedTesters = canPlan
-    ? planTesters(formState.strategies, formState.viewports, input.testers, input.signInAs)
+    ? planTesters(input.strategies, input.viewports, input.testers, input.signInAs, input.customTesters)
     : [];
   const testers = canPlan && plan?.testers.length === input.testers ? plan.testers : previewedTesters;
   const targetName =
     effectiveTargetMode(formState, projects) === 'project'
       ? (selectedProject(formState, projects)?.name ?? '')
       : formState.url;
-  useEffect(() => pointAt(formState.problem?.field), [formState.problem]);
+  useEffect(() => pointAt(formState.problem), [formState.problem]);
   return (
     <form
       className="ask"
@@ -72,6 +74,7 @@ export function NewSessionView() {
           <TargetFields formState={formState} />
           <SignInFields formState={formState} />
           <InstructionsField formState={formState} />
+          <TesterRosterFields formState={formState} testers={testers} count={input.testers} />
           <ModelPicker formState={formState} />
           <details
             className="advanced"
@@ -101,13 +104,20 @@ export function NewSessionView() {
 }
 
 /** Brings the section that has to be corrected into view, with the focus in it. */
-function pointAt(field: FormField | null | undefined): void {
-  if (field === undefined) return;
-  if (field === null) {
+function pointAt(problem: FormState['problem']): void {
+  if (!problem) return;
+  if (!problem.field) {
     document.querySelector('.plan [role=alert]')?.scrollIntoView({ block: 'nearest' });
     return;
   }
-  const section = document.querySelector(`[data-field=${field}]`);
+  const taskField = document.querySelector<HTMLElement>(`[data-tester-task="${problem.testerIndex}"]`);
+  if (taskField) {
+    taskField.focus();
+    // The message is on the tester's card, below its task.
+    taskField.parentElement?.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  const section = document.querySelector(`[data-field=${problem.field}]`);
   const control =
     section?.querySelector<HTMLElement>('[aria-invalid=true]') ??
     section?.querySelector<HTMLElement>('input:enabled, textarea:enabled') ??

@@ -282,6 +282,23 @@ test('launch plan rules and form errors', () => {
   );
   assert.equal(planTesters(['exploratory'], ['phone'], 1)[0]!.viewport, 'phone');
   assert.equal(planTesters([], [], 6).length, 6);
+  assert.equal(planTesters(['exploratory'], ['desktop'], 8).length, 8);
+  assert.deepEqual(
+    planTesters(
+      ['exploratory', 'edge-cases'],
+      ['desktop', 'phone'],
+      2,
+      [],
+      [
+        { name: 'Aria', role: 'Security auditor', strategy: 'edge-cases', viewport: 'phone', task: 'Test auth flows' },
+        { name: 'Devon', role: 'Checkout QA', task: 'Verify coupon stacking' },
+      ],
+    ).map((t) => [t.name, t.role, t.strategy, t.viewport, t.task]),
+    [
+      ['Aria', 'Security auditor', 'edge-cases', 'phone', 'Test auth flows'],
+      ['Devon', 'Checkout QA', 'edge-cases', 'desktop', 'Verify coupon stacking'],
+    ],
+  );
   const f = {
     mode: 'url' as const,
     projectId: '',
@@ -303,6 +320,42 @@ test('launch plan rules and form errors', () => {
   assert.match(formProblem(g, true, false)!.message, /full URL/);
   assert.match(formProblem({ ...g, url: 'http://a' }, false, false)!.message, /model/);
   assert.equal(formProblem({ ...g, url: 'http://a' }, true, false), null);
+  assert.equal(
+    formProblem({ ...g, url: 'http://a', instructions: '', customTesters: [{ task: 'Check cart' }] }, true, false),
+    null,
+  );
+  assert.deepEqual(
+    formProblem(
+      {
+        ...g,
+        url: 'http://a',
+        instructions: '',
+        customTesters: [
+          { name: 'Aria', task: 'Check cart' },
+          { name: 'Devon', task: '' },
+        ],
+      },
+      true,
+      false,
+    ),
+    {
+      message: 'Write shared instructions, or add a task for Devon.',
+      field: 'testers',
+      testerIndex: 1,
+    },
+  );
+  assert.equal(
+    formProblem(
+      { ...g, url: 'http://a', strategies: [], viewports: [], customTesters: [{ task: 'Check cart' }] },
+      true,
+      false,
+    ),
+    null,
+  );
+  assert.equal(
+    formProblem({ ...g, url: 'http://a', customTesters: [{ task: 'Use password [masked]' }] }, true, false)?.field,
+    'testers',
+  );
   const masked = { ...g, url: 'http://a', instructions: 'Use password [masked]' };
   assert.match(formProblem(masked, true, false)!.message, /real value/);
   assert.equal(

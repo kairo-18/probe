@@ -26,11 +26,12 @@ export function createSession({
   usedNames,
 }: NewSessionRequest): SessionSummary {
   const instructions = maskUserText(input.instructions);
+  const firstTask = testerPlans.map((plan) => (plan.task ? maskUserText(plan.task) : '')).find(Boolean) ?? '';
   return {
     id: crypto.randomUUID(),
     projectId: project.id,
     projectName: project.name,
-    name: numberIfUsed(nameFromInstructions(instructions) || project.name, usedNames),
+    name: numberIfUsed(nameFromInstructions(instructions || firstTask) || project.name, usedNames),
     targetUrl,
     instructions,
     blockedPaths: input.blockedPaths,
@@ -72,6 +73,7 @@ export function numberIfUsed(name: string, usedNames: string[]) {
 function createTester(plan: TesterPlan, index: number, model: ModelInfo, createdAt: number): Tester {
   return {
     ...plan,
+    ...(plan.task ? { task: maskUserText(plan.task) } : {}),
     id: crypto.randomUUID(),
     index,
     modelLabel: model.label,
