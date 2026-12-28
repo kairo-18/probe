@@ -9,6 +9,7 @@ const UNNAMED_CONTAINER =
   /^- (generic|navigation|banner|main|list|listitem|menuitem|paragraph|contentinfo|text)( \[ref=(?:f\d+)?e\d+\])?:?$/;
 /** Lines, icons from icon fonts, and punctuation between links. */
 const DECORATION = /^- separator\b|^- (?:generic|text)\b[^:"]*: "?[\uE000-\uF8FF\s.,;|«»·•]+"?$/;
+const PURE_DECORATION = /^- separator\b|^- (?:generic|text)\b[^:"]*: "?[\uE000-\uF8FF\s]+"?$/;
 /** Text without a meaning of its own, unlike a heading, an alert or a status. */
 const PLAIN_TEXT = /^- (?:generic|text|strong|paragraph|label|\/placeholder)\b(?: \[[^\]]*\])*: (.+)$/;
 const ADDRESS = /^- \/url: "?(.*?)"?$/;
@@ -24,22 +25,24 @@ interface SnapshotLine {
 /**
  * Shortens an accessibility snapshot for the model: only usable elements keep their ref, and nothing is said twice.
  * With a previous snapshot, returns only what changed, unless that is most of the page.
+ * `keepsPunctuation` is for desktop apps: there a lone comma is more likely a key than something between links.
  */
-export function compactSnapshot(snapshot: string, previousSnapshot = '') {
-  const lines = simplifyLines(snapshot);
-  const previousLines = new Set(simplifyLines(previousSnapshot));
+export function compactSnapshot(snapshot: string, previousSnapshot = '', keepsPunctuation = false) {
+  const lines = simplifyLines(snapshot, keepsPunctuation);
+  const previousLines = new Set(simplifyLines(previousSnapshot, keepsPunctuation));
   const changedLines = lines.filter((line) => !previousLines.has(line));
   const showsOnlyChanges = previousSnapshot && changedLines.length < lines.length / 2;
   return truncate(showsOnlyChanges ? ['Changes:', ...changedLines] : lines);
 }
 
-function simplifyLines(snapshot: string) {
+function simplifyLines(snapshot: string, keepsPunctuation: boolean) {
+  const decoration = keepsPunctuation ? PURE_DECORATION : DECORATION;
   const lines = snapshot
     .split('\n')
     .map((line) => ({ text: markClickable(line.trim()), depth: line.length - line.trimStart().length }));
   // Containers go last: until then they show where the content of a control ends.
   const meaningfulLines = dropRepeatedText(joinAddresses(lines)).filter(
-    ({ text }) => text && !UNNAMED_CONTAINER.test(text) && !DECORATION.test(text),
+    ({ text }) => text && !UNNAMED_CONTAINER.test(text) && !decoration.test(text),
   );
   return shortenOptionLists(meaningfulLines).map(({ text }) =>
     isUsable(text) ? text : text.replace(/ \[ref=(?:f\d+)?e\d+\]/, ''),
