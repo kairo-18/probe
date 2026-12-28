@@ -1,5 +1,7 @@
 # Implementation roadmap
 
+For native Android development builds, start with the [consolidated Android plan](MOBILE-ANDROID.md). The phases below describe the web product.
+
 Tracks: **E** engine (Codex), **U** desktop UI (Claude Code), **I** contract, fixture, shell, evaluation, integration (lead). U builds against a mock client of the contract, so E and U run in parallel.
 
 | Phase | Track | Delivers | Accepted when |
