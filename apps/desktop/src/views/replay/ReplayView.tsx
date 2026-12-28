@@ -11,7 +11,7 @@ import { data } from '../../state/data-store.ts';
 import { player } from '../../state/player.ts';
 import { recordingEnd } from '../../state/selection.ts';
 import { useStore } from '../../state/store.ts';
-import { isRightPanelOpen, ui } from '../../state/ui.ts';
+import { isRightPanelOpen, toggleRightPanel, ui } from '../../state/ui.ts';
 import { PlaybackControls } from './PlaybackControls.tsx';
 import { RecordingLanes } from './RecordingLanes.tsx';
 import { StepInspector } from './StepInspector.tsx';
@@ -25,6 +25,7 @@ export function ReplayView({ session }: { session: SessionSummary }) {
   const detail = useStore(data, (state) => state.details[session.id])!;
   const testerIndex = useStore(ui, (state) => Math.min(state.testerIndex, session.testers.length - 1));
   const showInspector = useStore(ui, (state) => !state.isNarrow || isRightPanelOpen(state));
+  const isNarrow = useStore(ui, (state) => state.isNarrow);
   useNow(isRunning(session));
   const end = recordingEnd(session);
   const findings = useMemo(() => indexById(detail.findings), [detail.findings]);
@@ -37,8 +38,8 @@ export function ReplayView({ session }: { session: SessionSummary }) {
   const description = step ? (finding?.note ?? stageTag(tester.name, step)) : '';
   const noStepText = tester.name + ' has not taken a step yet';
   return (
-    <div style={{ flex: 1, minHeight: 0, minWidth: 0, display: 'flex', position: 'relative' }}>
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+    <div className="replay" style={{ flex: 1, minHeight: 0, minWidth: 0, display: 'flex' }}>
+      <div style={{ flex: 1, minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 14px' }}>
           <strong className="e" style={{ flex: 1 }}>
             {step ? stepText(step) : noStepText}
@@ -74,7 +75,7 @@ export function ReplayView({ session }: { session: SessionSummary }) {
             ))}
           </div>
         ) : (
-          <div style={{ flex: 1, minHeight: 160, background: 'var(--well)', padding: 14 }}>
+          <div className="replay-picture" style={{ flex: 1, background: 'var(--well)', padding: 14 }}>
             <PageStage
               key={tester.id}
               w={tester.w}
@@ -107,6 +108,11 @@ export function ReplayView({ session }: { session: SessionSummary }) {
       </div>
       {showInspector && (
         <SidePanel label="Events and inspector" resizerLabel="Resize inspector">
+          {isNarrow && (
+            <button className="g" style={{ alignSelf: 'flex-end', flex: 'none' }} onClick={toggleRightPanel}>
+              Close inspector
+            </button>
+          )}
           <StepList
             steps={steps}
             currentIndex={steps.length ? stepIndex : -1}

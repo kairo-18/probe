@@ -21,7 +21,7 @@ export function SignInFields({ formState }: { formState: FormState }) {
   const projects = useStore(data, (state) => state.projects);
   const project = signInProject(formState, projects);
   return (
-    <FormSection title="Sign-in">
+    <FormSection title="Sign-in" field="signIn">
       {project?.signIns.map((user) => (
         <SavedUser
           key={user.id}

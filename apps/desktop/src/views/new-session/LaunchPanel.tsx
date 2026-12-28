@@ -81,7 +81,7 @@ export function LaunchPanel({ formState, input, model, plan, testers, targetName
         </pre>
       </details>
       <span style={{ flex: 1 }} />
-      {problem && (
+      {problem && !problem.field && (
         <div role="alert" style={{ color: 'var(--warn)', overflowWrap: 'anywhere' }}>
           {problem.message}
         </div>

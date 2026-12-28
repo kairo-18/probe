@@ -12,10 +12,11 @@ const AXES: Record<PanelSizeKey, { isHorizontal: boolean; direction: 1 | -1 }> =
 };
 
 /** Divider: drag, or arrow keys in the divider's own direction. */
-export function Resizer({ size, label }: { size: PanelSizeKey; label: string }) {
-  const value = useStore(ui, (state) => state[size]);
+export function Resizer({ size, label, maxSize }: { size: PanelSizeKey; label: string; maxSize?: number }) {
   const { isHorizontal, direction } = AXES[size];
-  const { min, max } = PANEL_LIMITS[size];
+  const { min, max: limit } = PANEL_LIMITS[size];
+  const max = Math.max(min, Math.min(limit, maxSize ?? limit));
+  const value = useStore(ui, (state) => Math.min(state[size], max));
   const resize = (newSize: number) => ui.set({ [size]: Math.max(min, Math.min(max, newSize)) });
 
   const startDrag = (event: PointerEvent<HTMLElement>) => {
@@ -24,24 +25,22 @@ export function Resizer({ size, label }: { size: PanelSizeKey; label: string }) 
     const pointerPosition = (pointer: { clientX: number; clientY: number }) =>
       isHorizontal ? pointer.clientX : pointer.clientY;
     const startPosition = pointerPosition(event);
-    const startSize = ui.get()[size];
 
     const app = event.currentTarget.closest('.pb');
     const cursorClass = isHorizontal ? 'resizing-x' : 'resizing-y';
     app?.classList.add(cursorClass);
     trackPointer(
-      (pointer) => resize(startSize + direction * (pointerPosition(pointer) - startPosition)),
+      (pointer) => resize(value + direction * (pointerPosition(pointer) - startPosition)),
       () => app?.classList.remove(cursorClass),
     );
   };
 
   const sizeForKey = (key: string): number | null => {
-    const current = ui.get()[size];
     switch (key) {
       case isHorizontal ? 'ArrowLeft' : 'ArrowUp':
-        return current - direction * KEYBOARD_STEP;
+        return value - direction * KEYBOARD_STEP;
       case isHorizontal ? 'ArrowRight' : 'ArrowDown':
-        return current + direction * KEYBOARD_STEP;
+        return value + direction * KEYBOARD_STEP;
       case 'Home':
         return min;
       case 'End':

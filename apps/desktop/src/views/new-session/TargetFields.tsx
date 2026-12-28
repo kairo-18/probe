@@ -32,7 +32,9 @@ export function TargetFields({ formState }: { formState: FormState }) {
       />
       {mode === 'project' && <ProjectList projects={projects} selected={selectedProject(formState, allProjects)} />}
       {mode === 'create' && <NewProjectFields formState={formState} />}
-      {mode === 'url' && <UrlField label="Application URL" url={formState.url} />}
+      {mode === 'url' && (
+        <UrlField label="Application URL" url={formState.url} invalid={formState.problem?.field === 'target'} />
+      )}
     </FormSection>
   );
 }
@@ -76,6 +78,7 @@ const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) 
 
 function NewProjectFields({ formState }: { formState: FormState }) {
   const { newName, newPath, newStartCommand, url } = formState;
+  const invalidTarget = formState.problem?.field === 'target';
   /** The folder's name is a good name for the project, unless there is one already. */
   const chooseFolder = (path: string) => editForm({ newPath: path, ...(newName ? {} : { newName: folderName(path) }) });
   return (
@@ -85,6 +88,7 @@ function NewProjectFields({ formState }: { formState: FormState }) {
         <input
           className="in"
           value={newName}
+          aria-invalid={invalidTarget && !newName.trim()}
           onChange={(event) => editForm({ newName: event.target.value })}
           placeholder="skerry-kiosk"
         />
@@ -98,14 +102,19 @@ function NewProjectFields({ formState }: { formState: FormState }) {
           onChange={(event) => editForm({ newStartCommand: event.target.value })}
         />
       </label>
-      <UrlField label="App URL" url={url} />
+      <UrlField label="App URL" url={url} invalid={invalidTarget && !!newName.trim()} />
     </div>
   );
 }
 
-const UrlField = ({ label, url }: { label: string; url: string }) => (
+const UrlField = ({ label, url, invalid }: { label: string; url: string; invalid: boolean }) => (
   <label className="lb">
     {label}
-    <input className="in m" value={url} onChange={(event) => editForm({ url: event.target.value })} />
+    <input
+      className="in m"
+      value={url}
+      aria-invalid={invalid}
+      onChange={(event) => editForm({ url: event.target.value })}
+    />
   </label>
 );

@@ -70,47 +70,48 @@ export function LiveView({ session }: { session: SessionSummary }) {
         {canRun(tester) && !showAllTesters && pinnedStep === null && (
           <ActivityLine tester={tester} lastStep={steps[lastStep]} />
         )}
-        <div
-          {...tabs.panel}
-          style={{
-            flex: 1,
-            minHeight: 160,
-            background: 'var(--well)',
-            padding: 14,
-            display: 'flex',
-            gap: 12,
-            position: 'relative',
-          }}
-        >
-          {showAllTesters ? (
-            <AllTestersStage
-              session={session}
-              selectedIndex={testerIndex}
-              stepsByTester={detail.events}
-              findings={findings}
-            />
-          ) : (
-            <div key={tester.id} style={{ flex: 1, minWidth: 0 }}>
-              <TesterStage
+        <div {...tabs.panel} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+          <div
+            style={{
+              flex: 1,
+              minHeight: 0,
+              background: 'var(--well)',
+              padding: 14,
+              display: 'flex',
+              gap: 12,
+              position: 'relative',
+            }}
+          >
+            {showAllTesters ? (
+              <AllTestersStage
                 session={session}
-                tester={tester}
-                step={step}
-                finding={findings.get(step?.findingId ?? '')}
-                lastPointed={steps.findLast((candidate) => candidate.pointer)}
-                isPinned={pinnedStep !== null}
-                showTag
+                selectedIndex={testerIndex}
+                stepsByTester={detail.events}
+                findings={findings}
               />
-            </div>
+            ) : (
+              <div key={tester.id} style={{ flex: 1, minWidth: 0 }}>
+                <TesterStage
+                  session={session}
+                  tester={tester}
+                  step={step}
+                  finding={findings.get(step?.findingId ?? '')}
+                  lastPointed={steps.findLast((candidate) => candidate.pointer)}
+                  isPinned={pinnedStep !== null}
+                  showTag
+                />
+              </div>
+            )}
+          </div>
+          {showDock && (
+            <ActivityDock
+              tester={tester}
+              consoleEntries={detail.console[tester.id] ?? NONE}
+              requests={detail.network[tester.id] ?? NONE}
+              upToStep={shownStepNumber}
+            />
           )}
         </div>
-        {showDock && (
-          <ActivityDock
-            tester={tester}
-            consoleEntries={detail.console[tester.id] ?? NONE}
-            requests={detail.network[tester.id] ?? NONE}
-            upToStep={shownStepNumber}
-          />
-        )}
       </div>
       {showTimeline && (
         <TimelinePanel session={session} tester={tester} steps={steps} findings={findings} steers={steers} />

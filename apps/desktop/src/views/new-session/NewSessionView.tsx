@@ -102,10 +102,18 @@ export function NewSessionView() {
 
 /** Brings the section that has to be corrected into view, with the focus in it. */
 function pointAt(field: FormField | null | undefined): void {
-  if (!field) return;
+  if (field === undefined) return;
+  if (field === null) {
+    document.querySelector('.plan [role=alert]')?.scrollIntoView({ block: 'nearest' });
+    return;
+  }
   const section = document.querySelector(`[data-field=${field}]`);
-  const control = section?.querySelector<HTMLElement>('input, textarea, button[aria-pressed=true], button');
+  const control =
+    section?.querySelector<HTMLElement>('[aria-invalid=true]') ??
+    section?.querySelector<HTMLElement>('input:enabled, textarea:enabled') ??
+    section?.querySelector<HTMLElement>('button:enabled');
   control?.focus();
+  section?.scrollIntoView({ block: 'nearest' });
 }
 
 const wholeForm = (formState: FormState) => formState;
