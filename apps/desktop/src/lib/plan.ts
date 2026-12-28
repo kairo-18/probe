@@ -3,6 +3,7 @@ import {
   VIEWPORTS,
   type Billing,
   type LaunchInput,
+  type SessionTarget,
   type Strategy,
   type TesterPlan,
   type ViewportName,
@@ -103,9 +104,11 @@ const subscriptionName = (billingLabel: string): string =>
   /subscription|plan/i.test(billingLabel) ? billingLabel.replace(/^your /i, '') : billingLabel + ' subscription';
 
 export interface FormValues {
-  mode: 'project' | 'create' | 'url';
+  mode: SessionTarget['mode'];
   projectId: string;
   url: string;
+  /** Of the desktop app to test. */
+  appPath: string;
   newName: string;
   newPath: string;
   newStartCommand: string;
@@ -142,9 +145,13 @@ export const maskedTextError = (instructions: string): string =>
     ? 'Replace “[masked]” in the instructions with the real value, or remove it. Probe does not store passwords.'
     : '';
 
-export function targetError(form: Pick<FormValues, 'mode' | 'newName' | 'url'>, projectExists: boolean): string {
+export function targetError(
+  form: Pick<FormValues, 'mode' | 'newName' | 'url' | 'appPath'>,
+  projectExists: boolean,
+): string {
   if (form.mode === 'project' && !projectExists) return 'Choose a project, or add a new one.';
   if (form.mode === 'create' && !form.newName.trim()) return 'Name the new project.';
+  if (form.mode === 'electron') return form.appPath.trim() ? '' : 'Choose the Electron app to test.';
   if (form.mode !== 'project' && !/^https?:\/\/[^\s/]+/.test(form.url.trim()))
     return 'Enter a full URL, such as http://localhost:3000.';
   return '';

@@ -288,6 +288,7 @@ test('launch plan rules and form errors', () => {
     url: 'localhost',
     newName: '',
     newPath: '',
+    appPath: '',
     newStartCommand: '',
     instructions: '',
     strategies: [],

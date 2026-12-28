@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('probe', {
   engine: () => ipcRenderer.invoke('engine'),
   onEngine: listenOn('engine'),
   chooseFolder: () => ipcRenderer.invoke('choose-folder'),
+  chooseApp: () => ipcRenderer.invoke('choose-app'),
   chooseFile: () => ipcRenderer.invoke('choose-file'),
   copy: (text: string) => ipcRenderer.invoke('copy', text),
   reveal: (path: string) => ipcRenderer.invoke('reveal', path),

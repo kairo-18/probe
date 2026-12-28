@@ -1,0 +1,7 @@
+{
+  "bugs": [
+    { "id": "J1", "title": "The number of notes still to do includes notes that are done", "severity": "Medium", "keywords": ["count", "still to do"] },
+    { "id": "J2", "title": "The sort order is lost when the window is loaded again", "severity": "Medium", "keywords": ["sort", "order"] },
+    { "id": "J3", "title": "A note longer than 40 characters is accepted", "severity": "Medium", "keywords": ["40", "character", "long"] }
+  ]
+}

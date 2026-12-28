@@ -41,7 +41,7 @@ async function runCommand(command: string | undefined, argument: string | undefi
   if (command === 'findings') return printFindings(context);
   if (command === 'verify' && argument) return verifyFinding(context, argument);
   if (command === 'sign-in' && argument) return saveSignIn(context, argument);
-  if (command === 'run' && argument) return runSession(context, argument);
+  if (command === 'run' && (argument || context.options.electron)) return runSession(context, argument);
   throw Error(USAGE);
 }
 

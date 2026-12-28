@@ -10,6 +10,7 @@ import type {
 import type { BrowserTab } from '../browser/browser-tab.ts';
 import { explainFalseChecks } from '../browser/bug-checks.ts';
 import { pinAmbiguousChecks } from '../browser/pin-checks.ts';
+import { isElectronAddress } from '../electron/electron-address.ts';
 import { isDuplicate, isSimilar } from '../findings/duplicates.ts';
 import { describeEvidence } from '../findings/evidence.ts';
 import type { LongerRepro } from '../findings/replay-verification.ts';
@@ -95,7 +96,9 @@ export class BugReporter {
 
   /** The reproduction from the very first page, for a tester that left out what the bug needs, such as a filled cart. */
   private findLongerRepro(actions: ReplayAction[]): LongerRepro | undefined {
-    const { history, tab } = this.options;
+    const { history, tab, session } = this.options;
+    // `open` starts a desktop app from scratch, so nothing before it can matter.
+    if (isElectronAddress(session.targetUrl)) return undefined;
     const allActions = history.allActions();
     const isLonger = allActions.length > actions.length && allActions.length <= MAX_LONGER_REPRO_ACTIONS;
     if (!isLonger) return undefined;

@@ -1,4 +1,3 @@
-import type { Browser } from 'playwright-core';
 import type {
   ExplorationMap,
   Finding,
@@ -9,7 +8,7 @@ import type {
   SteerNote,
   Tester,
 } from '@probe/contract';
-import { type BrowserTab, openTab } from '../browser/browser-tab.ts';
+import type { BrowserTab, OpenTarget } from '../browser/browser-tab.ts';
 import type { UnusedControls } from '../exploration/unused-controls.ts';
 import type { HarnessAdapter, HarnessSession } from '../harness/harness-adapter.ts';
 import type { BrowserState } from '../browser/browser-state.ts';
@@ -47,7 +46,7 @@ export interface TesterRunOptions {
   adapter: HarnessAdapter;
   model: ModelInfo;
   engineUrl: string;
-  getBrowser: () => Promise<Browser>;
+  openTarget: OpenTarget;
   publishFrame: (testerId: string, jpeg: Buffer) => void;
   publishAction: (sessionId: string, action: StartedAction) => void;
   readSignInState: () => BrowserState | undefined;
@@ -111,10 +110,7 @@ export class TesterRun {
 
   async start() {
     const { signal } = this.lifetime;
-    const browser = await this.options.getBrowser();
-    if (signal.aborted) return;
-
-    const tab = await this.openBrowserTab(browser);
+    const tab = await this.openTab();
     this.tab = tab;
     if (signal.aborted) return tab.close();
     this.prepareSteps(tab);
@@ -184,10 +180,10 @@ export class TesterRun {
 
   // ---------- starting ----------
 
-  private openBrowserTab(browser: Browser) {
+  private openTab() {
     const { session, tester, settings, store } = this.options;
     const isRecording = () => !this.lifetime.signal.aborted && !this.isPaused;
-    return openTab(browser, {
+    return this.options.openTarget({
       targetUrl: session.targetUrl,
       viewport: tester,
       localOnly: settings.localOnly,
@@ -254,7 +250,7 @@ export class TesterRun {
     const { signal } = this.lifetime;
     return adapter.start({
       model,
-      systemPrompt: systemPrompt(tester),
+      systemPrompt: systemPrompt(tester, this.session.targetUrl),
       title: 'Probe ' + tester.name,
       mcpUrl: engineUrl + '/mcp/' + this.mcpToken,
       mcpToken: this.mcpToken,

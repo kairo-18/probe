@@ -155,7 +155,7 @@ async function checkFailedRetry(dataDir: string, findingId: string) {
     const fail = async () => {
       throw Error('Browser unavailable');
     };
-    const services = { store, shutdown, projectServers, getBrowser: fail };
+    const services = { store, shutdown, projectServers, getBrowser: fail, openTarget: fail };
     const signIns = new SavedSignIns({ ...services, readKey: fail, openVisibleBrowser: fail });
     const queue = new VerificationQueue({ ...services, signIns, isSessionActive: () => false });
     const request = { findingId, maskedValues: ['secret'] };

@@ -1,4 +1,3 @@
-import type { Browser } from 'playwright-core';
 import type {
   Finding,
   Project,
@@ -9,15 +8,15 @@ import type {
   Settings,
   StartedAction,
 } from '@probe/contract';
+import type { OpenTarget } from '../browser/browser-tab.ts';
 import { emptyMap } from '../exploration/exploration-map.ts';
 import type { HarnessRegistry } from '../harness/harness-registry.ts';
-import { assertUrlInScope } from '../safety/network-scope.ts';
 import type { Store } from '../storage/store.ts';
 import type { AcceptedReport } from '../tester/bug-reporter.ts';
 import { ActiveSession } from './active-session.ts';
 import { createLaunchPlan } from './launch-plan.ts';
 import { createSession } from './new-session.ts';
-import { findOrCreateProject, resolveTargetUrl } from '../projects/target-project.ts';
+import { assertTargetUsable, findOrCreateProject, resolveTargetUrl } from '../projects/target-project.ts';
 import type { SavedSignIns } from '../sign-in/saved-sign-ins.ts';
 import { findSavedUsers } from '../shared/sign-in-users.ts';
 import type { ProjectServers } from '../projects/project-servers.ts';
@@ -32,7 +31,7 @@ export interface SessionManagerOptions {
   /** Replaces the setting for this engine, e.g. from the command line. */
   verifyReplays?: Settings['verifyReplays'];
   getEngineUrl: () => string;
-  getBrowser: () => Promise<Browser>;
+  openTarget: OpenTarget;
   publishFrame: (testerId: string, jpeg: Buffer) => void;
   publishAction: (sessionId: string, action: StartedAction) => void;
   verifyFinding: (report: AcceptedReport) => Promise<Finding>;
@@ -63,7 +62,7 @@ export class SessionManager {
     const settings = this.readSettings();
     const model = await harnesses.findModel(request.modelRef);
     assertModelUsable(model);
-    await assertUrlInScope(targetUrl, settings.localOnly);
+    await assertTargetUsable(targetUrl, settings.localOnly, request);
     shutdown.throwIfAborted();
 
     const project = findOrCreateProject(store, request.target, request.signInAs);
@@ -152,7 +151,7 @@ export class SessionManager {
     session: SessionSummary,
     { input, model, settings }: { input: LaunchInput; model: ModelInfo; settings: Settings },
   ) {
-    const { store, harnesses, projectServers, getEngineUrl, getBrowser, publishFrame, publishAction, verifyFinding } =
+    const { store, harnesses, projectServers, getEngineUrl, openTarget, publishFrame, publishAction, verifyFinding } =
       this.options;
     const map = emptyMap();
     store.createSessionStorage(session.id, settings.recordingsDir, map);
@@ -166,7 +165,7 @@ export class SessionManager {
         model,
         adapter: harnesses.adapterFor(model.harness),
         engineUrl: getEngineUrl(),
-        getBrowser,
+        openTarget,
         publishFrame,
         publishAction,
         verifyFinding,

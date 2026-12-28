@@ -130,7 +130,8 @@ function isPageBlank(page: Page) {
 /** Supports a plain part of the address, or `^`, `$` and `.*`. Not a full regular expression, which a page could abuse. */
 function addressMatches(url: string, pattern: string) {
   if (/[(){}+|]/.test(pattern)) throw Error('Use a path substring or simple ^path.*$ pattern');
-  const address = url.slice(new URL(url).origin.length);
+  const { protocol, host } = new URL(url);
+  const address = url.slice(`${protocol}//${host}`.length);
   const literals = pattern
     .replace(/^\^|\$$/g, '')
     .replace(/\\([/?])/g, '$1')

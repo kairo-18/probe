@@ -1,0 +1,10 @@
+{
+  "name": "@probe/fixture-jot",
+  "productName": "Jot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A small Electron app with seeded bugs: notes, a preferences window and an export dialog",
+  "main": "main.cjs",
+  "scripts": { "start": "electron ." },
+  "devDependencies": { "electron": "45.8.2" }
+}

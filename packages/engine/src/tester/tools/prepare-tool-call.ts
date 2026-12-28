@@ -2,6 +2,7 @@ import type { Locator as PageElement } from 'playwright-core';
 import type { Box, ReplayAction } from '@probe/contract';
 import type { BrowserTab } from '../../browser/browser-tab.ts';
 import { findCoveringElement, measureBox, scrollsSideways } from '../../browser/elements.ts';
+import { isElectronAddress } from '../../electron/electron-address.ts';
 import { resolveSnapshotRef } from '../../browser/snapshot-refs.ts';
 import { isForbiddenDestructiveControl } from '../../safety/destructive-controls.ts';
 import { type ActionInput, TOOLS } from './tool-definitions.ts';
@@ -53,6 +54,8 @@ export async function prepareToolCall(
 
 /** Recorded paths are relative, so that a finding can be replayed against another deployment. */
 function toPathOnTarget(address: string, targetUrl: string) {
+  // A desktop app has no address to open: it starts at its first window.
+  if (isElectronAddress(targetUrl)) return '/';
   const target = new URL(targetUrl);
   const destination = new URL(address, target);
   if (destination.origin !== target.origin) throw Error('Blocked outside target origin');

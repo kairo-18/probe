@@ -5,6 +5,8 @@ export interface ProbeBridge {
   /** The engine restarted with a new address or token. */
   onEngine(listener: (address: { url: string; token: string }) => void): void;
   chooseFolder(): Promise<string | null>;
+  /** A folder or, on macOS, an app. */
+  chooseApp(): Promise<string | null>;
   chooseFile(): Promise<string | null>;
   copy(text: string): Promise<void>;
   reveal(path: string): Promise<void>;

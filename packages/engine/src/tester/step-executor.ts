@@ -16,7 +16,7 @@ import type { ActivityLogs } from '../browser/page-activity.ts';
 import type { KeyPresses } from '../browser/repeated-key.ts';
 import type { UnusedControls } from '../exploration/unused-controls.ts';
 import { recordVisit } from '../exploration/exploration-map.ts';
-import { pagePath, routeKey } from '../exploration/page-identity.ts';
+import { isAppPage, pagePath, routeKey } from '../exploration/page-identity.ts';
 import { isSecretCardNumber } from '../safety/card-numbers.ts';
 import { learnTypedSecret } from '../safety/typed-secrets.ts';
 import { wrapUntrusted } from '../safety/untrusted-content.ts';
@@ -325,7 +325,7 @@ export class StepExecutor {
   }
 
   private recordPageVisit(pageSummary: PageSummary | null, finding?: Finding) {
-    if (!pageSummary || !this.isOnWebPage()) return null;
+    if (!pageSummary || !this.isOnAppPage()) return null;
     const { map, tab, history } = this.options;
     const { mask } = tab;
     return recordVisit(map, {
@@ -353,7 +353,7 @@ export class StepExecutor {
     if (outcome.report) this.symptoms.markReported(outcome.report.finding);
     this.trackControls(step, outcome, pathBefore);
 
-    if (!this.isOnWebPage()) return;
+    if (!this.isOnAppPage()) return;
     guide.currentRoute = tab.mask.maskText(routeKey(this.currentPath()));
     if (step.toolName !== 'report_bug' && step.toolName !== 'finish') outcome.advice += guide.countStepOnPage();
   }
@@ -368,7 +368,7 @@ export class StepExecutor {
         toolName: step.toolName,
         sentData: this.activityDuring(step).network.some((request) => request.method !== 'GET'),
       });
-    if (this.isOnWebPage()) unusedControls.see(tab.mask.maskText(this.currentPath()), this.snapshot);
+    if (this.isOnAppPage()) unusedControls.see(tab.mask.maskText(this.currentPath()), this.snapshot);
   }
 
   /** Probe's words come first. Everything the page can influence goes into the untrusted block. */
@@ -504,8 +504,8 @@ export class StepExecutor {
     return pagePath(this.options.tab.page.url());
   }
 
-  private isOnWebPage() {
-    return this.options.tab.page.url().startsWith('http');
+  private isOnAppPage() {
+    return isAppPage(this.options.tab.page.url());
   }
 
   private throwIfStopped() {

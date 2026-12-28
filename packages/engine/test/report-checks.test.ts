@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import test, { type TestContext } from 'node:test';
 import type { Finding } from '@probe/contract';
+import { openTab } from '../src/browser/browser-tab.ts';
 import { launchBrowser } from '../src/browser/launch-browser.ts';
 import { verifyByReplay } from '../src/findings/replay-verification.ts';
 import type { CallTool } from '../src/testing/scripted-harness.ts';
@@ -150,7 +151,7 @@ test('requests from before the reported steps do not count in a completed repro'
       replays: { planned: 3, completed: 0, reproduced: 0 },
       viewport: { w: 800, h: 600 },
     } as unknown as Finding;
-    return verifyByReplay(browser, {
+    return verifyByReplay((options) => openTab(browser, options), {
       finding,
       targetUrl,
       localOnly: true,

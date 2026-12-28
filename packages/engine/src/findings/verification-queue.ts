@@ -1,5 +1,5 @@
-import type { Browser } from 'playwright-core';
 import type { Finding, ReplayAction, SessionSummary } from '@probe/contract';
+import type { OpenTarget } from '../browser/browser-tab.ts';
 import { assertUrlInScope } from '../safety/network-scope.ts';
 import type { ProjectServers } from '../projects/project-servers.ts';
 import type { Store } from '../storage/store.ts';
@@ -13,7 +13,7 @@ export interface VerificationQueueOptions {
   projectServers: ProjectServers;
   signIns: SavedSignIns;
   shutdown: AbortSignal;
-  getBrowser: () => Promise<Browser>;
+  openTarget: OpenTarget;
   isSessionActive: (sessionId: string) => boolean;
 }
 
@@ -85,7 +85,7 @@ export class VerificationQueue {
 
   private async replay(request: VerificationRequest, session: SessionSummary) {
     const { finding, actions, longerRepro, otherUrl, regression } = request;
-    const { store, signIns, shutdown, getBrowser } = this.options;
+    const { store, signIns, shutdown, openTarget } = this.options;
     const isSaved = !otherUrl && !regression;
     const targetUrl = otherUrl || session.targetUrl;
     try {
@@ -96,7 +96,7 @@ export class VerificationQueue {
       const signInState = tester?.signInAs
         ? await signIns.readWorkingState(session.projectId, tester, targetUrl)
         : undefined;
-      return await verifyByReplay(await getBrowser(), {
+      return await verifyByReplay(openTarget, {
         finding,
         targetUrl,
         localOnly: store.settings.localOnly,

@@ -5,6 +5,7 @@ import {
   effectiveTargetMode,
   form,
   type FormState,
+  isDesktopTarget,
   launchSession,
   selectedModel,
   selectedProject,
@@ -31,15 +32,18 @@ export function NewSessionView() {
   const input = toLaunchInput(formState);
   const plan = useLaunchPlan(input);
   // Until the engine has answered, Probe's own preview is shown.
-  const canPlan = formState.strategies.length > 0 && formState.viewports.length > 0;
+  const canPlan = formState.strategies.length > 0 && input.viewports.length > 0;
   const previewedTesters = canPlan
-    ? planTesters(formState.strategies, formState.viewports, input.testers, input.signInAs)
+    ? planTesters(formState.strategies, input.viewports, input.testers, input.signInAs)
     : [];
   const testers = canPlan && plan?.testers.length === input.testers ? plan.testers : previewedTesters;
+  const isDesktop = isDesktopTarget(formState, projects);
   const targetName =
     effectiveTargetMode(formState, projects) === 'project'
       ? (selectedProject(formState, projects)?.name ?? '')
-      : formState.url;
+      : formState.mode === 'electron'
+        ? formState.appPath
+        : formState.url;
   useEffect(() => pointAt(formState.problem?.field), [formState.problem]);
   return (
     <form
@@ -70,7 +74,7 @@ export function NewSessionView() {
             </strong>
           )}
           <TargetFields formState={formState} />
-          <SignInFields formState={formState} />
+          {!isDesktop && <SignInFields formState={formState} />}
           <InstructionsField formState={formState} />
           <ModelPicker formState={formState} />
           <details
@@ -81,7 +85,7 @@ export function NewSessionView() {
             <summary>Advanced settings</summary>
             <div style={{ display: 'grid', gap: 24, marginTop: 20 }}>
               <StrategyFields formState={formState} />
-              <ViewportFields formState={formState} />
+              {!isDesktop && <ViewportFields formState={formState} />}
               <LimitFields formState={formState} input={input} billing={model?.billing ?? null} />
             </div>
           </details>

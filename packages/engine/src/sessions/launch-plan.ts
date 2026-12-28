@@ -8,6 +8,7 @@ import {
   type ViewportName,
   VIEWPORTS,
 } from '@probe/contract';
+import { isElectronAddress, toAppPath } from '../electron/electron-address.ts';
 import { shellQuote } from '../shared/shell-quote.ts';
 
 /** Rough price of one tester for one minute on an API key. */
@@ -22,8 +23,10 @@ const ROLES: Record<Strategy, string> = {
 
 /** What a launch with this input would do. Nothing starts. */
 export function createLaunchPlan(input: LaunchInput, targetUrl: string, model?: ModelInfo): LaunchPlan {
+  // The window of a desktop app has one size for all testers: phones and tablets do not run it.
+  const viewports: ViewportName[] = isElectronAddress(targetUrl) ? ['desktop'] : input.viewports;
   return {
-    testers: Array.from({ length: input.testers }, (_, index) => planTester(input, index)),
+    testers: Array.from({ length: input.testers }, (_, index) => planTester({ ...input, viewports }, index)),
     estimateUsd: model?.billing === 'api' ? estimateCost(input) : null,
     command: equivalentCommand(input, targetUrl),
   };
@@ -73,15 +76,16 @@ function equivalentCommand(input: LaunchInput, targetUrl: string) {
   const { target, instructions, modelRef, testers, strategies, viewports, maxMinutes, budgetUsd, maxTokens, signInAs } =
     input;
   const { blockedPaths = [] } = input;
+  const isDesktopApp = isElectronAddress(targetUrl);
   return [
-    `probe run ${shellQuote(targetUrl)}`,
+    isDesktopApp ? `probe run --electron ${shellQuote(toAppPath(targetUrl))}` : `probe run ${shellQuote(targetUrl)}`,
     // Another project on this address may have a user with the same name.
-    ...(target.mode === 'project' ? [`--project=${shellQuote(target.projectId)}`] : []),
+    ...(target.mode === 'project' && !isDesktopApp ? [`--project=${shellQuote(target.projectId)}`] : []),
     `--instructions=${shellQuote(instructions)}`,
     `--model ${shellQuote(modelRef)}`,
     `--testers ${testers}`,
     `--strategy ${strategies.join(',')}`,
-    `--viewport ${viewports.join(',')}`,
+    ...(isDesktopApp ? [] : [`--viewport ${viewports.join(',')}`]),
     `--max-minutes ${maxMinutes}`,
     `--budget ${budgetUsd}`,
     `--max-tokens ${maxTokens ?? 'none'}`,

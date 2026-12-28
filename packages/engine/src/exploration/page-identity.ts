@@ -1,8 +1,15 @@
 const HASH_ROUTE = /^#!?\/./;
 
+/** False for the empty page of a new tab and the browser's own error page. */
+export function isAppPage(url: string) {
+  return !/^(?:about|chrome|chrome-error|devtools):/.test(url);
+}
+
 /** Path of a page, with the route of apps that keep it behind "#/". */
 export function pagePath(url: string) {
-  const { pathname, hash } = new URL(url);
+  const { protocol, pathname: fullPath, hash } = new URL(url);
+  // A page of a desktop app can be a file. Where the app is installed is not part of its identity.
+  const pathname = protocol === 'file:' ? fullPath.slice(fullPath.lastIndexOf('/')) : fullPath;
   return pathname + (HASH_ROUTE.test(hash) ? hash : '');
 }
 

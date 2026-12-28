@@ -1,5 +1,6 @@
 import { stripVTControlCharacters } from 'node:util';
 import type { Finding } from '@probe/contract';
+import { toElectronAddress } from '../electron/electron-address.ts';
 import type { CallRpc } from '../server/http-server.ts';
 import type { CliOptions } from './command-line.ts';
 
@@ -44,7 +45,8 @@ export async function verifyFinding(context: CommandContext, idOrLabel: string) 
   const finding = findings.find(({ id, label }) => id === idOrLabel || label === idOrLabel);
   if (!finding) throw Error('Finding not found');
 
-  const { url, value: values } = context.options;
+  const { electron, value: values } = context.options;
+  const url = electron ? toElectronAddress(electron) : context.options.url;
   const result = await context.rpc('finding.verify', { id: finding.id, url, values });
   printOutput(context, result, [
     result.label + ' ' + result.title,

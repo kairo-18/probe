@@ -17,6 +17,7 @@ import {
   maskedTextError,
   usersProblem,
 } from '../lib/plan.ts';
+import { isDesktopApp } from '../lib/format.ts';
 import { defaultModel, findModel } from '../lib/models.ts';
 import { data } from './data-store.ts';
 import { selectSession, showView } from './navigation.ts';
@@ -46,6 +47,7 @@ export const form = createStore<FormState>({
   mode: 'project',
   projectId: '',
   url: 'http://localhost:3000',
+  appPath: '',
   newName: '',
   newPath: '',
   newStartCommand: 'npm run dev',
@@ -81,9 +83,15 @@ export const selectedProject = (formState: FormState, projects: readonly Project
 export function signInProject(formState: FormState, projects: readonly Project[]): Project | undefined {
   const mode = effectiveTargetMode(formState, projects);
   if (mode === 'project') return selectedProject(formState, projects);
-  if (mode === 'create') return undefined;
+  if (mode === 'create' || mode === 'electron') return undefined;
   const origin = originOf(formState.url);
   return projects.find((project) => project.kind === 'url' && origin && originOf(project.url) === origin);
+}
+
+/** A desktop app has windows of one size, and no users that Probe could save. */
+export function isDesktopTarget(formState: FormState, projects: readonly Project[]): boolean {
+  const mode = effectiveTargetMode(formState, projects);
+  return mode === 'electron' || (mode === 'project' && isDesktopApp(selectedProject(formState, projects)?.url ?? ''));
 }
 
 /** The saved users that testers will be. */
@@ -102,6 +110,7 @@ export function selectedModel(formState: FormState): ModelInfo | null {
 export function toSessionTarget(formState: FormState, projects: readonly Project[]): SessionTarget {
   const mode = effectiveTargetMode(formState, projects);
   if (mode === 'project') return { mode, projectId: selectedProject(formState, projects)?.id ?? '' };
+  if (mode === 'electron') return { mode, path: formState.appPath.trim() };
   const url = formState.url.trim().replace(/\/$/, '');
   if (mode === 'url') return { mode, url };
   return {
@@ -120,7 +129,7 @@ export function toLaunchInput(formState: FormState): LaunchInput {
     target: toSessionTarget(formState, projects),
     instructions: formState.instructions.trim(),
     strategies: formState.strategies,
-    viewports: formState.viewports,
+    viewports: isDesktopTarget(formState, projects) ? ['desktop'] : formState.viewports,
     modelRef: model?.ref ?? '',
     testers: formState.testerCount ?? settings.testers,
     budgetUsd: formState.budgetUsd ?? settings.budgetUsd,
@@ -157,7 +166,7 @@ export function prepareRetry(session: SessionSummary): void {
     harness: model.harness,
     modelFilter: '',
     strategies: session.strategies,
-    viewports: session.viewports,
+    viewports: isDesktopApp(session.targetUrl) ? form.get().viewports : session.viewports,
     testerCount: Math.max(1, Math.min(6, session.testers.length)),
     budgetUsd: Math.max(1, Math.min(25, session.budgetUsd)),
     maxMinutes: Math.max(5, Math.min(60, session.maxMinutes)),
@@ -194,7 +203,7 @@ export async function launchSession(): Promise<void> {
   const mode = effectiveTargetMode(formState, projects);
   const input = toLaunchInput(formState);
   const problem =
-    formProblem({ ...formState, mode }, !!model, !!selectedProject(formState, projects)) ??
+    formProblem({ ...formState, mode, viewports: input.viewports }, !!model, !!selectedProject(formState, projects)) ??
     usersProblem(input.signInAs?.length ?? 0, input.testers);
   if (problem) {
     const isInAdvanced = !!problem.field && ['strategies', 'viewports', 'testers'].includes(problem.field);
@@ -207,6 +216,7 @@ export async function launchSession(): Promise<void> {
     form.set({ launching: false });
     // The new project exists now: launching again must not create it twice.
     if (mode === 'create') form.set({ mode: 'project', projectId: session.projectId, newName: '', newPath: '' });
+    if (mode === 'electron') form.set({ mode: 'project', projectId: session.projectId });
     showLaunchedSession(session);
   } catch (failure) {
     form.set({ launching: false, problem: { message: messageOf(failure), field: null } });
