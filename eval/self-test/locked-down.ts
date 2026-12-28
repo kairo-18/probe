@@ -14,6 +14,8 @@ const NOT_A_PROGRAM = '/not-available-in-this-copy';
 if (!homedir().startsWith(COPY_HOME)) throw Error('This copy of Probe only runs under test.');
 // Read when Playwright loads. The browsers are not in the home folder of the copy.
 process.env.PLAYWRIGHT_BROWSERS_PATH = BROWSERS_PATH;
+// Otherwise the copy would offer the user's coding agents, and fail to start them.
+process.env.PATH = '';
 allowOnlyBrowsers();
 const engine = './engine-copy.mjs';
 await import(engine);

@@ -12,6 +12,7 @@ import { RunningApp } from './running-app.ts';
 
 /** In a replay, what the tester used is known to have been there, but the app may need as long as it did then. */
 const REPLAY_TIMEOUT_MS = 20_000;
+const REPLAY_WAIT_MS = 5000;
 const ACTION_TIMEOUT_MS = 2000;
 /** From a click to the window it opens: the main process has to hear of it first. */
 const WINDOW_DELAY_MS = 150;
@@ -75,6 +76,7 @@ export class ElectronTab implements BrowserTab {
   act = async (action: ReplayAction, knownElement?: PageElement, afterEachPress?: () => Promise<void>) => {
     assertClipboardUntouched(action);
     if (action.do !== 'goto') this.isUntouched = false;
+    if (action.do === 'waitFor' && this.context.isReplay) return this.waitInReplay(action.text);
     const element = knownElement ?? (await this.findElement(action));
     try {
       const { activity, scope } = this.copy;
@@ -91,6 +93,13 @@ export class ElectronTab implements BrowserTab {
     if (this.copy) this.retire(this.copy);
     await Promise.all(this.stopping);
   };
+
+  /** A wait does nothing to the app. A passing message may be over before the replay gets to look for it. */
+  private async waitInReplay(text: string) {
+    const expected = this.page.getByText(text).first();
+    await expected.waitFor({ state: 'visible', timeout: REPLAY_WAIT_MS }).catch(() => {});
+    return null;
+  }
 
   /** A replay is faster than the tester was: waits for the element before it looks for one that only stands there. */
   private async findElement(action: ReplayAction) {
