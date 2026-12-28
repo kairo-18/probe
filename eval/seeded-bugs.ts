@@ -62,7 +62,7 @@ export class BugAttribution {
   async identify(finding: Finding): Promise<string | null> {
     if (hasMaskedInput(finding)) return this.identifyByTitle(finding);
     if (await this.reproducesOn(this.allFixed, finding)) return null;
-    const stillReproduces = await Promise.all(this.oneFixed.map((variant) => this.reproducesOn(variant, finding)));
+    const stillReproduces = await mapInPairs(this.oneFixed, (variant) => this.reproducesOn(variant, finding));
     const candidates = this.bugs.filter((_, index) => !stillReproduces[index]);
     // A reproduction can pass through two bugs, and fixing either one stops it: then the title decides.
     return this.identifyByTitle(finding, candidates) ?? candidates[0]?.id ?? null;
@@ -77,6 +77,14 @@ export class BugAttribution {
     const { replays } = await this.rpc('finding.verify', { id: finding.id, url: variant.url });
     return replays.reproduced > 0;
   }
+}
+
+/** The engine replays two at a time. A request that waits for more than its turn could time out. */
+async function mapInPairs<Item, Result>(items: Item[], run: (item: Item) => Promise<Result>) {
+  const results: Result[] = [];
+  for (let index = 0; index < items.length; index += 2)
+    results.push(...(await Promise.all(items.slice(index, index + 2).map(run))));
+  return results;
 }
 
 /** A typed card number or password is stored masked, so nobody but the engine that saw it can replay the finding. */

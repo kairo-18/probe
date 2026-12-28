@@ -82,12 +82,11 @@ async function evaluateRun(run: number, modelRef: string, rpc: CallRpc, identify
   const session = await waitForResult(rpc, id);
   await saveSession(run, session);
 
-  const scoredFindings = await Promise.all(
-    session.findings.map(async (finding): Promise<ScoredFinding> => {
-      if (!identify || finding.verification !== 'Verified') return { finding };
-      return { finding, attribution: await identify(finding) };
-    }),
-  );
+  const scoredFindings: ScoredFinding[] = [];
+  for (const finding of session.findings) {
+    const isJudged = identify && finding.verification === 'Verified';
+    scoredFindings.push(isJudged ? { finding, attribution: await identify(finding) } : { finding });
+  }
   const seconds = Math.round((Date.now() - startedAt) / 1000);
   const limitSeconds = Number(options.minutes) * SECONDS_PER_MINUTE;
   return scoreRun(session, scoredFindings, { benchmark, run, model: modelRef, clean, seconds, limitSeconds });
