@@ -93,7 +93,7 @@ export class ElectronTab implements BrowserTab {
     if (!element || !this.context.isReplay || !('target' in action) || !action.target?.role) return element;
     if (await element.count()) return element;
     const { css: _css, ...named } = action.target;
-    const expected = await findActionElement(this.page, { ...action, target: named } as ReplayAction);
+    const expected = await findActionElement(this.page, { ...action, target: named });
     await expected!
       .first()
       .waitFor({ state: 'attached', timeout: REPLAY_TIMEOUT_MS / 2 })

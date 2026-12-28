@@ -214,7 +214,7 @@ export function quitApp({ app }: ElectronModule) {
 export function keepClipboardInPage() {
   let copied = '';
   const clipboard = {
-    writeText: async (text: string) => void (copied = String(text)),
+    writeText: async (text: string) => void (copied = text),
     readText: async () => copied,
     write: async () => undefined,
     read: async () => [],

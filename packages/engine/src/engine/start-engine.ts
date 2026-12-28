@@ -1,5 +1,6 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import type { Browser } from 'playwright-core';
 import type { Settings } from '@probe/contract';
 import { removeAbandonedProfiles } from '../browser/temporary-profile.ts';
 import { VisibleBrowser } from '../browser/visible-browser.ts';
@@ -28,6 +29,8 @@ export interface EngineOptions {
   /** Replaces the installed harnesses, for tests. */
   harnesses?: HarnessAdapter[];
   verifyReplays?: Settings['verifyReplays'];
+  /** Replaces the browser of sites under test, for tests. */
+  launchBrowser?: () => Promise<Browser>;
   /** Replaces the Keychain and the visible window of saved sign-ins, for tests. */
   signIn?: Pick<SavedSignInsOptions, 'readKey' | 'openVisibleBrowser'>;
 }
@@ -45,7 +48,7 @@ export async function startEngine(options: EngineOptions) {
   removeAbandonedProfiles();
   const liveClients = new LiveClients();
   const store = new Store(dataDir, (message) => liveClients.broadcast(message));
-  const targets = createTargets();
+  const targets = createTargets(options.launchBrowser);
   const harnesses = new HarnessRegistry(() => store.settings.harnessPaths, shutdown.signal, options.harnesses);
 
   const projectServers = new ProjectServers(
@@ -105,8 +108,8 @@ export async function startEngine(options: EngineOptions) {
 }
 
 /** Sites open in one shared browser, desktop apps in processes of their own. */
-function createTargets() {
-  const browser = new SharedBrowser();
+function createTargets(launchBrowser?: EngineOptions['launchBrowser']) {
+  const browser = new SharedBrowser(launchBrowser);
   const electronApps = new ElectronApps();
   const cleanedUp = removeAbandonedAppFolders().catch((error) => console.error(error));
   const openTarget: OpenTarget = async (options) =>

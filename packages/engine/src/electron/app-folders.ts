@@ -44,7 +44,9 @@ async function killProcessesOf(folder: string) {
 
 /** By command line: a program that the app started detached is no longer in its process group. */
 async function listProcessesOf(folder: string) {
-  const { stdout } = await run('/bin/ps', ['-axo', 'pid=,command='], { maxBuffer: 1e8 });
+  const list = run('/bin/ps', ['-axo', 'pid=,command='], { maxBuffer: 1e8 });
+  // Without the list the folder can still go.
+  const { stdout } = await list.catch(() => ({ stdout: '' }));
   return stdout
     .split('\n')
     .filter((line) => line.includes(folder + '/'))

@@ -1,8 +1,9 @@
 // Reproducible evaluation on Skerry, Market or Toolshop, a public site: one run at a time, and it stops when refused.
-//   pnpm eval --model pi:openai-codex/gpt-6-luna [--runs 1] [--fixture skerry|market|toolshop] [--minutes 5] [--testers 3] [--tokens n] [--clean] [--strategy a,b] [--out file]
+//   pnpm eval --model pi:openai-codex/gpt-6-luna [--runs 1] [--fixture skerry|market|toolshop|probe] [--minutes 5] [--testers 3] [--tokens n] [--clean] [--strategy a,b] [--out file]
 // Scoring Skerry and Market needs no judge: every verified finding is replayed against variants with exactly one bug fixed.
 // If it stops reproducing when F3 is fixed, it is F3. If it still reproduces with everything fixed, it is not a seeded bug.
 // Toolshop findings are matched with the list of its owner, see eval/toolshop/answer-key.ts.
+// Probe is a copy of this desktop app with bugs of its own, see eval/self-test. It is scored like Skerry.
 // --clean runs the testers on the fully fixed app instead: every verified finding there is a false alarm or a real unseeded issue.
 import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -10,12 +11,14 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import type { SessionDetail, Strategy } from '../packages/contract/src/index.ts';
+import { isElectronAddress, toAppPath } from '../packages/engine/src/electron/electron-address.ts';
 import { type CallRpc, startEngineProcess } from './engine-client.ts';
 import { type Benchmark, readBenchmark } from './benchmark.ts';
 import { describeSteps, scoreRun, type ScoredFinding } from './scoring.ts';
 
 const POLL_INTERVAL_MS = 2000;
 const SECONDS_PER_MINUTE = 60;
+const VERIFY_REPLAYS = 3;
 
 const { values: options } = parseArgs({
   options: {
@@ -74,6 +77,7 @@ async function evaluateRun(run: number, modelRef: string, rpc: CallRpc, identify
   const app = await benchmark.open(clean);
   cleanup.defer(() => app.close());
   const startedAt = Date.now();
+  await rpc('settings.update', { patch: { verifyReplays: VERIFY_REPLAYS } });
   const { id } = await launchSession(rpc, app.url, modelRef);
   const session = await waitForResult(rpc, id);
   await saveSession(run, session);
@@ -99,7 +103,9 @@ async function saveSession(run: number, session: SessionDetail) {
 
 function launchSession(rpc: CallRpc, targetUrl: string, modelRef: string) {
   return rpc('session.launch', {
-    target: { mode: 'url', url: targetUrl },
+    target: isElectronAddress(targetUrl)
+      ? { mode: 'electron', path: toAppPath(targetUrl) }
+      : { mode: 'url', url: targetUrl },
     instructions: benchmark.instructions,
     blockedPaths: benchmark.blockedPaths,
     strategies: options.strategy.split(',') as Strategy[],

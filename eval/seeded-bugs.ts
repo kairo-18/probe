@@ -20,6 +20,7 @@ export interface SampleServer {
 }
 /** Starts the sample app with some of its bugs fixed. */
 export type Fixture = 'skerry' | 'market';
+export type StartVariant = (fixed: 'all' | readonly string[]) => Promise<SampleServer>;
 export function startSampleApp(fixture: Fixture, fixed: 'all' | readonly string[]): Promise<SampleServer> {
   return fixture === 'market' ? startMarket({ fixed }) : startSkerry({ port: 0, fixed });
 }
@@ -44,9 +45,10 @@ export class BugAttribution {
     this.oneFixed = oneFixed;
   }
 
-  static async start(rpc: CallRpc, bugs: SeededBug[], fixture: Fixture, cleanup: AsyncDisposableStack) {
+  /** `startApp` starts the app with some of its bugs fixed. */
+  static async start(rpc: CallRpc, bugs: SeededBug[], startApp: StartVariant, cleanup: AsyncDisposableStack) {
     async function variant(fixed: 'all' | string[]) {
-      const app = await startSampleApp(fixture, fixed);
+      const app = await startApp(fixed);
       cleanup.defer(() => app.close());
       return app;
     }
