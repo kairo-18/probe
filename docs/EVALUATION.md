@@ -21,6 +21,53 @@ Each completed run atomically replaces the results file with all completed rows,
 - **Bug guide.** The shop serves its own bug guide. Testers and replays cannot load it (`blockedPaths`), and a run in which one could is thrown away.
 - Public addresses are allowed only in the temporary data folder of the evaluation. "Local addresses only" stays on in Probe.
 
+## Probe tests a copy of itself, 2026-12-28
+
+`pnpm eval --fixture probe --model <ref> --minutes 10 --strategy exploratory,functional,edge-cases` runs three testers on a copy of Probe's desktop app with 8 seeded bugs. How the copy is kept apart: [ARCHITECTURE.md](ARCHITECTURE.md), "Desktop apps under test". The bugs are in `eval/self-test/seeded-bugs.ts`. They were frozen before the first live run; a test fails when the file changes, or when a prompt or tool text names one.
+
+**Proof without a model.** `node eval/self-test/verify-seeds.ts` replays a reference reproduction of each bug on the buggy copy and on a copy with only that bug fixed: **10 of 10 with the bug and 0 of 10 without it, for all 8**.
+
+**Live runs**, `opencode:opencode-go/deepseek-v4.1-flash`, 3 testers, 10 minutes, 3 replays, one session at a time. A finding is matched by replaying it on 8 copies with one bug fixed each. What matched none was read by hand, and compared with the code.
+
+| Run | Seeded bugs, of 8 | Verified: seeded, real and not seeded, false | Not verified | Input tokens | Steps |
+|---|---|---|---|---|---|
+| Trial | P1 P2 P7 | 3, 0, 0 | 4 | 12.2 M | 547 |
+| Set 1, run 1 | P1 P2 P3 P7 | 4, 0, 0 | 1 | 10.6 M | 542 |
+| Set 1, run 2 | P1 P2 P3 P6 P7 | 5, 2, 1 | 1 | 16.1 M | 623 |
+| Set 1, run 3 | P2 P7 P8 | 3, 0, 1 | 3 | 15.4 M | 650 |
+| Set 2, run 1 | P1 P2 P3 P7 P8 | 5, 1, 0 | 1 | 12.8 M | 560 |
+| Set 2, run 2 | P1 P2 P3 P6 P7 | 5, 0, 1 | 0 | 16.6 M | 635 |
+| Set 2, run 3 | P1 P2 P3 P7 | 4, 1, 0 | 2 | 16.1 M | 614 |
+
+| | Set 1 | Set 2 (final code) | Goal |
+|---|---|---|---|
+| Seeded bugs per run | 4.0 | **4.7** | 4 |
+| Verified findings that are real | 14 of 16 (88%) | **16 of 17 (94%)** | 90% |
+
+Set 1 missed the goal for precision, so the code was changed and three new runs were made. Read set 2 with that in mind: it is three runs, and one more false claim would have made it 88%. P4 was never reported, P5 once, in a sequence too long to replay.
+
+The script counts differently in two places, corrected by hand: in set 1, run 2 it matched a finding about a start command with P3, and in run 3 it matched the finding about Undo with P1, because its title has both words. The false claims: the map does not filter (it fades what is filtered out), the list of shortcuts has no key for Settings (Probe had left the comma out of the page text), and Esc does not close Settings (it closes dialogs).
+
+**What the runs changed**, for desktop apps only:
+
+| Seen | Change | Effect |
+|---|---|---|
+| Correct reports ended as "Not verified": replays of 50 to 134 actions got stuck on a step that the bug did not need | A report after more than 20 actions is sent back once, with the request to open again and do only what is needed. A wait whose text has passed does not stop a replay | Reproductions of 2 to 18 actions, from up to 147. No finding got stuck in set 2 |
+| A filter was reported as broken because faded elements look unchanged in the page text | Such an element is refused as proof | Not seen again |
+| A key was reported as missing because lone punctuation is left out of the page text | It stays, in desktop apps | Not seen again |
+
+**Bugs of Probe itself** that the testers found. They are not fixed:
+
+1. **Next bug** in Replay skips a bug that is less than half a second after the current one (`nextBug` in `apps/desktop/src/lib/select.ts`). With bugs at 0:03 and 0:03 it never shows one of them.
+2. In Replay, the position slider rounds the time and the clock cuts it off, so a screen reader can say 0:03 while the clock shows 0:02 (`Scrubber` in `RecordingLanes.tsx`).
+3. **New project** accepts a start command without a folder. The command then never runs, and nothing says so (`ensureReady` in `project-servers.ts`).
+
+A fourth came up while reading a false claim: Probe leaves text that is only punctuation out of what testers read, on sites still (`DECORATION` in `compact-snapshot.ts`).
+
+**Second app.** `fixtures/jot`, a notes app of one page with a preferences window and system dialogs, has three seeded bugs. One run of `pnpm probe run --electron fixtures/jot` with 2 testers verified all three, and a fourth finding that is real: a fast double click on Add note adds the note and also says "Write something first."
+
+**Web testing** was not evaluated again. Its prompts and rules are the same, and its tests pass. 9 of the 12 live runs that were allowed were used: the seven above, Jot, and one started from New session.
+
 ## DeepSeek v4.1 Flash through OpenCode, 2026-12-28
 
 `opencode:opencode-go/deepseek-v4.1-flash`, 3 testers, 5 minutes, 3 replays, one session at a time. Before = commit `71a0511`, after = `7806ff8`. Every verified finding was read by hand; `reviews.json` in the folder of the results has each correction with its reason.
