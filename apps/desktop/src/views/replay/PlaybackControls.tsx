@@ -12,14 +12,14 @@ export function PlaybackControls({ end }: { end: number }) {
   return (
     <div
       style={{
-        height: 44,
+        minHeight: 44,
         flex: 'none',
         borderTop: '1px solid var(--line)',
         display: 'flex',
+        flexWrap: 'wrap',
         alignItems: 'center',
         gap: 4,
-        padding: '0 12px',
-        overflowX: 'auto',
+        padding: '6px 12px',
       }}
     >
       <button className="g" aria-label="Previous step" title="Left arrow" onClick={() => moveBySteps(-1)}>
@@ -42,8 +42,7 @@ export function PlaybackControls({ end }: { end: number }) {
           options={SPEEDS.map((option) => ({ id: option, label: option + '×' }))}
         />
       </div>
-      <span style={{ flex: 1 }} />
-      <button className="b jump" onClick={seekToNextBug} title="B">
+      <button className="b jump" style={{ marginLeft: 'auto' }} onClick={seekToNextBug} title="B">
         Next bug
       </button>
     </div>

@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import type { FormField } from '../../lib/plan.ts';
+import { form } from '../../state/form.ts';
+import { useStore } from '../../state/store.ts';
 
 /** A titled group of fields. `gap` is the space between them in pixels, when it is not the default. */
 export const FormSection = ({
@@ -13,14 +15,23 @@ export const FormSection = ({
   field?: FormField;
   gap?: number;
   children: ReactNode;
-}) => (
-  <fieldset className="fs" data-field={field}>
-    <legend>{title}</legend>
-    <div className="fb" style={gap === undefined ? undefined : { gap }}>
-      {children}
-    </div>
-  </fieldset>
-);
+}) => {
+  const problem = useStore(form, (state) => state.problem);
+  const error = problem && problem.field === field ? problem.message : null;
+  return (
+    <fieldset className="fs" data-field={field} aria-describedby={error ? 'field-error' : undefined}>
+      <legend>{title}</legend>
+      <div className="fb" style={gap === undefined ? undefined : { gap }}>
+        {error && (
+          <div id="field-error" role="alert" style={{ color: 'var(--warn)', overflowWrap: 'anywhere' }}>
+            {error}
+          </div>
+        )}
+        {children}
+      </div>
+    </fieldset>
+  );
+};
 
 export const radioDotStyle = (isSelected: boolean) =>
   ({

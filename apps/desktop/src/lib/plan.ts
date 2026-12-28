@@ -114,7 +114,7 @@ export interface FormValues {
   viewports: ViewportName[];
 }
 
-export type FormField = 'target' | 'instructions' | 'model' | 'strategies' | 'viewports' | 'testers';
+export type FormField = 'target' | 'signIn' | 'instructions' | 'model' | 'strategies' | 'viewports' | 'testers';
 export interface FormProblem {
   message: string;
   /** The section to correct, or null when it is not about one. */

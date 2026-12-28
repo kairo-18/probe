@@ -206,6 +206,18 @@ export const isSidebarOpen = (state: UiState): boolean =>
 export const isRightPanelOpen = (state: UiState): boolean =>
   state.isNarrow ? state.showRightPanelWhenNarrow : state.showRightPanel;
 
+export const mainWidth = (state: UiState) =>
+  state.windowWidth - (state.showSidebar && !state.isNarrow ? state.sidebarWidth : 0);
+export const isPanelBeside = (state: UiState) =>
+  !state.isNarrow || (state.view === 'replay' && state.windowWidth >= 768);
+
+/** Leave room for the stage controls without overwriting a wider saved panel. */
+export function maxPanelWidth(state: UiState): number {
+  const { min, max } = PANEL_LIMITS.rightPanelWidth;
+  return isPanelBeside(state) ? Math.min(max, Math.max(min, mainWidth(state) - 460)) : max;
+}
+export const panelWidth = (state: UiState) => Math.min(state.rightPanelWidth, maxPanelWidth(state));
+
 export const isDockOpen = (state: UiState) =>
   state.showDock || (!!state.sessionId && state.autoDockSession === state.sessionId && !state.showAllTesters);
 export function toggleDock() {

@@ -179,7 +179,7 @@ function retryProblem(formState: FormState, usersOfRun: Set<string>): FormProble
   const missing = [...usersOfRun].filter((name) => !savedUsers.includes(name));
   if (missing.length)
     return {
-      field: null,
+      field: 'signIn',
       message: `The original run was signed in as ${missing.join(', ')}, but that sign-in is gone. Sign in again, or launch without it.`,
     };
   const message = maskedTextError(formState.instructions);

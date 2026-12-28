@@ -21,20 +21,23 @@ export function LiveToolbar({
   return (
     <div
       style={{
-        height: 38,
+        minHeight: 38,
         flex: 'none',
         display: 'flex',
+        flexWrap: 'wrap',
         alignItems: 'center',
-        gap: 10,
-        padding: '0 10px 0 14px',
+        gap: '4px 10px',
+        padding: '4px 10px 4px 14px',
         borderBottom: '1px solid var(--line)',
       }}
     >
-      <GlobeIcon />
-      <span className="m e" style={{ flex: 1, color: 'var(--tx2)' }}>
-        <span style={{ color: 'var(--tx3)' }}>{address.host}</span>
-        {address.path}
-      </span>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flex: '1 1 184px', minWidth: 0 }}>
+        <GlobeIcon />
+        <span className="m e" title={address.host + address.path} style={{ color: 'var(--tx2)' }}>
+          <span style={{ color: 'var(--tx3)' }}>{address.host}</span>
+          {address.path}
+        </span>
+      </div>
       {isPinned && step && (
         <button
           className="b"
@@ -47,16 +50,18 @@ export function LiveToolbar({
       <span className="m" style={{ color: 'var(--tx3)', whiteSpace: 'nowrap' }}>
         {formatSize(tester.w, tester.h)}
       </span>
-      <button
-        className={'g' + (showAllTesters ? ' on' : '')}
-        aria-pressed={showAllTesters}
-        onClick={() => ui.set({ showAllTesters: !showAllTesters, pinnedStep: null })}
-        title="G"
-      >
-        <Icon name="grid" />
-        All testers
-      </button>
-      {canRun(tester) && <TesterControls tester={tester} />}
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginLeft: 'auto' }}>
+        <button
+          className={'g' + (showAllTesters ? ' on' : '')}
+          aria-pressed={showAllTesters}
+          onClick={() => ui.set({ showAllTesters: !showAllTesters, pinnedStep: null })}
+          title="G"
+        >
+          <Icon name="grid" />
+          All testers
+        </button>
+        {canRun(tester) && <TesterControls tester={tester} />}
+      </div>
     </div>
   );
 }

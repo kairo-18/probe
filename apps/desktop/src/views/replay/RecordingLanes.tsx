@@ -7,7 +7,7 @@ import { stepIndexAt } from '../../lib/select.ts';
 import { buildTicks, type TickSource, timeMarks, toTickSources } from '../../lib/ticks.ts';
 import { player, seek } from '../../state/player.ts';
 import { useStore } from '../../state/store.ts';
-import { ui, type UiState } from '../../state/ui.ts';
+import { isPanelBeside, isRightPanelOpen, mainWidth, panelWidth, ui, type UiState } from '../../state/ui.ts';
 
 const NONE: never[] = [];
 /** Tester names, and the padding around the lanes. */
@@ -21,11 +21,8 @@ const laneAt = (area: DOMRect, clientY: number, count: number) =>
   Math.max(0, Math.min(count - 1, Math.floor(((clientY - area.top) / area.height) * count)));
 
 function estimateLaneWidth(state: UiState): number {
-  const isSidebarBeside = state.showSidebar && !state.isNarrow;
-  const isInspectorBeside = !state.isNarrow;
-  const sidebarWidth = isSidebarBeside ? state.sidebarWidth : 0;
-  const inspectorWidth = isInspectorBeside ? state.rightPanelWidth : 0;
-  return state.windowWidth - sidebarWidth - inspectorWidth - SPACE_BESIDE_LANES;
+  const isInspectorBeside = isPanelBeside(state) && (!state.isNarrow || isRightPanelOpen(state));
+  return mainWidth(state) - (isInspectorBeside ? panelWidth(state) : 0) - SPACE_BESIDE_LANES;
 }
 
 interface RecordingLanesProps {
@@ -60,7 +57,7 @@ export function RecordingLanes({ testers, selectedIndex, stepsByTester, findings
         target.title = step && time >= step.t ? formatClock(step.t) + ' · ' + stepText(step) : formatClock(time);
       }}
       style={{
-        flex: 'none',
+        flex: '0 1 auto',
         maxHeight: '40%',
         overflowY: 'auto',
         overflowX: 'hidden',
