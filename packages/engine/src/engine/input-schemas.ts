@@ -1,6 +1,7 @@
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import { MAX_TESTERS, type CustomTesterInput, type LaunchInput } from '@probe/contract';
+import { isElectronAddress } from '../electron/electron-address.ts';
 import { SecretMask } from '../safety/secret-mask.ts';
 
 export const requiredText = z.string().trim().min(1);
@@ -8,6 +9,9 @@ export const requiredText = z.string().trim().min(1);
 export const targetUrlSchema = requiredText
   .url({ protocol: /^https?$/ })
   .refine((url) => !containsCredentials(url), 'Remove credentials from the URL');
+
+/** Where to replay a finding: a web address, or another build of a desktop app. */
+export const replayUrlSchema = z.union([requiredText.refine(isElectronAddress), targetUrlSchema]);
 
 function containsCredentials(rawUrl: string) {
   const { username, password } = new URL(rawUrl);
@@ -24,6 +28,7 @@ export const projectSchema = z.object({
 export const sessionTargetSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('url'), url: targetUrlSchema }),
   z.object({ mode: z.literal('project'), projectId: requiredText }),
+  z.object({ mode: z.literal('electron'), path: requiredText }),
   projectSchema.extend({ mode: z.literal('create'), path: z.string(), startCommand: z.string() }),
 ]);
 

@@ -1,6 +1,5 @@
 import {
   MAX_TESTERS,
-  type CustomTesterInput,
   type HarnessId,
   type LaunchInput,
   type ModelInfo,
@@ -24,6 +23,7 @@ import {
   planTesters,
   usersProblem,
 } from '../lib/plan.ts';
+import { bareUrl, isDesktopApp } from '../lib/format.ts';
 import { defaultModel, findModel } from '../lib/models.ts';
 import { data } from './data-store.ts';
 import { selectSession, showView } from './navigation.ts';
@@ -70,6 +70,7 @@ export const form = createStore<FormState>({
   mode: 'project',
   projectId: '',
   url: 'http://localhost:3000',
+  appPath: '',
   newName: '',
   newPath: '',
   newStartCommand: 'npm run dev',
@@ -108,9 +109,15 @@ export const selectedProject = (formState: FormState, projects: readonly Project
 export function signInProject(formState: FormState, projects: readonly Project[]): Project | undefined {
   const mode = effectiveTargetMode(formState, projects);
   if (mode === 'project') return selectedProject(formState, projects);
-  if (mode === 'create') return undefined;
+  if (mode === 'create' || mode === 'electron') return undefined;
   const origin = originOf(formState.url);
   return projects.find((project) => project.kind === 'url' && origin && originOf(project.url) === origin);
+}
+
+/** A desktop app has windows of one size, and no users that Probe could save. */
+export function isDesktopTarget(formState: FormState, projects: readonly Project[]): boolean {
+  const mode = effectiveTargetMode(formState, projects);
+  return mode === 'electron' || (mode === 'project' && isDesktopApp(selectedProject(formState, projects)?.url ?? ''));
 }
 
 /** The saved users that testers will be. */
@@ -129,6 +136,7 @@ export function selectedModel(formState: FormState): ModelInfo | null {
 export function toSessionTarget(formState: FormState, projects: readonly Project[]): SessionTarget {
   const mode = effectiveTargetMode(formState, projects);
   if (mode === 'project') return { mode, projectId: selectedProject(formState, projects)?.id ?? '' };
+  if (mode === 'electron') return { mode, path: formState.appPath.trim() };
   const url = formState.url.trim().replace(/\/$/, '');
   if (mode === 'url') return { mode, url };
   return {
@@ -143,37 +151,49 @@ export function toSessionTarget(formState: FormState, projects: readonly Project
 export function toLaunchInput(formState: FormState): LaunchInput {
   const { projects, settings } = data.get();
   const model = selectedModel(formState);
-  const custom = formState.customTesters;
-  const savedUserNames = chosenUsers(formState, projects).map((user) => user.name);
-  const validUserNames = new Set(signInProject(formState, projects)?.signIns.map((user) => user.name) ?? []);
-  const customTesters: CustomTesterInput[] | undefined = custom?.map((draft) => ({
-    name: draft.name.trim(),
-    role: draft.role.trim(),
-    strategy: draft.strategy,
-    viewport: draft.viewport,
-    signInAs: draft.signInAs && validUserNames.has(draft.signInAs) ? draft.signInAs : '',
-    ...(draft.task.trim() ? { task: draft.task.trim() } : {}),
-  }));
-  const strategies =
-    formState.strategies.length || !custom?.length
-      ? formState.strategies
-      : [...new Set(custom.map((draft) => draft.strategy))];
-  const viewports =
-    formState.viewports.length || !custom?.length
-      ? formState.viewports
-      : [...new Set(custom.map((draft) => draft.viewport))];
   return {
     target: toSessionTarget(formState, projects),
     instructions: formState.instructions.trim(),
-    strategies,
-    viewports,
+    strategies: formState.strategies,
+    viewports: isDesktopTarget(formState, projects) ? ['desktop'] : formState.viewports,
     modelRef: model?.ref ?? '',
-    testers: custom ? custom.length : (formState.testerCount ?? settings.testers),
-    ...(customTesters ? { customTesters } : {}),
+    testers: formState.testerCount ?? settings.testers,
     budgetUsd: formState.budgetUsd ?? settings.budgetUsd,
     maxMinutes: formState.maxMinutes,
-    signInAs: custom ? undefined : savedUserNames,
+    signInAs: chosenUsers(formState, projects).map((user) => user.name),
     maxTokens: budgetApplies(model?.billing ?? null) ? null : Math.round(formState.maxMillionTokens * 1e6),
+    ...(formState.customTesters ? customRosterInput(formState, formState.customTesters, projects) : {}),
+  };
+}
+
+/** What a customized roster decides instead of the settings for all testers. */
+function customRosterInput(
+  formState: FormState,
+  drafts: CustomTesterDraft[],
+  projects: readonly Project[],
+): Partial<LaunchInput> {
+  const isDesktop = isDesktopTarget(formState, projects);
+  const savedUserNames = new Set(signInProject(formState, projects)?.signIns.map((user) => user.name));
+  const customTesters = drafts.map((draft) => ({
+    name: draft.name.trim(),
+    role: draft.role.trim(),
+    strategy: draft.strategy,
+    // The draft keeps its viewport, for when a web app is chosen again.
+    viewport: isDesktop ? ('desktop' as const) : draft.viewport,
+    signInAs: savedUserNames.has(draft.signInAs) ? draft.signInAs : '',
+    ...(draft.task.trim() ? { task: draft.task.trim() } : {}),
+  }));
+  return {
+    testers: drafts.length,
+    customTesters,
+    signInAs: undefined,
+    // Not needed when each tester has its own, but the engine expects at least one.
+    ...(formState.strategies.length
+      ? {}
+      : { strategies: [...new Set(customTesters.map((tester) => tester.strategy))] }),
+    ...(isDesktop || formState.viewports.length
+      ? {}
+      : { viewports: [...new Set(customTesters.map((tester) => tester.viewport))] }),
   };
 }
 
@@ -316,17 +336,18 @@ export function prepareRetry(session: SessionSummary): void {
     showView('settings', { settingsTab: 'agentClis' });
     return;
   }
+  const modeOfTarget = isDesktopApp(session.targetUrl) ? 'electron' : 'url';
   editForm({
-    mode: selectableProjects(projects).some((project) => project.id === session.projectId) ? 'project' : 'url',
+    mode: selectableProjects(projects).some((project) => project.id === session.projectId) ? 'project' : modeOfTarget,
     projectId: session.projectId,
-    url: session.targetUrl,
+    ...(modeOfTarget === 'electron' ? { appPath: bareUrl(session.targetUrl) } : { url: session.targetUrl }),
     instructions: session.instructions,
     unusedUserIds: [],
     modelRef: model.ref,
     harness: model.harness,
     modelFilter: '',
     strategies: session.strategies,
-    viewports: session.viewports,
+    viewports: isDesktopApp(session.targetUrl) ? form.get().viewports : session.viewports,
     testerCount: Math.max(1, Math.min(MAX_TESTERS, session.testers.length)),
     stashedTesters: [],
     isRosterExpanded: hasCustomTesters(session),
@@ -401,7 +422,7 @@ export async function launchSession(): Promise<void> {
   const mode = effectiveTargetMode(formState, projects);
   const input = toLaunchInput(formState);
   const problem =
-    formProblem({ ...formState, mode }, !!model, !!selectedProject(formState, projects)) ??
+    formProblem({ ...formState, mode, viewports: input.viewports }, !!model, !!selectedProject(formState, projects)) ??
     usersProblem(input.signInAs?.length ?? 0, input.testers);
   if (problem) {
     const isInAdvanced = !!problem.field && ['strategies', 'viewports'].includes(problem.field);
@@ -419,6 +440,7 @@ export async function launchSession(): Promise<void> {
     form.set({ launching: false, stashedTesters: [] });
     // The new project exists now: launching again must not create it twice.
     if (mode === 'create') form.set({ mode: 'project', projectId: session.projectId, newName: '', newPath: '' });
+    if (mode === 'electron') form.set({ mode: 'project', projectId: session.projectId });
     showLaunchedSession(session);
   } catch (failure) {
     form.set({ launching: false, problem: { message: messageOf(failure), field: null } });

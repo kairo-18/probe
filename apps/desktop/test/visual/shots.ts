@@ -159,7 +159,7 @@ const shots: Shot[] = [
       await p.getByLabel('App URL').fill('http://localhost:4000');
       await p.getByLabel('Testing instructions').fill('Check the kiosk. Everything.');
       await p.getByText('Advanced settings').click();
-      await p.getByLabel('Testers').fill('6');
+      await p.getByRole('slider', { name: 'Testers' }).fill('6');
       await p.getByLabel('Budget').fill('25');
       await btn(p, /^Launch/);
       await p.getByText('launched against').waitFor();
@@ -427,7 +427,7 @@ const shots: Shot[] = [
     go: async (page) => {
       await page.keyboard.press('n');
       await page.getByText('Advanced settings').click();
-      await page.getByLabel('Testers').fill('6');
+      await page.getByRole('slider', { name: 'Testers' }).fill('6');
       await btn(page, /^Launch/);
       await page.getByText('launched against').waitFor();
       await mock(page, 'pause()');

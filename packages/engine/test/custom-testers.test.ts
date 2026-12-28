@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
 import { test } from 'node:test';
 import { MAX_TESTERS, type LaunchInput, type SessionSummary, type Tester } from '@probe/contract';
 import { parseTesterSpec } from '../src/cli/run-session.ts';
 import { launchInputSchema } from '../src/engine/input-schemas.ts';
+import { assertTargetUsable } from '../src/projects/target-project.ts';
 import { createLaunchPlan } from '../src/sessions/launch-plan.ts';
 import { firstPrompt } from '../src/tester/prompts.ts';
 import { setup } from './helpers.ts';
@@ -144,4 +146,35 @@ test('custom testers receive distinct tasks and passwords in tasks are masked in
   assert.match(promptsByTitle.get('Probe Aria') ?? '', /Your role is "Auth auditor"/);
   assert.match(promptsByTitle.get('Probe Devon') ?? '', /Check mobile navigation menu\./);
   assert.match(promptsByTitle.get('Probe Devon') ?? '', /Your role is "Mobile QA"/);
+});
+
+test('customized testers of a desktop app share its window size, and cannot be saved users', async () => {
+  const input: LaunchInput = {
+    target: { mode: 'electron', path: '/Users/me/app' },
+    modelRef: 'pi:fake/script',
+    instructions: '',
+    budgetUsd: 5,
+    maxTokens: null,
+    maxMinutes: 10,
+    testers: 1,
+    strategies: ['exploratory'],
+    viewports: ['phone'],
+    customTesters: [{ name: 'Aria', strategy: 'responsive', viewport: 'phone', task: 'Check the notes.' }],
+  };
+  const plan = createLaunchPlan(input, 'electron:///Users/me/app');
+  assert.equal(plan.testers[0]?.viewport, 'desktop');
+  assert.equal(plan.testers[0]?.w, 1280);
+  assert.match(plan.command, /--electron .*--tester=/);
+  assert.doesNotMatch(plan.command, /viewport/);
+
+  const jot = resolve(import.meta.dirname, '../../../fixtures/jot');
+  const asUser = { ...input, customTesters: [{ signInAs: 'admin' }] };
+  await assert.rejects(assertTargetUsable(`electron://${jot}`, true, asUser), /Saved users are for web apps/);
+
+  const session = { targetUrl: 'electron:///Users/me/app', testers: [] } as unknown as SessionSummary;
+  const tester = { id: 't1', name: 'Aria', role: 'Note taker', strategy: 'responsive' } as Tester;
+  assert.match(
+    firstPrompt(session, tester, '', '', '', 'Check the notes.'),
+    /^Open the app\. Your role is "Note taker"\./,
+  );
 });

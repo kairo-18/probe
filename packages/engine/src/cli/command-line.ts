@@ -1,8 +1,9 @@
 import { parseArgs } from 'node:util';
 
 export const USAGE = `probe run <url> [--instructions text] [--model harness:provider/model] [--testers n] [--tester json|Name[:Role]] [--strategy a,b] [--viewport a,b] [--max-minutes n] [--budget n] [--max-tokens n|none] [--as user,user] [--project id] [--block-path /path] [--verify 1|3|5] [--json]
+probe run --electron <app folder or .app> [the same options, without --as, --viewport and --block-path]
 probe sign-in <url> [--as user]
-probe verify <id or label> [--session id] [--url url] [--value text]
+probe verify <id or label> [--session id] [--url url | --electron path] [--value text]
 probe models | sessions | findings [--session id] [--json]`;
 
 const text = { type: 'string' } as const;
@@ -19,6 +20,7 @@ const OPTIONS = {
   verify: text,
   as: text,
   project: text,
+  electron: text,
   'block-path': { type: 'string', multiple: true },
   json: { type: 'boolean' },
   url: text,

@@ -93,7 +93,7 @@ async function replay(t: TestContext, html: string, actions: ReplayAction[]) {
   const finding = { viewport: VIEWPORT, replays, repro: { actions, checks } } as unknown as Finding;
   const { signal } = new AbortController();
   const targetUrl = await servePage(t, html);
-  return verifyByReplay(browser, {
+  return verifyByReplay((options) => openTab(browser, options), {
     finding,
     targetUrl,
     localOnly: true,

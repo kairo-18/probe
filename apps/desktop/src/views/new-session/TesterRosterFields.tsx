@@ -46,10 +46,13 @@ export function TesterRosterFields({
   formState,
   testers,
   count,
+  hasViewports,
 }: {
   formState: FormState;
   testers: TesterPlan[];
   count: number;
+  /** False for a desktop app, whose windows have one size. */
+  hasViewports: boolean;
 }) {
   const projects = useStore(data, (state) => state.projects);
   const savedUsers = signInProject(formState, projects)?.signIns ?? [];
@@ -140,7 +143,11 @@ export function TesterRosterFields({
         </button>
         {!isExpanded && (
           <span style={{ color: 'var(--tx3)', fontSize: 12 }}>
-            {isCustom ? 'Custom names, roles or tasks active.' : 'Auto-assigned from strategies and viewports.'}
+            {isCustom
+              ? 'Custom names, roles or tasks active.'
+              : hasViewports
+                ? 'Auto-assigned from strategies and viewports.'
+                : 'Auto-assigned from strategies.'}
           </span>
         )}
         <span style={{ flex: 1 }} />
@@ -211,22 +218,26 @@ export function TesterRosterFields({
                       ))}
                     </select>
                   </label>
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: 3, flex: '0 0 auto' }}>
-                    <span style={FIELD_LABEL_STYLE}>Viewport</span>
-                    <select
-                      className="in"
-                      aria-label={`Tester ${index + 1} viewport`}
-                      value={row.viewport}
-                      onChange={(event) => updateCustomTester(index, { viewport: event.target.value as ViewportName })}
-                      style={{ width: 'auto', height: 28, padding: '0 8px', background: 'var(--bg)' }}
-                    >
-                      {VIEWPORT_OPTIONS.map(({ id, label }) => (
-                        <option key={id} value={id}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  {hasViewports && (
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 3, flex: '0 0 auto' }}>
+                      <span style={FIELD_LABEL_STYLE}>Viewport</span>
+                      <select
+                        className="in"
+                        aria-label={`Tester ${index + 1} viewport`}
+                        value={row.viewport}
+                        onChange={(event) =>
+                          updateCustomTester(index, { viewport: event.target.value as ViewportName })
+                        }
+                        style={{ width: 'auto', height: 28, padding: '0 8px', background: 'var(--bg)' }}
+                      >
+                        {VIEWPORT_OPTIONS.map(({ id, label }) => (
+                          <option key={id} value={id}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   {savedUsers.length > 0 && (
                     <label style={{ display: 'flex', flexDirection: 'column', gap: 3, flex: '0 0 auto' }}>
                       <span style={FIELD_LABEL_STYLE}>User</span>

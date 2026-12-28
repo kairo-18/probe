@@ -1,9 +1,14 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import type { Browser } from 'playwright-core';
 import type { Settings } from '@probe/contract';
 import { removeAbandonedProfiles } from '../browser/temporary-profile.ts';
 import { VisibleBrowser } from '../browser/visible-browser.ts';
+import { type OpenTarget, openTab } from '../browser/browser-tab.ts';
 import { SharedBrowser } from '../browser/shared-browser.ts';
+import { isElectronAddress } from '../electron/electron-address.ts';
+import { ElectronApps } from '../electron/electron-apps.ts';
+import { removeAbandonedAppFolders } from '../electron/app-folders.ts';
 import { VerificationQueue } from '../findings/verification-queue.ts';
 import type { HarnessAdapter } from '../harness/harness-adapter.ts';
 import { HarnessRegistry } from '../harness/harness-registry.ts';
@@ -24,6 +29,8 @@ export interface EngineOptions {
   /** Replaces the installed harnesses, for tests. */
   harnesses?: HarnessAdapter[];
   verifyReplays?: Settings['verifyReplays'];
+  /** Replaces the browser of sites under test, for tests. */
+  launchBrowser?: () => Promise<Browser>;
   /** Replaces the Keychain and the visible window of saved sign-ins, for tests. */
   signIn?: Pick<SavedSignInsOptions, 'readKey' | 'openVisibleBrowser'>;
 }
@@ -41,7 +48,7 @@ export async function startEngine(options: EngineOptions) {
   removeAbandonedProfiles();
   const liveClients = new LiveClients();
   const store = new Store(dataDir, (message) => liveClients.broadcast(message));
-  const browser = new SharedBrowser();
+  const targets = createTargets(options.launchBrowser);
   const harnesses = new HarnessRegistry(() => store.settings.harnessPaths, shutdown.signal, options.harnesses);
 
   const projectServers = new ProjectServers(
@@ -49,14 +56,14 @@ export async function startEngine(options: EngineOptions) {
     (projectId) =>
       sessions.usesProject(projectId) || verifications.usesProject(projectId) || signIns.usesProject(projectId),
   );
-  const getBrowser = () => browser.get();
+  const { getBrowser, openTarget } = targets;
   const signIns = createSignIns(options, { store, projectServers, shutdown: shutdown.signal, getBrowser });
   const verifications = new VerificationQueue({
     store,
     projectServers,
     signIns,
     shutdown: shutdown.signal,
-    getBrowser,
+    openTarget,
     isSessionActive: (sessionId) => sessions.isActive(sessionId),
   });
   const sessions = new SessionManager({
@@ -67,7 +74,7 @@ export async function startEngine(options: EngineOptions) {
     shutdown: shutdown.signal,
     verifyReplays,
     getEngineUrl: () => server.url,
-    getBrowser,
+    openTarget,
     publishFrame: (testerId, jpeg) => liveClients.sendFrame(testerId, jpeg),
     publishAction: (sessionId, action) => liveClients.broadcast({ type: 'action', sessionId, action }),
     verifyFinding: (report) => verifications.verify(report),
@@ -90,13 +97,29 @@ export async function startEngine(options: EngineOptions) {
     liveClients.close();
     server.close();
     await Promise.all([sessions.stopAll(), signIns.cancel()]);
-    await browser.close();
+    await targets.closeBrowser();
     await Promise.all([verifications.settled(), sessions.startsSettled(), harnesses.settled()]);
+    await targets.closeApps();
     await projectServers.stopAll();
     store.close();
   }
 
   return { url: server.url, token, rpc, close };
+}
+
+/** Sites open in one shared browser, desktop apps in processes of their own. */
+function createTargets(launchBrowser?: EngineOptions['launchBrowser']) {
+  const browser = new SharedBrowser(launchBrowser);
+  const electronApps = new ElectronApps();
+  const cleanedUp = removeAbandonedAppFolders().catch((error) => console.error(error));
+  const openTarget: OpenTarget = async (options) =>
+    isElectronAddress(options.targetUrl) ? electronApps.open(options) : openTab(await browser.get(), options);
+  return {
+    getBrowser: () => browser.get(),
+    openTarget,
+    closeBrowser: () => browser.close(),
+    closeApps: () => Promise.all([electronApps.close(), cleanedUp]),
+  };
 }
 
 type SignInServices = Omit<SavedSignInsOptions, 'readKey' | 'openVisibleBrowser'>;

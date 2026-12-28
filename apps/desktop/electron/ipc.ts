@@ -14,6 +14,7 @@ interface NotificationRequest {
 export function registerIpcHandlers(engine: EngineProcess, mainWindow: MainWindow): void {
   ipcMain.handle('engine', () => engine.address);
   ipcMain.handle('choose-folder', () => choosePath(mainWindow, ['openDirectory', 'createDirectory']));
+  ipcMain.handle('choose-app', () => choosePath(mainWindow, ['openDirectory', 'openFile']));
   ipcMain.handle('choose-file', () => choosePath(mainWindow, ['openFile', 'showHiddenFiles']));
   ipcMain.handle('copy', (_event, text: unknown) => clipboard.writeText(String(text)));
   ipcMain.handle('reveal', (_event, target: unknown) => {

@@ -4,6 +4,7 @@ import { client, messageOf } from '../../api/client.ts';
 import { FolderField } from '../../components/FolderField.tsx';
 import { ModalOverlay } from '../../components/ModalOverlay.tsx';
 import { data } from '../../state/data-store.ts';
+import { bareUrl, isDesktopApp } from '../../lib/format.ts';
 import { closeDialog } from '../../state/finding-dialogs.ts';
 import { useStore } from '../../state/store.ts';
 import { showToast } from '../../state/ui.ts';
@@ -23,6 +24,8 @@ export function ProjectDialog({ id }: { id: string }) {
 
 function ProjectForm({ project }: { project: Project }) {
   const { id } = project;
+  /** Only its name can change. An app at another place is another project. */
+  const isDesktop = isDesktopApp(project.url);
   const [values, setValues] = useState<ProjectValues>({
     name: project.name,
     path: project.path ?? '',
@@ -44,10 +47,10 @@ function ProjectForm({ project }: { project: Project }) {
 
   const save = (event: FormEvent) => {
     event.preventDefault();
-    const problem = findProblem(values);
+    const problem = isDesktop ? findNameProblem(values) : findProblem(values);
     if (problem) return setError(problem);
     client()
-      .call('project.update', { id, patch: toPatch(values) })
+      .call('project.update', { id, patch: isDesktop ? { name: values.name.trim() } : toPatch(values) })
       .then((saved) => {
         data.set(({ projects }) => ({
           projects: projects.map((candidate) => (candidate.id === id ? saved : candidate)),
@@ -77,15 +80,24 @@ function ProjectForm({ project }: { project: Project }) {
             Project name
             <input data-focus className="in" {...inputProps('name')} />
           </label>
-          <FolderField value={values.path} onChange={(path) => setValues({ ...values, path })} />
-          <label className="lb">
-            Start command
-            <input className="in m" {...inputProps('startCommand')} />
-          </label>
-          <label className="lb">
-            App URL
-            <input className="in m" {...inputProps('url')} />
-          </label>
+          {isDesktop ? (
+            <label className="lb">
+              Electron app
+              <input className="in m" value={bareUrl(project.url)} readOnly />
+            </label>
+          ) : (
+            <>
+              <FolderField value={values.path} onChange={(path) => setValues({ ...values, path })} />
+              <label className="lb">
+                Start command
+                <input className="in m" {...inputProps('startCommand')} />
+              </label>
+              <label className="lb">
+                App URL
+                <input className="in m" {...inputProps('url')} />
+              </label>
+            </>
+          )}
         </div>
         {error && (
           <div role="alert" style={{ color: 'var(--warn)' }}>
@@ -116,8 +128,12 @@ function ProjectForm({ project }: { project: Project }) {
   );
 }
 
-function findProblem({ name, url }: ProjectValues): string {
-  if (!name.trim()) return 'Name the project.';
+const findNameProblem = ({ name }: ProjectValues): string => (name.trim() ? '' : 'Name the project.');
+
+function findProblem(values: ProjectValues): string {
+  const { url } = values;
+  const nameProblem = findNameProblem(values);
+  if (nameProblem) return nameProblem;
   if (!/^https?:\/\/[^\s/]+/.test(url.trim())) return 'Enter a full URL, such as http://localhost:3000.';
   return '';
 }

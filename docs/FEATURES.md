@@ -66,11 +66,13 @@ Entities are defined in `IMPLEMENTATION-GAPS.md` section 2.
 | F-203 | New project: name, folder, start command (default `npm run dev`), URL | Project | Mock: folder and command discarded |
 | F-204 | URL only: creates a sidebar group named after the host | | Real |
 | F-218 | Saved users: sign in once per user in a browser window; testers take turns through the users that are on, at the same time, and a bug replays as the user that found it. Add, use, renew or remove | Project.signIns, Tester.signInAs | Not in the design |
+| F-219 | Electron app: a project folder or a packaged app. Each tester and replay gets a new copy with an empty profile, in hidden windows | SessionTarget.path, Project.url | Not in the design |
+| F-220 | Customize testers: count, and for each its name, role, strategy, viewport, saved user and a task on top of the shared instructions. A desktop app has no viewports or users to choose | LaunchInput.customTesters, Tester.task | Not in the design |
 | F-205 | Plain-language instructions | instructions | Mock: not used by testers |
 | F-206 | Strategies: Exploratory, Functional, Edge cases, Responsive (multi) | Strategy | Real selection |
 | F-207 | Viewports: Desktop 1280×800, Tablet 768×1024, Phone 390×844 (multi) | Viewport | Real selection |
 | F-208 | Model: Claude Sonnet 5.6, Claude Code, Codex CLI, Ollama | Runner | Mock list |
-| F-209 | Limits: testers 1-6, budget $1-25 or, when not billed per use, token limit 1-50 M, time 5-60 min by 5 | Limits | Real inputs, not enforced |
+| F-209 | Limits: testers 1-12 (6 run at a time, the others wait), budget $1-25 or, when not billed per use, token limit 1-50 M, time 5-60 min by 5 | Limits | Real inputs, not enforced |
 | F-210 | "What will run": testers with role and size, updates live | LaunchPlan | Real algorithm |
 | F-211 | Cost or subscription sentence per model type | cost estimate | Mock formula |
 | F-212 | "Same run from a terminal" command | form | Label: no CLI exists; omits model and instructions |

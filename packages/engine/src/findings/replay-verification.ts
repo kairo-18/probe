@@ -1,12 +1,17 @@
-import type { Browser } from 'playwright-core';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { BugCheck, Finding, ReplayAction } from '@probe/contract';
 import { areAllChecksTrue, countMatches } from '../browser/bug-checks.ts';
 import type { BrowserState } from '../browser/browser-state.ts';
 import type { ActivityLogs } from '../browser/page-activity.ts';
-import { type BrowserTab, openTab } from '../browser/browser-tab.ts';
+import type { BrowserTab, OpenTarget } from '../browser/browser-tab.ts';
+import { isElectronAddress } from '../electron/electron-address.ts';
 import { pagePath } from '../exploration/page-identity.ts';
 import { newAccountId, renameAccount } from '../shared/made-up-account.ts';
-import { assertUrlInScope } from '../safety/network-scope.ts';
+import { assertTargetReachable } from '../projects/target-project.ts';
+
+const SLOW_RESULT_MS = 6000;
+const STEADY_RESULT_MS = 800;
+const CHECK_INTERVAL_MS = 100;
 
 /** Checks that may be true from the first load. The others must be seen to change during the replay. */
 const MAY_HOLD_FROM_START: BugCheck['type'][] = [
@@ -54,12 +59,12 @@ export interface ReplayRequest {
 }
 
 /** Replays a finding from a clean browser as often as planned, without a model, and records the verdict on it. */
-export async function verifyByReplay(browser: Browser, request: ReplayRequest) {
+export async function verifyByReplay(openTarget: OpenTarget, request: ReplayRequest) {
   const { finding, targetUrl, localOnly, onProgress, signal } = request;
-  await assertUrlInScope(targetUrl, localOnly);
+  await assertTargetReachable(targetUrl, localOnly);
 
   const { replays } = finding;
-  const first = await replayFirst(browser, request);
+  const first = await replayFirst(openTarget, request);
   if (first.longerRepro) {
     const { maskedActions, reportedFrom, accountId } = first.longerRepro;
     Object.assign(finding.repro, { actions: maskedActions, reportedFrom, accountId });
@@ -67,7 +72,7 @@ export async function verifyByReplay(browser: Browser, request: ReplayRequest) {
   const actions = first.longerRepro?.actions ?? request.actions;
   let absentCount = 0;
   for (let replay = 0; replay < replays.planned && !signal.aborted; replay++) {
-    const result = replay === 0 ? first.result : await replayOnce(browser, { ...request, actions });
+    const result = replay === 0 ? first.result : await replayOnce(openTarget, { ...request, actions });
     if (signal.aborted) break;
     if (result.outcome === 'reproduced') replays.reproduced++;
     else finding.verificationNote = result.reason;
@@ -95,22 +100,22 @@ export async function verifyByReplay(browser: Browser, request: ReplayRequest) {
  * bug. Either way the bug must show in every planned replay of the one that is used.
  */
 async function replayFirst(
-  browser: Browser,
+  openTarget: OpenTarget,
   request: ReplayRequest,
 ): Promise<{ result: ReplayResult; longerRepro?: LongerRepro }> {
   const { finding, longerRepro, signal } = request;
-  const result = await replayOnce(browser, request);
+  const result = await replayOnce(openTarget, request);
   const mayNeedMoreSteps = result.outcome !== 'reproduced' && result.reason !== NEVER_FALSE && !signal.aborted;
   if (!longerRepro || !mayNeedMoreSteps) return { result };
   const { actions, reportedFrom, accountId } = longerRepro;
   const longerFinding = { ...finding, repro: { ...finding.repro, reportedFrom, accountId } };
-  const longerResult = await replayOnce(browser, { ...request, finding: longerFinding, actions });
+  const longerResult = await replayOnce(openTarget, { ...request, finding: longerFinding, actions });
   return longerResult.outcome === 'reproduced' ? { result: longerResult, longerRepro } : { result };
 }
 
-async function replayOnce(browser: Browser, request: ReplayRequest): Promise<ReplayResult> {
+async function replayOnce(openTarget: OpenTarget, request: ReplayRequest): Promise<ReplayResult> {
   const { finding, targetUrl, localOnly, instructions, blockedPaths, signInState, signal } = request;
-  const tab = await openTab(browser, {
+  const tab = await openTarget({
     targetUrl,
     viewport: finding.viewport,
     localOnly,
@@ -125,8 +130,7 @@ async function replayOnce(browser: Browser, request: ReplayRequest): Promise<Rep
     return await replayActions(tab, request);
   } catch (error) {
     if (signal.aborted) return { outcome: 'unclear', reason: 'Verification stopped.' };
-    if (!browser.isConnected() || tab.page.isClosed())
-      throw Error('Browser closed during verification', { cause: error });
+    if (tab.page.isClosed()) throw Error('Browser closed during verification', { cause: error });
     const firstLine = String(error).split('\n')[0]!;
     const message = tab.mask.maskText(firstLine).slice(0, 250);
     if (firstLine.includes('page.goto: net::ERR_')) throw Error(message, { cause: error });
@@ -180,7 +184,7 @@ async function replayActions(tab: BrowserTab, request: ReplayRequest): Promise<R
     const before = firstCounts.get(pagePath(tab.page.url()));
     return !!before && (await countAllMatches(tab, checks)).some((count, index) => count > before[index]!);
   };
-  if (await areAllChecksTrue(tab.page, checks, readLogs()))
+  if (await doChecksHoldAtEnd(tab, checks, readLogs))
     return wereChecksFalse || (await haveActionsAddedMatch())
       ? { outcome: 'reproduced' }
       : { outcome: 'unclear', reason: NEVER_FALSE };
@@ -190,6 +194,23 @@ async function replayActions(tab: BrowserTab, request: ReplayRequest): Promise<R
     if (!regression.passed) return { outcome: 'absent', reason: 'Expected text was not visible after replay.' };
   }
   return { outcome: 'absent', reason: 'The final checks did not hold.' };
+}
+
+/**
+ * A site shows the result of an action once its requests are over. A desktop app gives no such sign: its checks get time
+ * to become true, and must then stay true, because what is still on its way can pass for something that is missing.
+ */
+async function doChecksHoldAtEnd(tab: BrowserTab, checks: BugCheck[], readLogs: () => ActivityLogs) {
+  const areTrue = () => areAllChecksTrue(tab.page, checks, readLogs());
+  if (!tab.isSlowToReact) return areTrue();
+  const deadline = Date.now() + SLOW_RESULT_MS;
+  let trueSince: number | null = null;
+  while (Date.now() < deadline) {
+    if (!(await areTrue())) trueSince = null;
+    else if (Date.now() - (trueSince ??= Date.now()) >= STEADY_RESULT_MS) return true;
+    await sleep(CHECK_INTERVAL_MS);
+  }
+  return false;
 }
 
 function countAllMatches({ page }: BrowserTab, checks: BugCheck[]) {
@@ -207,6 +228,7 @@ function startPath(targetUrl: string) {
 }
 
 function opensStartPage(action: ReplayAction, targetUrl: string) {
+  if (isElectronAddress(targetUrl)) return action.do === 'goto';
   return action.do === 'goto' && new URL(action.path, targetUrl).href === new URL(targetUrl).href;
 }
 

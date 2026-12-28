@@ -10,7 +10,8 @@ import type { VerificationQueue } from '../findings/verification-queue.ts';
 import type { HarnessRegistry } from '../harness/harness-registry.ts';
 import { assertUrlInScope } from '../safety/network-scope.ts';
 import type { CallRpc } from '../server/http-server.ts';
-import { findOrCreateProject, resolveTargetUrl } from '../projects/target-project.ts';
+import { isElectronAddress } from '../electron/electron-address.ts';
+import { assertTargetReachable, findOrCreateProject, resolveTargetUrl } from '../projects/target-project.ts';
 import type { SavedSignIns } from '../sign-in/saved-sign-ins.ts';
 import type { SessionManager } from '../sessions/session-manager.ts';
 import type { Store } from '../storage/store.ts';
@@ -22,7 +23,7 @@ import {
   sessionNameSchema,
   sessionTargetSchema,
   settingsPatchSchema,
-  targetUrlSchema,
+  replayUrlSchema,
   triageSchema,
   userNameSchema,
 } from './input-schemas.ts';
@@ -131,6 +132,7 @@ function createProjectHandlers({ store }: RpcServices): HandlersFor<'project'> {
     'project.update': ({ id, patch }) => {
       const changes = projectSchema.partial().parse(patch);
       return store.updateProject(id, (before) => {
+        if (isElectronAddress(before.url) && changes.url) throw Error('The place of a desktop app cannot be changed.');
         const project = { ...before, ...changes };
         if (new URL(project.url).origin === new URL(before.url).origin) return project;
         // Sign-ins only work on the address where they were saved.
@@ -155,7 +157,10 @@ function createSignInHandlers({ store, signIns }: RpcServices): HandlersFor<'sig
       const checkedTarget = sessionTargetSchema.parse(target);
       const userName = userNameSchema.optional().parse(name);
       // Before the project exists: a refused address must not leave an empty one behind.
-      await assertUrlInScope(resolveTargetUrl(store, checkedTarget), store.settings.localOnly);
+      const address = resolveTargetUrl(store, checkedTarget);
+      if (isElectronAddress(address))
+        throw Error('Saved users are for web apps. Testers of a desktop app start signed out.');
+      await assertUrlInScope(address, store.settings.localOnly);
       const project = findOrCreateProject(store, checkedTarget);
       await signIns.openWindow(project, userName);
       return project;
@@ -214,7 +219,7 @@ function createFindingHandlers(services: RpcServices): HandlersFor<'finding'> {
   return {
     'finding.triage': ({ id, triage }) => triageFinding(store, sessions, id, triageSchema.parse(triage)),
     'finding.verify': async ({ id, url, values }) => {
-      if (url !== undefined) await assertUrlInScope(targetUrlSchema.parse(url), store.settings.localOnly);
+      if (url !== undefined) await assertOtherTarget(services, id, replayUrlSchema.parse(url));
       const maskedValues = maskedValuesSchema.parse(values ?? []);
       return verifyFindingAgain(store, verifications, { findingId: id, otherUrl: url, maskedValues });
     },
@@ -233,4 +238,12 @@ function createFindingHandlers(services: RpcServices): HandlersFor<'finding'> {
     'finding.send': ({ id, agent, prompt }) =>
       sendFindingToAgent(store, dataDir, { findingId: id, agentId: agent, prompt: requiredText.parse(prompt) }),
   };
+}
+
+/** A bug of a site says nothing about a desktop app, and the other way round. */
+async function assertOtherTarget({ store }: RpcServices, findingId: string, url: string) {
+  const { targetUrl } = store.get('sessions', store.get('findings', findingId).sessionId);
+  if (isElectronAddress(targetUrl) !== isElectronAddress(url))
+    throw Error('Replay the bug on the same kind of app: a web address, or a desktop app.');
+  await assertTargetReachable(url, store.settings.localOnly);
 }

@@ -45,6 +45,8 @@ export const TESTER_NAMES = [
   'Tove',
   'Hale',
 ] as const;
+/** Scheme of the address of a desktop app under test: `electron:///Users/me/app` or `electron:///Applications/App.app`. */
+export const ELECTRON_PROTOCOL = 'electron:';
 
 // ---------- harnesses ----------
 export interface ModelInfo {
@@ -89,6 +91,7 @@ export interface Project {
   /** Folder on disk, or null for "URL only" targets. */
   path: string | null;
   startCommand: string | null;
+  /** Of a web app, or `electron:///<path>` for a desktop app. */
   url: string;
   /** 'url' projects group URL-only sessions and are hidden from the project picker. */
   kind: 'project' | 'url';
@@ -131,7 +134,9 @@ export interface CustomTesterInput {
 export type SessionTarget =
   | { mode: 'project'; projectId: string }
   | { mode: 'create'; name: string; path: string; startCommand: string; url: string }
-  | { mode: 'url'; url: string };
+  | { mode: 'url'; url: string }
+  /** An Electron app: the folder with its package.json, built and with Electron installed, or a packaged .app. */
+  | { mode: 'electron'; path: string };
 
 export interface LaunchInput {
   target: SessionTarget;
@@ -211,6 +216,7 @@ export interface SessionSummary {
   projectId: string;
   projectName: string;
   name: string;
+  /** See `Project.url`. */
   targetUrl: string;
   instructions: string;
   /** Paths its testers and replays may not load. */
@@ -363,6 +369,7 @@ export interface SteerNote {
 
 // ---------- findings ----------
 export type ReplayAction =
+  /** In a desktop app: starts it again as a new copy with an empty profile. */
   | { do: 'goto'; path: string }
   | { do: 'click' | 'dblclick' | 'tap'; target: Locator }
   | { do: 'fill'; target: Locator; value: string }
@@ -609,6 +616,7 @@ export interface RpcMethods {
   'finding.triage': { params: { id: string; triage: Triage }; result: Finding };
   /**
    * Replays the finding. With `url`, replays against another deployment and returns the outcome WITHOUT saving it.
+   * `url` is of the same kind as the target: a web address, or `electron:///<path>`.
    * `values` supplies masked inputs in order. Resolves when the replays finish.
    */
   'finding.verify': { params: { id: string; url?: string; values?: string[] }; result: Finding };

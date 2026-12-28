@@ -26,6 +26,7 @@ export function createScriptedHarness(
   const model = {
     ...describeModel({ harness: 'pi', providerId: 'fake', modelId: 'script', label: 'Script', vision: false }),
     billing,
+    ...(billing === 'local' ? { billingLabel: 'Local model' } : {}),
   };
   return {
     id: 'pi',

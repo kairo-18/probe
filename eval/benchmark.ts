@@ -1,10 +1,11 @@
 import type { Finding, SessionDetail } from '../packages/contract/src/index.ts';
 import type { CallRpc } from './engine-client.ts';
 import { BugAttribution, type Fixture, readSeededBugs, type SampleServer, startSampleApp } from './seeded-bugs.ts';
+import { createProbeBenchmark } from './self-test/probe-benchmark.ts';
 import { matchFinding, readAnswerKey } from './toolshop/answer-key.ts';
 import { assertFairRun, BUG_GUIDE_PATH, openLiveSite } from './toolshop/live-site.ts';
 
-export type BenchmarkName = Fixture | 'toolshop';
+export type BenchmarkName = Fixture | 'toolshop' | 'probe';
 
 /** What a verified finding turned out to be. */
 export interface Attribution {
@@ -37,8 +38,9 @@ export interface Benchmark {
 export async function readBenchmark(name: string): Promise<Benchmark> {
   if (name === 'skerry') return createSampleBenchmark(name, SKERRY);
   if (name === 'market') return createSampleBenchmark(name, MARKET);
+  if (name === 'probe') return createProbeBenchmark();
   if (name === 'toolshop') return createToolshopBenchmark();
-  throw Error('Use --fixture skerry, market or toolshop');
+  throw Error('Use --fixture skerry, market, toolshop or probe');
 }
 
 type SampleDetails = Pick<Benchmark, 'instructions' | 'pages'>;
@@ -77,7 +79,7 @@ async function createSampleBenchmark(name: Fixture, details: SampleDetails): Pro
     blockedPaths: [],
     open: (clean) => startSampleApp(name, clean ? 'all' : []),
     async startAttribution(rpc, cleanup) {
-      const attribution = await BugAttribution.start(rpc, bugs, name, cleanup);
+      const attribution = await BugAttribution.start(rpc, bugs, (fixed) => startSampleApp(name, fixed), cleanup);
       return async (finding) => {
         const bug = await attribution.identify(finding);
         return { bug, counts: bug !== null };

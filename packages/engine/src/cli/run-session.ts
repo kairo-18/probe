@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type {
   CustomTesterInput,
@@ -10,16 +11,17 @@ import type {
   ViewportName,
 } from '@probe/contract';
 import { msToFirstVerifiedBug } from '../findings/first-verified-bug.ts';
+import type { CliOptions } from './command-line.ts';
 import { type CommandContext, printOutput, toColumns } from './commands.ts';
 
 const POLL_INTERVAL_MS = 500;
 const DEFAULT_MAX_TOKENS = 10_000_000;
 
-/** Launches a session on a URL, waits for it and its verifications, and prints the result. */
-export async function runSession(context: CommandContext, targetUrl: string) {
+/** Launches a session on a URL or, with --electron, on a desktop app, waits for it and its verifications, and prints the result. */
+export async function runSession(context: CommandContext, targetUrl?: string) {
   const { rpc, options } = context;
   const { settings, projects } = await rpc('app.bootstrap', {});
-  const target = chooseTarget(projects, targetUrl, options.project);
+  const target = chooseTarget(projects, targetUrl, options);
   const modelRef = options.model ?? (await chooseFreeModel(context, settings));
   if (!modelRef) throw Error('Select a model explicitly with --model. See probe models.');
 
@@ -30,7 +32,14 @@ export async function runSession(context: CommandContext, targetUrl: string) {
   if (hasFailed(session)) process.exitCode = 1;
 }
 
-function chooseTarget(projects: Project[], targetUrl: string, projectId?: string): SessionTarget {
+function chooseTarget(
+  projects: Project[],
+  targetUrl: string | undefined,
+  { electron, project: projectId }: CliOptions,
+): SessionTarget {
+  if (electron && targetUrl) throw Error('Pass a URL or --electron, not both.');
+  if (electron) return { mode: 'electron', path: resolve(electron) };
+  if (!targetUrl) throw Error('Pass the URL to test, or --electron and the path of a desktop app.');
   if (!projectId) return { mode: 'url', url: targetUrl };
   const project = projects.find((candidate) => candidate.id === projectId);
   if (!project) throw Error('There is no project with this ID.');

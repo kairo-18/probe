@@ -1,4 +1,5 @@
 import type { LaunchInput, ModelInfo, Project, SessionSummary, Tester, TesterPlan } from '@probe/contract';
+import { isElectronAddress } from '../electron/electron-address.ts';
 import { maskUserText } from '../safety/user-text-secrets.ts';
 
 const MAX_NAME_LENGTH = 80;
@@ -45,7 +46,7 @@ export function createSession({
     maxTokens: input.maxTokens,
     maxMinutes: input.maxMinutes,
     strategies: input.strategies,
-    viewports: input.viewports,
+    viewports: isElectronAddress(targetUrl) ? ['desktop'] : input.viewports,
     bugCount: 0,
     testers: testerPlans.map((plan, index) => ({
       ...createTester(plan, index, model, createdAt),
