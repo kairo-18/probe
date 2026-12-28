@@ -51,7 +51,7 @@
   "overrides": [
     // Readability: names say what a value is, and a function fits on a screen.
     {
-      "files": ["apps/desktop/{src,electron}/**", "packages/engine/src/**", "eval/*.ts"],
+      "files": ["apps/desktop/{src,electron}/**", "packages/engine/src/**", "eval/**/*.ts", "fixtures/android/*.ts"],
       "rules": {
         "eslint/id-length": [
           "error",
@@ -60,7 +60,7 @@
         ]
       }
     },
-    { "files": ["packages/engine/src/**", "eval/*.ts"], "rules": { "eslint/max-lines-per-function": ["error", { "max": 60, "skipBlankLines": true, "skipComments": true }] } },
+    { "files": ["packages/engine/src/**", "eval/**/*.ts", "fixtures/android/*.ts"], "rules": { "eslint/max-lines-per-function": ["error", { "max": 60, "skipBlankLines": true, "skipComments": true }] } },
     // Fixtures taken over from the approved prototype.
     { "files": ["apps/desktop/src/mock/{Skerry.tsx,data.ts}"], "rules": { "eslint/id-length": "off" } },
     // postMessage here is Electron's utilityProcess, which has no targetOrigin.

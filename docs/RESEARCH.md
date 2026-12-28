@@ -1,5 +1,7 @@
 # Probe — Technical Research & Architecture Decisions
 
+For native apps, use the [consolidated Android plan](MOBILE-ANDROID.md), [mobile research notes](MOBILE.md) and [iOS Simulator feasibility notes](MOBILE-IOS.md). The research dates below refer to the web product.
+
 **Access date for all web sources, GitHub stats, and local CLI checks:** `2026-12-26`  
 **Local environment verified (macOS arm64):** `opencode v2.6.7`, `pi 1.11.0` (`@earendil-works/pi-coding-agent`), `node v24.15.0`, `bun 1.3.14`, `rustc 1.89.0`, `python 3.14.0`, Playwright browsers cached at `~/Library/Caches/ms-playwright`.
 
