@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { AndroidLaunchInput } from '@probe/contract';
+import { systemClock } from '../src/android/journey/settle.ts';
 import { startEngine } from '../src/engine/start-engine.ts';
 import type { OpenAndroidDevice } from '../src/android/device.ts';
 import { createScriptedHarness, SCRIPTED_MODEL_REF, type TesterScript } from '../src/testing/scripted-harness.ts';
@@ -20,6 +21,12 @@ const launch: AndroidLaunchInput = {
 };
 
 async function setup(context: TestContext, script?: TesterScript) {
+  // The real rules for a settled screen, without the seconds they take.
+  let now = 0;
+  context.mock.method(systemClock, 'now', () => now);
+  context.mock.method(systemClock, 'sleep', async (durationMs: number) => {
+    now += durationMs;
+  });
   const dataDir = mkdtempSync(join(tmpdir(), 'android-session-'));
   const calls = { opens: 0, closes: 0, resets: 0, taps: 0 };
   const openAndroidDevice: OpenAndroidDevice = async (apk) => {

@@ -52,7 +52,7 @@ export function makeAndroidFinding(
   };
 }
 
-function describeStep(action: AndroidAction) {
+export function describeStep(action: AndroidAction) {
   switch (action.kind) {
     case 'tap':
       return 'Tap ' + action.target;

@@ -23,6 +23,13 @@ export function controlsNamed(screen: AndroidScreen, target: string) {
   return screen.nodes.filter((node) => node.box.w > 0 && node.box.h > 0 && namesOf(node).includes(target));
 }
 
+/** For presence checks: what a person can see or hear. A resource id is neither. */
+export function controlsShowing(screen: AndroidScreen, shown: string) {
+  return screen.nodes.filter(
+    ({ box, text, description }) => box.w > 0 && box.h > 0 && (text === shown || description === shown),
+  );
+}
+
 export function namesOf({ id, text, description }: AndroidNode) {
   const separator = id.indexOf(':id/');
   const shortId = separator < 0 ? id : id.slice(separator + ':id/'.length);

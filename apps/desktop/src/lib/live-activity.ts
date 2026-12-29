@@ -26,6 +26,9 @@ export interface RunKind {
 }
 const WEB_RUN: RunKind = { isAndroid: false, isScripted: false };
 
+/** The bugs of an Android run are replayed once the tester is done, and no model is asked any more. */
+export const isReplayingBug = ({ now }: Pick<Tester, 'now'>): boolean => now === 'Replaying the Android journey';
+
 /** What a tester is busy with. Between two steps that is the model deciding what to do next. */
 export function describeActivity(
   tester: Tester,
@@ -39,8 +42,7 @@ export function describeActivity(
   if (tester.status !== 'running') return { ...activity, text: testerLine(tester, run.isAndroid) };
   if (action && isUnderWay(action, lastStep)) return { ...activity, text: capitalize(ongoingText(action)) };
   if (!lastStep) return { ...activity, text: testerLine(tester, run.isAndroid) };
-  // An Android run ends with its first bug: Probe replays it, and no model is asked any more.
-  if (run.isAndroid && lastStep.findingId) return { ...activity, text: testerLine(tester, true) };
+  if (run.isAndroid && isReplayingBug(tester)) return { ...activity, text: testerLine(tester, true) };
   if (run.isScripted) return { ...activity, text: 'Going to the next step' };
 
   const waitedMs = testerClock(tester, now) - lastStep.t;

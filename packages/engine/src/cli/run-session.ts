@@ -54,7 +54,7 @@ export async function runAndroid(context: CommandContext, apk: string) {
   if (session.endReason !== 'completed') process.exitCode = 2;
   else if (session.findings.length)
     process.exitCode = session.findings.some((finding) => finding.verification === 'Verified') ? 1 : 2;
-  else process.exitCode = 0;
+  else process.exitCode = session.review?.length ? 2 : 0;
 }
 
 async function printSessionResult(context: CommandContext, id: string) {

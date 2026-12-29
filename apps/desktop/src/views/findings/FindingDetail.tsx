@@ -66,7 +66,7 @@ export function FindingDetail({ finding }: { finding: Finding }) {
         <VerdictNote finding={finding} />
         <FindingActions finding={finding} />
         <AndroidComparison finding={finding} />
-        {finding.regression && (
+        {finding.regression && !finding.android && (
           <span style={{ overflowWrap: 'anywhere', color: 'var(--tx2)' }}>
             Regression check: {finding.regression.lastRun?.status ?? 'Not run'} · Expect “
             {finding.regression.expectedText}”

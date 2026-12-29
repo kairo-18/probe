@@ -83,7 +83,8 @@ export class AndroidSessions {
     const finding = store.get('findings', id);
     const session = store.get('sessions', finding.sessionId);
     if (!finding.android || !session.android || !session.endedAt) throw Error('Choose a completed Android finding.');
-    const signal = AbortSignal.any([shutdown, AbortSignal.timeout(15 * 60_000)]);
+    const limit = AbortSignal.timeout(replayLimitMs(finding.android.actions.length, attempts));
+    const signal = AbortSignal.any([shutdown, limit]);
     const device = await this.open(apk, signal);
     try {
       const { packageName, signer } = device.build;
@@ -93,6 +94,9 @@ export class AndroidSessions {
       const result = await verifyAndroid(runner, finding, attempts);
       signal.throwIfAborted();
       return { finding, result, build: device.build };
+    } catch (error) {
+      if (limit.aborted) throw Error('The replays took too long, so there is no verdict.', { cause: error });
+      throw error;
     } finally {
       await device.close();
     }
@@ -107,4 +111,10 @@ export class AndroidSessions {
   async settled() {
     await Promise.allSettled([this.pending]);
   }
+}
+
+/** Generous: it only ends what hangs. An action can take 30 s to settle, and a verdict watches for 20 s more. */
+export function replayLimitMs(actionCount: number, attempts: number) {
+  const [startup, clearStart, action] = [10 * 60_000, 2 * 60_000, 60_000];
+  return startup + attempts * (clearStart + actionCount * action);
 }

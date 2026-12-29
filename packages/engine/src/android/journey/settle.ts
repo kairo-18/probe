@@ -82,7 +82,7 @@ export async function settleEffect(watch: ScreenWatch, before: AndroidScreen, kn
     await watch.clock.sleep(POLL_MS, watch.signal);
   }
   if (latest.nodes.length === 0) throw new Error('The screen has no readable controls after the action.');
-  if (isSameScreen(before, latest)) throw new NoVisibleEffect(describePassing([...passing]));
+  if (isSameScreen(before, latest)) throw noLastingEffect([...passing]);
   return { screen: latest, slowestMs };
 }
 
@@ -92,18 +92,19 @@ function textsOnlyIn(screen: AndroidScreen, before: AndroidScreen) {
 }
 
 /** An app often explains a refusal in a message that goes away by itself. */
-function describePassing(texts: string[]) {
-  const shown = texts.slice(0, 3).map((text) => JSON.stringify(text));
-  const detail = shown.length ? ` For a moment the screen showed ${shown.join(', ')}.` : '';
-  return 'The action had no lasting visible effect.' + detail;
+function noLastingEffect(texts: string[]) {
+  const passing = texts.slice(0, 3);
+  const shown = passing.map((text) => JSON.stringify(text)).join(', ');
+  const detail = shown && ` For a moment the screen showed ${shown}.`;
+  return new NoVisibleEffect('The action had no lasting visible effect.' + detail, passing);
 }
 
-/** Clearing a bug is the costly mistake, so the screen is watched longer before a corrected value is believed. */
-export async function watchForLateChange(watch: ScreenWatch, settled: AndroidScreen) {
+/** A result can still be on its way, so a verdict waits longer than the next action does. */
+export async function watchForLateChange(watch: ScreenWatch, isUnchanged: (screen: AndroidScreen) => boolean) {
   const startedAt = watch.clock.now();
   while (true) {
     const sampledAt = watch.clock.now();
-    if (!isSameScreen(settled, await watch.read())) throw new Error('The screen changed again after it had settled.');
+    if (!isUnchanged(await watch.read())) throw new Error('The screen changed again after it had settled.');
     if (sampledAt - startedAt >= CLEARANCE_WATCH_MS) return;
     await watch.clock.sleep(POLL_MS, watch.signal);
   }

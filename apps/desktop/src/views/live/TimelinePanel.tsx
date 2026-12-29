@@ -7,6 +7,7 @@ import { useNow } from '../../components/useNow.ts';
 import { VirtualList } from '../../components/VirtualList.tsx';
 import { followsWrittenSteps, isAndroidSession } from '../../lib/android.ts';
 import { canRun, formatClock, hasEnded, reasonText, SEVERITY_COLOR } from '../../lib/format.ts';
+import { isReplayingBug } from '../../lib/live-activity.ts';
 import { isActive, testerClock } from '../../lib/select.ts';
 import { buildTimeline, type TimelineRow } from '../../lib/timeline.ts';
 import { openFinding } from '../../state/navigation.ts';
@@ -96,7 +97,7 @@ function Timeline({ session, tester, steps, findings, steers }: TimelineProps) {
       style={{ flex: 1, padding: '6px 0' }}
     >
       {isFollowing && tester.status === 'running' && (
-        <DecidingRow tester={tester} text={nextStepText(session, steps.at(-1))} />
+        <DecidingRow tester={tester} text={nextStepText(session, tester)} />
       )}
       {tester.status === 'failed' && (
         <div
@@ -160,9 +161,9 @@ const NoteRow = ({ note }: { note: SteerNote }) => (
   </div>
 );
 
-/** What the tester does between two steps. An Android run ends with its first bug, which Probe then replays. */
-function nextStepText(session: SessionSummary, lastStep: ProbeEvent | undefined): string {
-  if (isAndroidSession(session) && lastStep?.findingId) return 'is replaying the bug';
+/** What the tester does between two steps. */
+function nextStepText(session: SessionSummary, tester: Tester): string {
+  if (isAndroidSession(session) && isReplayingBug(tester)) return 'is replaying the bug';
   return followsWrittenSteps(session) ? 'is following the written steps' : 'is deciding what to do next';
 }
 

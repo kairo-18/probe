@@ -18,11 +18,13 @@ const action: StartedAction = {
 test('an Android run says when it follows written steps or replays its bug, not that it waits for a model', () => {
   const run = { isAndroid: true, isScripted: false };
   const lastStep = { k: 9, t: 0, findingId: null } as ProbeEvent;
-  const textOf = (step: ProbeEvent, kind = run) =>
-    describeActivity({ ...tester, now: 'Replaying the Android journey' }, step, undefined, 60_000, kind).text;
+  const textOf = (step: ProbeEvent, kind = run, now = 'id/add') =>
+    describeActivity({ ...tester, now }, step, undefined, 60_000, kind).text;
   assert.match(textOf(lastStep), /Waiting .* for the model/);
   assert.equal(textOf(lastStep, { ...run, isScripted: true }), 'Going to the next step');
-  assert.equal(textOf({ ...lastStep, findingId: 'bug' }), 'Replaying the Android journey');
+  // The tester goes on after a bug. The replays come last, whatever the last step was.
+  assert.match(textOf({ ...lastStep, findingId: 'bug' }), /Waiting .* for the model/);
+  assert.equal(textOf(lastStep, run, 'Replaying the Android journey'), 'Replaying the Android journey');
 });
 
 test('the activity line goes from the action to thinking, and explains a long wait', () => {

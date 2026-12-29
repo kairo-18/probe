@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { AndroidAction, AndroidJourney, Box } from '@probe/contract';
 import type { AndroidDevice, AndroidScreen } from '../device.ts';
-import { asksForPresence, controlsNamed, findControl, NOT_ON_SCREEN } from './find-control.ts';
+import { asksForPresence, controlsNamed, controlsShowing, findControl, NOT_ON_SCREEN } from './find-control.ts';
 import { isSameScreen } from './screen-changes.ts';
 import { type Clock, type ScreenWatch, settleEffect, settleLaunch, systemClock, watchForLateChange } from './settle.ts';
 import { ChangedByItself } from './unsettled.ts';
@@ -46,16 +46,8 @@ export class AndroidRunner {
   }
 
   /** Compares the last settled screen, not a new reading that may be half way through a change. */
-  check(check: JourneyCheck): { actual: string; matches: boolean; box: Box | null } {
-    const { target, expected } = check;
-    const screen = this.settledScreen();
-    if (asksForPresence(check)) {
-      const [match] = controlsNamed(screen, target);
-      return { actual: match ? expected : NOT_ON_SCREEN, matches: !!match, box: match?.box ?? null };
-    }
-    const { text, box } = findControl(screen, target);
-    if (!expected || !text) throw new Error('Only a control with visible text can be checked against a text.');
-    return { actual: text, matches: text === expected, box };
+  check(check: JourneyCheck) {
+    return compare(this.settledScreen(), check);
   }
 
   /** False after anything that leaves open what the app received. */
@@ -115,11 +107,16 @@ export class AndroidRunner {
       before = after;
     }
     const { actual, matches } = this.check(journey.check);
-    assertTextFollowedActions(steps, journey.check.target);
-    if (actual === originalActual) return true;
-    if (!matches) throw new Error('The checked text is neither the reported one nor the expected one.');
-    await this.confirmNoLateChange(before);
-    return false;
+    assertTextFollowedActions(steps, journey.check);
+    if (actual !== originalActual && !matches)
+      throw new Error('The checked text is neither the reported one nor the expected one.');
+    const isReproduced = actual === originalActual;
+    this.settled = null;
+    // Clearing a bug is the costly mistake, so then nothing at all may change. A reported text only has to stay.
+    await watchForLateChange(this.watch, (screen) =>
+      isReproduced ? compare(screen, journey.check).actual === actual : isSameScreen(before, screen),
+    );
+    return isReproduced;
   }
 
   private async resetNow() {
@@ -148,12 +145,6 @@ export class AndroidRunner {
     return isSameScreen(screen, pictured) ? { ...screen, jpeg: pictured.jpeg } : screen;
   }
 
-  private async confirmNoLateChange(screen: AndroidScreen) {
-    this.settled = null;
-    await watchForLateChange(this.watch, screen);
-    this.settled = screen;
-  }
-
   private settledScreen() {
     if (!this.settled) throw new Error('The state of the app is unknown. Reset it first.');
     return this.settled;
@@ -162,9 +153,22 @@ export class AndroidRunner {
   /** A change since the last action has no known cause, and would be mistaken for the effect of the next one. */
   private async confirmStillSettled() {
     const before = this.settledScreen();
-    if (isSameScreen(before, await this.watch.read())) return before;
     this.settled = null;
-    throw new ChangedByItself('The screen changed by itself since the last action. Reset the app first.');
+    const now = await this.readBeforeAction();
+    if (!isSameScreen(before, now))
+      throw new ChangedByItself('The screen changed by itself since the last action. Reset the app first.');
+    this.settled = before;
+    return before;
+  }
+
+  /** The app can have crashed, or the emulator ended, while the tester was thinking. */
+  private async readBeforeAction() {
+    try {
+      return await this.watch.read();
+    } catch (error) {
+      this.signal.throwIfAborted();
+      throw new ChangedByItself(error instanceof Error ? error.message : String(error), { cause: error });
+    }
   }
 
   private async settleAfter(action: AndroidAction, before: AndroidScreen) {
@@ -191,6 +195,17 @@ export class AndroidRunner {
   }
 }
 
+function compare(screen: AndroidScreen, check: JourneyCheck): { actual: string; matches: boolean; box: Box | null } {
+  const { target, expected } = check;
+  if (asksForPresence(check)) {
+    const [match] = controlsShowing(screen, target);
+    return { actual: match ? expected : NOT_ON_SCREEN, matches: !!match, box: match?.box ?? null };
+  }
+  const { text, box } = findControl(screen, target);
+  if (!expected || !text) throw new Error('Only a control with visible text can be checked against a text.');
+  return { actual: text, matches: text === expected, box };
+}
+
 function assertCanUse(screen: AndroidScreen, target: string) {
   if (!findControl(screen, target).enabled) throw new Error(`${JSON.stringify(target)} is disabled.`);
 }
@@ -206,18 +221,21 @@ function assertCanReplay({ actions, check }: AndroidJourney, originalActual: str
  * The last action must have changed the checked text, and so must equal taps right before it.
  * Otherwise a lost action beside an unrelated change would leave a text that looks corrected.
  */
-function assertTextFollowedActions(steps: Step[], target: string) {
+function assertTextFollowedActions(steps: Step[], check: JourneyCheck) {
   const last = steps.at(-1);
   for (const { action, before, after } of steps.toReversed()) {
     const isRepeatedTap = action.kind === 'tap' && isDeepStrictEqual(action, last?.action);
     if (action !== last?.action && !isRepeatedTap) return;
-    if (!hasTextChanged(before, after, target))
+    if (!hasTextChanged(before, after, check))
       throw new Error('An action did not change the checked text, so it may have been lost.');
   }
 }
 
 /** A control that was not on the screen before has no old text that could be mistaken for a result. */
-function hasTextChanged(before: AndroidScreen, after: AndroidScreen, target: string) {
+function hasTextChanged(before: AndroidScreen, after: AndroidScreen, check: JourneyCheck) {
+  const { target } = check;
+  if (asksForPresence(check))
+    return controlsShowing(before, target).length === 0 || controlsShowing(after, target).length === 0;
   if (controlsNamed(before, target).length === 0) return true;
   const textBefore = findControl(before, target).text;
   return controlsNamed(after, target).every(({ text }) => text !== textBefore);

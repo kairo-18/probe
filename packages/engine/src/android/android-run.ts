@@ -1,5 +1,15 @@
 import { ZodError } from 'zod';
-import type { AndroidAction, AndroidJourney, ModelInfo, SessionSummary, SteerNote, Tester } from '@probe/contract';
+import { wrapUntrusted } from '../safety/untrusted-content.ts';
+import type {
+  AndroidAction,
+  AndroidJourney,
+  ModelInfo,
+  ProbeEvent,
+  ReviewNote,
+  SessionSummary,
+  SteerNote,
+  Tester,
+} from '@probe/contract';
 import type { HarnessSession } from '../harness/harness-adapter.ts';
 import type { SessionManagerOptions } from '../sessions/session-manager.ts';
 import { elapsedMs, setTesterStatus } from '../tester/tester-clock.ts';
@@ -12,7 +22,7 @@ import { ChangedByItself, NoVisibleEffect, StillChanging } from './journey/unset
 import { checkTextTool, checkVisibleTool, cleanText, MAX_ACTIONS, swipe, tap, type } from './inputs.ts';
 import { createRecording, describeAction } from './recording.ts';
 import { androidPrompt, androidTools } from './tools.ts';
-import { makeAndroidFinding, verifyAndroid } from './verification.ts';
+import { describeStep, makeAndroidFinding, verifyAndroid } from './verification.ts';
 
 /** Each one is replayed from a clean start, which takes minutes. */
 const MAX_FINDINGS = 5;
@@ -32,6 +42,10 @@ export class AndroidRun {
   private actions: AndroidAction[] = [];
   private readonly findingIds: string[] = [];
   private restarts = 0;
+  /** An action without effect is not in the journey, so what follows from it cannot be replayed. */
+  private ignoredAction?: AndroidAction;
+  /** What a developer has to look at without a verdict. */
+  private readonly notes: ReviewNote[] = [];
   /** What the tester is trying, until it is recorded. */
   private attempt?: { action: AndroidAction; startedAt: number };
   private readonly turn = Promise.withResolvers<void>();
@@ -111,7 +125,7 @@ export class AndroidRun {
       const status = this.reason === 'completed' ? 'done' : this.reason === 'error' ? 'failed' : 'stopped';
       setTesterStatus(tester, status, status === 'done' ? 'Finished' : tester.statusReason || 'Stopped');
       session.bugCount = store.countOpenBugs(session.id);
-      session.review = [];
+      session.review = this.notes;
       store.saveSession(session);
     }
   }
@@ -131,6 +145,7 @@ export class AndroidRun {
   private async openApp() {
     const startedAt = Date.now();
     this.actions = [];
+    this.ignoredAction = undefined;
     this.screen = await this.runner.reset();
     await this.checkpoint();
     this.recording.save({ verb: 'open', target: this.session.android!.packageName, startedAt }, this.screen);
@@ -156,12 +171,27 @@ export class AndroidRun {
     const startedAt = Date.now();
     const { actual, matches, box } = this.runner.check(check);
     if (cleanText(actual) !== actual || actual.includes('[masked]')) throw Error('Cannot record a sensitive value.');
+    const { ignoredAction } = this;
+    const canReplay = matches || !ignoredAction;
     const event = this.recording.save(
-      { verb: 'check', target: check.target, detail: actual, box, mismatch: !matches, startedAt },
+      {
+        verb: 'check',
+        target: check.target,
+        detail: actual,
+        box,
+        mismatch: !matches && canReplay,
+        hasFailed: !canReplay,
+        startedAt,
+      },
       this.screen!,
     );
     this.checked = true;
     if (matches) return 'Expected text matched.';
+    if (ignoredAction) {
+      const text = `${describeStep(ignoredAction)} changed nothing, and then ${describeMismatch(check, actual)}. Probe cannot replay this, so there is no verdict.`;
+      this.note(text, event);
+      return 'Mismatch noted, but not reported: an earlier action changed nothing, so it cannot be replayed. Try again without that action if the app allows it.';
+    }
     const { store, verifyReplays } = this.services;
     const journey = { actions: this.actions.slice(), check };
     const index = this.findingIds.length + 1;
@@ -241,10 +271,11 @@ export class AndroidRun {
     this.pending = this.useToolOrRecover(name, args);
     try {
       return await this.pending;
-    } catch {
+    } catch (error) {
       if (this.signal.aborted) return 'This journey has ended.';
       this.cancel('error');
-      this.tester.statusReason = 'The Android app could not be brought back to a known state.';
+      this.tester.statusReason =
+        'The Android app could not be brought back to a known state. ' + describeFailure(error);
       return 'Unable to go on safely.';
     } finally {
       this.pending = undefined;
@@ -282,9 +313,9 @@ export class AndroidRun {
       controlsNamed(this.screen!, check.target).some((node) => !isNamedApartFromText(node, check.target))
     )
       return 'Nothing was checked. Name the control by its id or description, or use check_visible for a text.';
-    const findingsBefore = this.findingIds.length;
+    const { matches } = this.runner.check(check);
     const answer = await this.check(check, title);
-    if (this.findingIds.length === findingsBefore) return answer;
+    if (matches) return answer;
     if (this.findingIds.length >= MAX_FINDINGS) {
       this.finished = true;
       return answer + ' This run has enough bugs. Finish now.';
@@ -298,9 +329,12 @@ export class AndroidRun {
     this.signal.throwIfAborted();
     const reason = describeFailure(error);
     const failedAction = this.attempt?.action;
-    this.recordFailure(reason);
+    const event = this.recordFailure(reason);
     if (this.runner.isSettled) return `Nothing was done. ${reason}`;
-    if (await this.canGoOn(error, failedAction)) return `${reason}\n${describeScreen(this.screen!)}`;
+    if (await this.canGoOn(error, failedAction))
+      return `${explainFailure(error, reason)}\n${describeScreen(this.screen!)}`;
+    // Going back on the first screen leaves the app, as it should.
+    if (failedAction?.kind !== 'back') this.note(`Probe had to start the app again. ${reason}`, event);
     if (++this.restarts > MAX_RESTARTS) throw error;
     await this.openApp();
     return `${reason} The app was started again with cleared data, so earlier steps are gone.\n${describeScreen(this.screen!)}`;
@@ -314,8 +348,15 @@ export class AndroidRun {
     // A late effect belongs to an action that is not in the journey, so only an unchanged screen can go on.
     if (error instanceof NoVisibleEffect && !isSameScreen(this.screen!, screen)) return false;
     if (error instanceof StillChanging && failedAction) this.actions.push(failedAction);
+    // A list that is at its end cannot be swiped further, and the screen is the same without that swipe.
+    if (error instanceof NoVisibleEffect && failedAction?.kind !== 'swipe') this.ignoredAction = failedAction;
     this.screen = screen;
     return true;
+  }
+
+  private note(text: string, event?: ProbeEvent) {
+    const step = event ? { testerId: this.tester.id, k: event.k, t: event.t } : null;
+    this.notes.push({ kind: 'blocked', text: cleanText(text), at: step });
   }
 
   private recordFailure(reason: string) {
@@ -323,7 +364,10 @@ export class AndroidRun {
     const { action, startedAt } = this.attempt;
     this.attempt = undefined;
     // The picture would be the one of the step before.
-    this.recording.save({ ...describeAction(action), detail: reason, hasFailed: true, startedAt }, { nodes: [] });
+    return this.recording.save(
+      { ...describeAction(action), detail: reason, hasFailed: true, startedAt },
+      { nodes: [] },
+    );
   }
 
   private async readSettledScreen() {
@@ -411,4 +455,17 @@ function describeFailure(error: unknown) {
     .split('\n')[0]!
     .slice(0, 250);
   return /[.!?]$/.test(text) ? text : text + '.';
+}
+
+/** For the tester. The app's own words are marked as such, unlike in the recording, which only people read. */
+function explainFailure(error: unknown, reason: string) {
+  if (!(error instanceof NoVisibleEffect) || !error.passing.length) return reason;
+  const passing = JSON.stringify(error.passing.map((text) => cleanText(text)));
+  return `The action had no lasting visible effect. For a moment the screen showed:\n${wrapUntrusted(passing)}`;
+}
+
+function describeMismatch(check: AndroidJourney['check'], actual: string) {
+  return asksForPresence(check)
+    ? `“${check.expected}” was not on the screen`
+    : `${check.target} showed “${actual}” instead of “${check.expected}”`;
 }

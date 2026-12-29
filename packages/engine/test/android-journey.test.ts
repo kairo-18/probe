@@ -299,6 +299,61 @@ test('exploring can go on after an action without effect, or a change by itself'
   assert.ok(runner.check(ONE_ADD.check).matches);
 });
 
+test('a result that is still on its way does not reproduce a bug', async () => {
+  const phone = cart(1);
+  phone.onLaunch = () => {
+    phone.nodes = [control('open', 'Open', { clickable: true })];
+  };
+  phone.onAct = () => {
+    phone.nodes = [control('state', 'Loading')];
+    phone.after(8000, () => phone.set('state', 'Done'));
+  };
+  const actions: AndroidAction[] = [{ kind: 'tap', target: 'open' }];
+  const missing = await runnerFor(phone).replay(
+    { actions, check: { target: 'Done', expected: 'Done' } },
+    NOT_ON_SCREEN,
+    1,
+  );
+  assert.equal(missing.completed, 0);
+  assert.match(missing.note!, /changed again/);
+  const early = await runnerFor(phone).replay({ actions, check: { target: 'state', expected: 'Done' } }, 'Loading', 1);
+  assert.equal(early.completed, 0);
+});
+
+test('another change after the reported text does not get in the way of reproducing it', async () => {
+  const phone = cart(2);
+  const act = phone.onAct;
+  phone.onAct = (action) => {
+    act(action);
+    phone.after(9000, () => phone.set('status', 'Synced'));
+  };
+  assert.deepEqual(await runnerFor(phone).replay(ONE_ADD, 'Items: 2', 1), { reproduced: 1, completed: 1, note: null });
+});
+
+test('a resource id is not a text on the screen', async () => {
+  const phone = cart(1);
+  phone.onAct = () => {
+    phone.nodes = [control('done', 'Failed'), control('menu', '', { description: 'Open menu' })];
+  };
+  const runner = runnerFor(phone);
+  await runner.reset();
+  await runner.act(ADD);
+  assert.equal(runner.check({ target: 'done', expected: 'done' }).matches, false);
+  assert.equal(runner.check({ target: 'Open menu', expected: 'Open menu' }).matches, true);
+});
+
+test('an app that is gone before an action leaves an unknown state', async () => {
+  const phone = cart(1);
+  const runner = runnerFor(phone);
+  await runner.reset();
+  phone.read = async () => {
+    throw new Error('The app closed or crashed');
+  };
+  await assert.rejects(runner.act(ADD), /closed or crashed/);
+  assert.equal(runner.isSettled, false);
+  assert.equal(phone.performed.length, 0);
+});
+
 test('stopping ends a replay without a result, even while the device hangs', async () => {
   const phone = cart(1);
   const run = new AbortController();

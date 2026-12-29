@@ -34,6 +34,8 @@ Built on 2026-12-29 at the user's request, ahead of the gates. It stays inside w
 
 A step takes about 15 to 20 s. Most of it is reading the screen several times until it rests.
 
+**Known gap.** When a text is missing, a replay cannot tell a lost tap from one that failed, if something unrelated changed at the same moment. It would have to happen in every replay.
+
 **Still open:** both Android Studio orders of G1, and G2 to G6. Until G2 passes, networked apps stay out.
 
 Repeat the runs with a folder of fixtures from [build.ts](../fixtures/android/build.ts):

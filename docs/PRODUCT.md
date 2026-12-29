@@ -79,7 +79,8 @@ Off unless Probe starts with `PROBE_ANDROID=1`, from a source checkout. It keeps
 | Checks | The whole text of one control, or whether a text is on the screen. Nothing else is judged |
 | AI tester | Goes on after a mistake or a bug. The app starts again with cleared data after a bug, or when its state is unknown. Up to 5 bugs in a run |
 | Live, Replay, Findings | As for the web, with frames of the app alone. No map, console or requests |
-| Verification | Each bug is replayed from cleared data, without a model. A replay that gets stuck gives no verdict |
+| Verification | Each bug is replayed from cleared data, without a model, and the result is watched for 20 s. A replay that gets stuck gives no verdict, and neither does one whose expected text was there before the last step |
+| What limited this run | Failed checks after an action that changed nothing, which cannot be replayed, and crashes. With either, the CLI exits with 2 instead of 0 |
 | **Compare another build** | Replays a bug on a rebuilt APK with the same package and signer. The recorded bug does not change |
 | Saved check | Keeps what the bug expected, and the last verdict with the digest of its build |
 

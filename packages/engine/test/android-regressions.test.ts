@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { AndroidLaunchInput } from '@probe/contract';
+import { replayLimitMs } from '../src/android/android-sessions.ts';
 import type { OpenAndroidDevice } from '../src/android/device.ts';
 import { systemClock } from '../src/android/journey/settle.ts';
 import { androidCheckStatus } from '../src/engine/regressions.ts';
@@ -94,6 +95,13 @@ async function setup(context: TestContext) {
   assert.equal(finding.verification, 'Verified');
   return { ...engine, options, calls, gate, finding, readFinding, sessionId, id: finding.id };
 }
+
+test('the time for replays grows with the journey', () => {
+  const minutes = (actions: number, attempts: number) => replayLimitMs(actions, attempts) / 60_000;
+  assert.ok(minutes(1, 1) < 15);
+  // 50 s for each action, and 80 s to start and to watch the end.
+  assert.ok(minutes(50, 3) > (3 * (50 * 50 + 80)) / 60);
+});
 
 test('only a complete replay without the bug passes', () => {
   const statusOf = (completed: number, reproduced: number, note: string | null, hasPassed = false) =>
