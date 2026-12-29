@@ -22,6 +22,10 @@ export function AndroidComparison({ finding }: { finding: Finding }) {
     data,
     ({ sessions }) => !!sessions.find((session) => session.id === finding.sessionId)?.endedAt,
   );
+  const isCodeServed = useStore(
+    data,
+    ({ sessions }) => !!sessions.find((session) => session.id === finding.sessionId)?.android?.isCodeServed,
+  );
   const comparison = useStore(androidComparisons, (comparisons) => comparisons[finding.id] ?? NO_COMPARISON);
   const { apk, activity, error, result, comparedApk } = comparison;
   const isBusy = !!activity;
@@ -45,6 +49,12 @@ export function AndroidComparison({ finding }: { finding: Finding }) {
       <span style={{ color: 'var(--tx2)' }}>
         Replays the same steps on another build of this app, signed with the same key. The bug above does not change.
       </span>
+      {isCodeServed && (
+        <span style={{ color: 'var(--warn)' }}>
+          This app loads its code from a local server. The replay tests what that server has now, whichever APK you
+          choose.
+        </span>
+      )}
       <ApkField
         apk={apk}
         isInvalid={!!error}
@@ -140,7 +150,7 @@ function SavedCheck({
 function LastCheckResult({ finding, isRunning }: { finding: Finding; isRunning: boolean }) {
   const lastRun = finding.regression?.lastRun;
   if (!lastRun) return <div role="status">{isRunning ? 'Running for the first time.' : 'Not run yet.'}</div>;
-  const { status, at: checkedAt, note, buildDigest } = lastRun;
+  const { status, at: checkedAt, note, buildDigest, isCodeServed } = lastRun;
   return (
     <div role="status" style={{ overflowWrap: 'anywhere' }}>
       {isRunning && 'Earlier result: '}
@@ -150,6 +160,7 @@ function LastCheckResult({ finding, isRunning }: { finding: Finding; isRunning: 
           APK SHA-256 {buildDigest}
         </div>
       )}
+      {isCodeServed && <div style={{ color: 'var(--tx2)' }}>With the code that its local server had then.</div>}
       {note && <div style={{ color: 'var(--tx2)' }}>{note}</div>}
     </div>
   );

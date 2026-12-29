@@ -8,7 +8,7 @@ This is the single Android implementation plan. [iOS research](MOBILE-IOS.md) is
 
 **Scope.** Add native Android targets to the same Mac product, preserving Live, recorded playback, model-free verification, Check fix, regressions and the existing model and billing rules. Developers supply their normal development APK. Start with one tester on one Probe-owned emulator.
 
-**Next session.** Follow [Start here](#start-here). G0 passed for seven unmodified builds. The user asked for a working version before the gates were complete, so an opt-in [source preview](#the-source-preview) exists for offline builds. The gates still decide about everything beyond it. Continue with G1, [device ownership and ADB isolation](#a-private-adb-in-both-directions). Milestone A tests device isolation, network limits, replay reliability, safe recording, sign-in reuse and harness timeouts. Keep experiments outside product code until the [decision gates](#milestone-a-in-order) pass. [Current status](#decision-and-status-record) separates decisions from untested assumptions.
+**Next session.** Follow [Start here](#start-here). G0 passed for seven unmodified builds. The user asked for a working version before the gates were complete, so an opt-in [source preview](#the-source-preview) exists for builds that need no internet. The gates still decide about everything beyond it. Continue with G1, [device ownership and ADB isolation](#a-private-adb-in-both-directions). Milestone A tests device isolation, network limits, replay reliability, safe recording, sign-in reuse and harness timeouts. Keep experiments outside product code until the [decision gates](#milestone-a-in-order) pass. [Current status](#decision-and-status-record) separates decisions from untested assumptions.
 
 [Source preview](#the-source-preview) · [Rules](#rules-that-do-not-bend) · [Evidence](#evidence) · [Workflow](#developer-workflow) · [Contract](#contract-and-storage) · [Builds and devices](#builds-and-devices) · [Sign-in](#sign-in-without-an-sdk) · [Exploration](#exploration) · [Completion and replay](#completion-and-replay) · [Verdicts](#verdicts-and-history) · [Network](#network) · [Recording](#recording-and-privacy) · [Feature coverage](#feature-coverage) · [Evaluation](#evaluation) · [Milestones](#milestones-and-gates) · [Change sets](#change-sets) · [Start here](#start-here) · [Status](#decision-and-status-record)
 
@@ -16,7 +16,7 @@ This is the single Android implementation plan. [iOS research](MOBILE-IOS.md) is
 
 ## The source preview
 
-Built on 2026-12-29 at the user's request, ahead of the gates. It stays inside what is already shown to be safe: a private emulator and ADB server as measured in G1, airplane mode, and no build that declares `INTERNET`. What it offers is in [PRODUCT.md](PRODUCT.md#android-preview).
+Built on 2026-12-29 at the user's request, ahead of the gates. It stays inside what is already shown to be safe: a private emulator and ADB server as measured in G1, and [a wall around its network](#the-network-wall). What it offers is in [PRODUCT.md](PRODUCT.md#android-preview).
 
 **Needs** a source checkout, a Mac with Apple silicon, 8 GB of free disk space, Android Studio's Java, and in the SDK: emulator 36.1.9, platform tools and build tools 36.0.0, command-line tools 19.0, and the image `system-images;android-34;google_apis_playstore;arm64-v8a`. Other versions are refused with the version that was found. Nothing is downloaded, and the developer's SDK is copied, never changed.
 
@@ -30,6 +30,10 @@ Built on 2026-12-29 at the user's request, ahead of the gates. It stays inside w
 | Broken fixture, DeepSeek v4.1 Flash | Found with one tap, titled, verified |
 | Corrected fixture, same instructions | No bug reported |
 | Architecture Samples, unmodified: write a task, look for a text that is not there | Reported, and replayed in 3 of 3 clean starts |
+| Flutter template, unmodified, DeepSeek v4.1 Flash | Counted several taps, each checked. No bug reported |
+| React Native 0.86.3 debug build, unmodified, with Metro on port 8081 | Loaded its code through the wall and started |
+| Compass, unmodified, declares `INTERNET` | Started, without network |
+| [Network fixture](../fixtures/android-network/MainActivity.java) with a server on this Mac | Loaded from it, a mismatch was found and verified |
 | Architecture Samples, DeepSeek v4.1 Flash, 8 min | Created a task, checked the list, all filters and the statistics. No bug reported |
 
 A step takes about 15 to 20 s. Most of it is reading the screen several times until it rests.
@@ -40,13 +44,39 @@ A step takes about 15 to 20 s. Most of it is reading the screen several times un
 - A result that takes longer than the 20 s watch counts as missing.
 - A bug in a message that disappears by itself ends as Verification error.
 
-**Still open:** both Android Studio orders of G1, and G2 to G6. Until G2 passes, networked apps stay out.
+### The network wall
+
+This is candidate N1 of [Enforcement](#enforcement), measured on 2026-12-29. The emulator's process runs under a sandbox profile that denies every outgoing connection except by TCP to the ports the user names on this Mac, and to one witness port that Probe holds itself for the whole run. It holds for every app and protocol in the device, cannot be lifted while the process runs, and cannot be seen or changed from inside.
+
+What it took:
+
+- **The profile of G1 is no such wall.** Its rule for this Mac's ports wins over a later `deny`. A guest under it reached other local ports, the console and gRPC of the emulator, and this Mac's address in the local network. The new profile has no other `allow`.
+- **The emulator may not reach its own ADB server.** An app could give commands to the device there. So Probe introduces the emulator to the server, and the emulator may not start `adb` itself.
+- **`localhost` in the app** goes through `adb reverse`, and the ADB server may reach the same ports only.
+- **Each run proves the wall** before the app is installed. The witness has to hear a word from the device by IPv4 and IPv6, and three listeners that may not be reached (TCP, IPv6, UDP) must stay silent. Otherwise the app does not start. Only the witness for UDP has no counterpart that may be reached.
+
+[try-wall.ts](../eval/android/network/try-wall.ts) checks it with an ordinary app that has `INTERNET`:
+
+| | Declared server | 5 listeners on this Mac | 6 places without one |
+|---|---|---|---|
+| Server named | Reached by both addresses | Nothing arrived | No connection |
+| No server named, so also airplane mode | Not reached | Nothing arrived | No connection |
+
+- **The listeners decide by themselves.** Each is tried from this Mac before and after: another port by TCP, IPv6 and UDP, and this Mac's address in the local network by TCP and UDP.
+- **For the other places the app says whether it got a connection.** The emulator's console, device port and gRPC and the private ADB server are open while it runs, so a refusal means something. Nothing listens at the address outside or at the undeclared port on the device's own loopback, so those two show little.
+
+**This does not pass G2.** Not tried: a second machine, link-local and metadata addresses with a listener behind them, WebSocket, redirects and DNS changes, connections from the background, and the scored run of 249 cases. A named server is trusted: what it forwards is outside the wall, and its data is not reset between replays. Everything on that port of this Mac is reachable by TCP. `sandbox-exec` is deprecated by Apple and may go.
+
+**Code from a server.** For a build that needs a development server, the plan below keeps findings *Not verified*, because the code can change. The preview gives verdicts, and says with each that the digest does not cover the code. That is what makes it possible to edit, and then replay a bug on the same APK.
+
+**Still open:** both Android Studio orders of G1, and G2 to G6.
 
 Repeat the runs with a folder of fixtures from [build.ts](../fixtures/android/build.ts):
 
 ```sh
 PROBE_ANDROID=1 node apps/desktop/test/visual/android-engine.mjs "$FIXTURES"     # browser UI, engine, emulator
 PROBE_ANDROID=1 node apps/desktop/test/visual/android-electron.mjs "$FIXTURES"   # the desktop app
+PROBE_ANDROID=1 node eval/android/network/try-wall.ts                             # the network wall, also with --offline
 PROBE_ANDROID=1 pnpm probe android "$FIXTURES/fixture-broken.apk" --journey fixtures/android/one-add.json
 ```
 
@@ -853,7 +883,7 @@ node eval/android/gates/cli.ts cases --gate G2
 
 **Next assignment to paste into a new session**
 
-> Read AGENTS.md, docs/MOBILE-ANDROID.md and eval/android/report.md. G0 passed on run 2. G1 passed the private emulator trial. Continue with the disposable-account procedure in eval/android/report.md, using experiment-owned devices and private SDK copies only. A person must run both real Android Studio orders. Prove both directions of ADB isolation before other device work. Keep untested conditions pending. Record reproducible evidence, blockers and the next gate in the status record. Do not widen the source preview beyond offline builds. Do not add a Probe SDK, hooks or app changes.
+> Read AGENTS.md, docs/MOBILE-ANDROID.md and eval/android/report.md. G0 passed on run 2. G1 passed the private emulator trial. Continue with the disposable-account procedure in eval/android/report.md, using experiment-owned devices and private SDK copies only. A person must run both real Android Studio orders. Prove both directions of ADB isolation before other device work. Keep untested conditions pending. Record reproducible evidence, blockers and the next gate in the status record. Do not widen the source preview beyond local servers that the user names. Do not add a Probe SDK, hooks or app changes.
 
 **Checklist for milestone A**
 
@@ -885,7 +915,7 @@ apksigner verify --print-certs "$APK"
 |---|---|---|
 | G0 | **Approved 2026-12-28.** Antigravity passed [run 2](../eval/android/report.md#g0-what-real-development-builds-declare). The lead reproduced all 14 rows using private SDK tools. All 7 required builds matched the build record and 5 declare `INTERNET`. Run 1 remains historical. | Proceed to G1. Network containment requires separate G2 evidence. |
 | G1 | **Pending Android Studio.** The [corrected emulator trial](../eval/android/report.md#corrected-emulator-trial) passed all 116 checks in seven automated cases on 2026-12-28. The lead and Antigravity verified the rows and cleared the Studio test. Physical devices remain unproven and out of scope. | In a disposable standard macOS account, run the automated cases again and [both Android Studio startup orders](../eval/android/report.md#the-part-that-needs-android-studio) with the same checkout and tools. Review the paired evidence before G2. |
-| G2 | Pending. [Offline tools](../eval/android/report.md#g2-to-g6-offline-tools) are ready, with no device evidence | Prove service restrictions on the G1 setup |
+| G2 | Pending. N1 [held in a first trial](#the-network-wall) with a real app, outside the scored cases. [Offline tools](../eval/android/report.md#g2-to-g6-offline-tools) are ready | Write the collector for the 249 cases on an isolated network with a second machine |
 | G3 | Pending. [Offline tools](../eval/android/report.md#g2-to-g6-offline-tools) are ready, with no device evidence | Freeze pairs and run scripted replay against ground truth |
 | G4 | Pending. [Offline tools](../eval/android/report.md#g2-to-g6-offline-tools) are ready, with no device evidence | Measure capture and search for planted secrets |
 | G5 | Pending. [Offline tools](../eval/android/report.md#g2-to-g6-offline-tools) are ready, with no device evidence | Test private login, expiry, restore, upgrade and deletion |
@@ -895,7 +925,7 @@ These are planning choices unless a row identifies a user requirement. Experimen
 
 | Item | Status, 2026-12-28 |
 |---|---|
-| Android support | **An offline [source preview](#the-source-preview), off by default. Nothing packaged. Milestone A is in progress. G0 passed. G1 passed the private emulator trial and awaits both real Android Studio startup orders.** |
+| Android support | **A [source preview](#the-source-preview) without internet, off by default. Nothing packaged. Milestone A is in progress. G0 passed. G1 passed the private emulator trial and awaits both real Android Studio startup orders.** |
 | No app changes for any Probe feature | Decided, by the user |
 | Web and Android contract only, iOS later and separate | Decided |
 | One tester, one slot, one profile at first | Decided |
@@ -905,7 +935,7 @@ These are planning choices unless a row identifies a user requirement. Experimen
 | Older build: compare unless saved explicitly | Decided |
 | Different outcome needs the developer's approval | Decided |
 | Separate preview app and data | Decided |
-| Network method N1, N2 or N3 | Open: G2 |
+| Network method N1, N2 or N3 | N1 in the source preview, by the [first trial](#the-network-wall). G2 decides |
 | Reusable sign-in, disk or snapshot | Open hypothesis: G5 |
 | Completion on ordinary apps | Open: G3 |
 | Preview speed with safe capture | Open: G4. Early timings suggest risk |

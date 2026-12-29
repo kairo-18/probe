@@ -7,6 +7,7 @@ import type { AndroidBuild } from '@probe/contract';
 import { findAndroidTools } from '../../../../../eval/android/android-tools.ts';
 import { inspectApk } from '../../../../../eval/android/inspect-apk.ts';
 import {
+  askToConnect,
   listsOnlyOwnDevice,
   runAdb,
   runOnDevice,
@@ -25,6 +26,7 @@ import {
   sdkOf,
 } from '../../../../../eval/android/ownership/side.ts';
 import { DeviceError } from './device-error.ts';
+import { confineGuest, openWitnesses, proveWall, tryInShellOf } from './network-wall.ts';
 import { type EligibleBuild, requireEligibleBuild } from './eligible-build.ts';
 
 /** Outside 5554 to 5585, which every ADB server scans by itself. */
@@ -44,6 +46,7 @@ export interface PreparedDevice {
 interface DeviceInput {
   runFolder: string;
   apk: string;
+  localPorts: number[];
   sdk: string;
   javaHome: string;
 }
@@ -56,8 +59,8 @@ interface Hooks {
 }
 
 export async function prepareDevice(input: DeviceInput, hooks: Hooks): Promise<PreparedDevice> {
-  const { runFolder } = input;
-  const side = describeSide(runFolder);
+  const { runFolder, localPorts } = input;
+  const side = describeSide(runFolder, localPorts);
   hooks.enterStep('checking this Mac');
   await requireFreeSpace(runFolder);
   await requireQuietHost(runFolder, portsOfSlot(side));
@@ -68,18 +71,26 @@ export async function prepareDevice(input: DeviceInput, hooks: Hooks): Promise<P
   hooks.enterStep('copying the emulator');
   await copyDeviceTools(side, input.sdk);
   hooks.enterStep('starting the emulator');
-  await boot(side, hooks.giveUp);
+  const witnesses = await openWitnesses(localPorts);
+  try {
+    await boot(side, confineGuest(side, [...localPorts, witnesses.allowed.port]), hooks.giveUp);
+    hooks.enterStep('checking the network limits');
+    await proveWall(tryInShellOf(side), witnesses);
+  } finally {
+    witnesses.closeOthers();
+  }
   await settleDevice(side);
+  await connectServers(side, localPorts);
   hooks.enterStep('installing the app');
   await install(side, stagedApk, build);
-  const { packageName, digest, signer, launcher } = build;
-  return { side, build: { packageName, digest, signer }, launcher };
+  const { launcher, isTestOnly: _, ...identity } = build;
+  return { side, build: identity, launcher };
 }
 
-/** The setup that G1 measured, reaching no device but its own. */
-function describeSide(runFolder: string): Side {
+/** The setup that G1 measured, reaching no device but its own. Its ADB server also passes on the app's own servers. */
+function describeSide(runFolder: string, localPorts: number[]): Side {
   const { probe } = describeSides(runFolder, 0, CONSOLE_PORT);
-  return { ...probe, devicePorts: [CONSOLE_PORT + 1] };
+  return { ...probe, devicePorts: [CONSOLE_PORT + 1, ...localPorts] };
 }
 
 async function requireFreeSpace(folder: string) {
@@ -100,7 +111,7 @@ async function stageApk(apk: string, runFolder: string) {
   return stagedApk;
 }
 
-async function inspectBuild(stagedApk: string, { runFolder, sdk, javaHome }: DeviceInput) {
+async function inspectBuild(stagedApk: string, { runFolder, localPorts, sdk, javaHome }: DeviceInput) {
   const [tools, java, scratch] = ['tools', 'java', 'scratch'].map((name) => path.join(runFolder, name)) as [
     string,
     string,
@@ -109,7 +120,8 @@ async function inspectBuild(stagedApk: string, { runFolder, sdk, javaHome }: Dev
   await mkdir(scratch, { mode: 0o700 });
   await cloneJava(javaHome, java);
   for (const part of [BUILD_TOOLS, await findCommandLineTools(sdk)]) await clonePart(sdk, tools, part);
-  return requireEligibleBuild(await inspectApk(stagedApk, await findAndroidTools(tools, java, scratch), scratch));
+  const inspection = await inspectApk(stagedApk, await findAndroidTools(tools, java, scratch), scratch);
+  return requireEligibleBuild(inspection, localPorts.length > 0);
 }
 
 async function findCommandLineTools(sdk: string) {
@@ -140,16 +152,32 @@ async function copyDeviceTools(side: Side, sdk: string) {
   await createDevice(side);
 }
 
-async function boot(side: Side, giveUp: Hooks['giveUp']) {
+async function boot(side: Side, wall: string, giveUp: Hooks['giveUp']) {
   const server = await startServer(side);
   server.once('exit', () => giveUp(new DeviceError('The private ADB server ended')));
-  const emulator = startEmulator(side);
+  const emulator = startEmulator(side, wall);
   emulator.once('exit', () => giveUp(new DeviceError('The emulator ended')));
-  await waitForBoot(side, emulator);
+  const introduction = introduceEmulator(side);
+  try {
+    await waitForBoot(side, emulator);
+  } finally {
+    clearInterval(introduction);
+  }
   if (!(await listsOnlyOwnDevice(side))) throw new DeviceError('The private ADB server lists another device');
 }
 
-/** Offline, awake, upright and without animations, which the screen reader would wait for. */
+/** An emulator tells its ADB server that it exists. The wall stops it, so Probe says it instead. */
+function introduceEmulator(side: Side) {
+  return setInterval(() => void askToConnect(side), 2000);
+}
+
+/** `localhost` in the app is the device itself. This is what React Native and others use to reach their server. */
+async function connectServers(side: Side, localPorts: number[]) {
+  if (localPorts.length === 0) return goOffline(side);
+  for (const port of localPorts) await runOnDevice(side, ['reverse', `tcp:${port}`, `tcp:${port}`]);
+}
+
+/** Awake, upright and without animations, which the screen reader would wait for. */
 async function settleDevice(side: Side) {
   const settings = [
     ['global', 'window_animation_scale', '0'],
@@ -161,6 +189,12 @@ async function settleDevice(side: Side) {
   await runOnDevice(side, ['shell', 'svc', 'power', 'stayon', 'true']);
   await runOnDevice(side, ['shell', 'wm', 'dismiss-keyguard']);
   await removeScreenKeyboard(side);
+  // Android would warn about a network without internet, over the app.
+  await runOnDevice(side, ['shell', 'settings', 'put', 'global', 'captive_portal_mode', '0']);
+}
+
+/** The app can then tell that it is offline, as it would on a phone. The wall does not depend on this. */
+async function goOffline(side: Side) {
   await runOnDevice(side, ['shell', 'cmd', 'connectivity', 'airplane-mode', 'enable']);
   const airplaneMode = await runOnDevice(side, ['shell', 'cmd', 'connectivity', 'airplane-mode']);
   if (airplaneMode !== 'enabled') throw new DeviceError('The emulator did not go offline');

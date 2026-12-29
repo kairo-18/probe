@@ -22,7 +22,7 @@ export function AndroidSessionForm() {
     harnesses,
     settings,
   }));
-  const { apk, approach, instructions, maxMinutes } = values;
+  const { apk, localPorts, approach, instructions, maxMinutes } = values;
   return (
     <SessionFormLayout
       problem={formState.problem}
@@ -42,8 +42,22 @@ export function AndroidSessionForm() {
           isInvalid={formState.problem?.field === 'apk'}
           onChange={(path) => editAndroidForm({ apk: path })}
         />
+        <span style={{ color: 'var(--tx2)' }}>A debug build on this computer. It runs without internet.</span>
+      </FormSection>
+      <FormSection title="Local servers" field="localPorts" gap={8}>
+        <label>
+          <span className="sr">Ports of local servers</span>
+          <input
+            className="in m"
+            value={localPorts}
+            aria-invalid={formState.problem?.field === 'localPorts'}
+            onChange={(event) => editAndroidForm({ localPorts: event.target.value })}
+            placeholder="None, or ports such as 3000, 8081"
+          />
+        </label>
         <span style={{ color: 'var(--tx2)' }}>
-          A debug build on this computer that does not ask for the INTERNET permission. Probe refuses others.
+          The app can use these ports of this computer, as localhost or 10.0.2.2, and nothing else. Start the servers
+          first. Probe clears the data of the app before each replay, not that of your server.
         </span>
       </FormSection>
       <FormSection title="Test with">

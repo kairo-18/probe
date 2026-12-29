@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileList } from '../apk-files.ts';
 import { readManifest } from '../manifest.ts';
+import { parseXml } from '../manifest-xml.ts';
 import { ALIAS_LAUNCHER, FILES, MANIFEST } from './sample-apk.ts';
 
 test('reads identity, permissions and launcher from the merged manifest', () => {
@@ -168,4 +169,11 @@ test('refuses a file list that is empty, cut short or not a list', () => {
   for (const malformed of ['', '/classes.dex\n', FILES + 'Exception in thread "main"\n']) {
     assert.throws(() => readFileList(malformed));
   }
+});
+
+test('single quotes are malformed in a manifest, and only screens allow them', () => {
+  const text = `<a b='c "d"' e="f 'g'" />`;
+  assert.throws(() => parseXml(text), /Malformed/);
+  assert.throws(() => readManifest(MANIFEST.replace(/package="([^"]*)"/, "package='$1'")));
+  assert.deepEqual({ ...parseXml(text, { allowsSingleQuotes: true }).attributes }, { b: 'c "d"', e: "f 'g'" });
 });

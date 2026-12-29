@@ -14,6 +14,7 @@ import { sessionViewsOf } from '../../src/lib/session-views.ts';
 
 const journey: AndroidFormValues = {
   apk: ' /builds/app-debug.apk ',
+  localPorts: '',
   approach: 'journey',
   instructions: 'Kept while the other approach is chosen',
   steps: [
@@ -56,6 +57,11 @@ test('a check that expects its own target is about a text being there', () => {
   assert.deepEqual(launched?.check, { target: 'Buy milk', expected: 'Buy milk' });
 });
 
+test('local ports are sent as numbers, and only when there are some', () => {
+  assert.deepEqual(toAndroidLaunchInput({ ...journey, localPorts: '3000, 8081' }, null).localPorts, [3000, 8081]);
+  assert.ok(!('localPorts' in toAndroidLaunchInput(journey, null)));
+});
+
 test('only the full path of an .apk file is accepted', () => {
   assert.equal(apkError('/builds/app-debug.apk'), '');
   assert.equal(apkError('C:\\builds\\app-debug.apk'), '');
@@ -79,6 +85,9 @@ test('the Android form points at the first thing to correct', () => {
     ['id/name', '100%safe'],
   ])
     assert.equal(typeInto(target!, text!), 'steps', text);
+  for (const localPorts of ['80', 'localhost:3000', '3000; 1', '70000', '3000 3000', '3001 3002 3003 3004 3005 3006'])
+    assert.equal(fieldOf({ localPorts }), 'localPorts', localPorts);
+  assert.equal(fieldOf({ localPorts: ' 3000, 8081 ' }), undefined);
   assert.equal(fieldOf({ checkTarget: '' }), 'check');
   assert.equal(fieldOf({ expectedText: ' ' }), 'check');
   assert.equal(fieldOf({ ...explore, instructions: '' }, model), 'instructions');

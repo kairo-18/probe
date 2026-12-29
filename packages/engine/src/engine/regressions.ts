@@ -79,7 +79,8 @@ export async function runAndroidRegression({ store, sessions, shutdown }: RpcSer
     const checkedAt = Date.now();
     if (status === 'Passed') check.passedAt = checkedAt;
     const note = describeAndroidReplay(result, apk);
-    check.lastRun = { at: checkedAt, status, note, buildDigest: build.digest };
+    const { digest: buildDigest, isCodeServed } = build;
+    check.lastRun = { at: checkedAt, status, note, buildDigest, ...(isCodeServed ? { isCodeServed } : {}) };
   });
 }
 

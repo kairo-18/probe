@@ -24,6 +24,7 @@ const blankJourney = () => ({
 /** The fields that only Android has. The model, and what is wrong with the form, are in `form`. */
 export const androidForm = createStore<AndroidFormValues>({
   apk: '',
+  localPorts: '',
   approach: 'journey',
   instructions: '',
   maxMinutes: 10,
@@ -80,6 +81,7 @@ export function prepareAndroidRetry(session: SessionSummary): void {
   const journey = isJourney ? (session.androidJourney ?? known?.journey ?? recordedJourney(session.id)) : undefined;
   androidForm.set({
     apk: known?.apk ?? '',
+    localPorts: (session.androidLocalPorts ?? []).join(', '),
     approach: isJourney ? 'journey' : 'explore',
     instructions: isJourney ? '' : session.instructions,
     maxMinutes: Math.max(5, Math.min(60, session.maxMinutes)),

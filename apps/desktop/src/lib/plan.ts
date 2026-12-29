@@ -139,6 +139,7 @@ export type FormField =
   | 'testers'
   // Android only.
   | 'apk'
+  | 'localPorts'
   | 'steps'
   | 'check';
 export interface FormProblem {

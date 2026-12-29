@@ -1,4 +1,4 @@
-import type { AndroidAction, AndroidJourney, Finding, ProbeEvent, SessionSummary } from '@probe/contract';
+import type { AndroidAction, AndroidBuild, AndroidJourney, Finding, ProbeEvent, SessionSummary } from '@probe/contract';
 import { asksForPresence } from './journey/find-control.ts';
 import type { AndroidRunner } from './journey/run.ts';
 
@@ -40,7 +40,7 @@ export function makeAndroidFinding(
       ...actions.map(describeStep),
       asksForPresence(check) ? `Look for “${check.expected}”` : 'Check ' + check.target,
     ],
-    evidence: [`${check.target}: ${actual}`, 'APK SHA-256 ' + session.android!.digest],
+    evidence: [`${check.target}: ${actual}`, describeBuild('APK', session.android!)],
     where: null,
     viewport: { w: tester.w, h: tester.h },
     screenshot: event.screenshot,
@@ -50,6 +50,12 @@ export function makeAndroidFinding(
     mapNodeId: null,
     createdAt: Date.now(),
   };
+}
+
+/** `role` says which APK it is. */
+export function describeBuild(role: string, { digest, isCodeServed }: AndroidBuild) {
+  const gap = isCodeServed ? '. Its code came from a local server, so this does not say which code ran' : '';
+  return `${role} SHA-256 ${digest}${gap}`;
 }
 
 export function describeStep(action: AndroidAction) {

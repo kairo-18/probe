@@ -6,7 +6,7 @@ import { type FormProblem, planSummary } from '../../lib/plan.ts';
 
 const LIMITS = [
   'One tester, on a fresh emulator that only Probe uses. Your own emulators and phones are left alone.',
-  'The app starts signed out and without data, and stays offline.',
+  'The app starts signed out and without data. It reaches the local ports you name, and no internet.',
   'The screen is recorded on this computer. Use test data only, no real passwords or personal details.',
 ];
 

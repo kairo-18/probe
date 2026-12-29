@@ -28,4 +28,4 @@ export interface AndroidDevice {
   close(): Promise<void>;
 }
 
-export type OpenAndroidDevice = (apk: string, signal: AbortSignal) => Promise<AndroidDevice>;
+export type OpenAndroidDevice = (apk: string, signal: AbortSignal, localPorts?: number[]) => Promise<AndroidDevice>;

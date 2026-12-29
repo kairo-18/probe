@@ -2,8 +2,9 @@ import type { AndroidLaunchInput } from '@probe/contract';
 import type { SessionManagerOptions } from '../sessions/session-manager.ts';
 import { AndroidRun } from './android-run.ts';
 import { createAndroidSession } from './session-record.ts';
+import { requireListening } from './local-ports.ts';
 import { AndroidRunner } from './journey/run.ts';
-import { verifyAndroid } from './verification.ts';
+import { describeBuild, verifyAndroid } from './verification.ts';
 import type { OpenAndroidDevice } from './device.ts';
 
 /** Reserve one emulator from preflight through cleanup, including comparisons. */
@@ -19,9 +20,9 @@ export class AndroidSessions {
     this.enabled = !!services.openAndroidDevice || process.env.PROBE_ANDROID === '1';
     this.open =
       services.openAndroidDevice ??
-      (async (apk, signal) => {
+      (async (apk, signal, ports) => {
         const { openAndroidDevice } = await import('./driver/open-device.ts');
-        return openAndroidDevice(apk, signal);
+        return openAndroidDevice(apk, signal, ports);
       });
   }
 
@@ -43,8 +44,9 @@ export class AndroidSessions {
     )
       throw Error('Select an available subscription, free or local model for Android.');
     shutdown.throwIfAborted();
+    await this.requireServers(request.localPorts);
     const controller = new AbortController();
-    const device = await this.open(request.apk, AbortSignal.any([shutdown, controller.signal]));
+    const device = await this.open(request.apk, AbortSignal.any([shutdown, controller.signal]), request.localPorts);
     try {
       shutdown.throwIfAborted();
       const session = createAndroidSession(store, device.build, request, model);
@@ -65,7 +67,7 @@ export class AndroidSessions {
   async verify(id: string, apk: string) {
     const { store, verifyReplays } = this.services;
     const { finding, result, build } = await this.replayOnBuild(id, apk, verifyReplays ?? store.settings.verifyReplays);
-    return { ...finding, ...result, evidence: [...finding.evidence, 'Compared APK SHA-256 ' + build.digest] };
+    return { ...finding, ...result, evidence: [...finding.evidence, describeBuild('Compared APK', build)] };
   }
 
   /** Replays a finding on a new device. Stores nothing: callers decide what the result means. */
@@ -83,9 +85,10 @@ export class AndroidSessions {
     const finding = store.get('findings', id);
     const session = store.get('sessions', finding.sessionId);
     if (!finding.android || !session.android || !session.endedAt) throw Error('Choose a completed Android finding.');
+    await this.requireServers(session.androidLocalPorts);
     const limit = AbortSignal.timeout(replayLimitMs(finding.android.actions.length, attempts));
     const signal = AbortSignal.any([shutdown, limit]);
-    const device = await this.open(apk, signal);
+    const device = await this.open(apk, signal, session.androidLocalPorts);
     try {
       const { packageName, signer } = device.build;
       if (packageName !== session.android.packageName || signer !== session.android.signer)
@@ -100,6 +103,10 @@ export class AndroidSessions {
     } finally {
       await device.close();
     }
+  }
+
+  private async requireServers(ports: number[] = []) {
+    await requireListening(ports, Number(new URL(this.services.getEngineUrl()).port));
   }
 
   private requireAvailable() {

@@ -157,6 +157,8 @@ export interface AndroidJourney {
 
 export interface AndroidLaunchInput {
   apk: string;
+  /** Ports of servers on this computer that the app may use. It reaches nothing else, not even the internet. */
+  localPorts?: number[];
   instructions: string;
   maxMinutes: number;
   /** Omit for a deterministic check. */
@@ -168,6 +170,8 @@ export interface AndroidBuild {
   packageName: string;
   digest: string;
   signer: string;
+  /** The app loads its code from a local server, such as Metro. The digest says nothing about that code. */
+  isCodeServed?: true;
 }
 
 export interface LaunchInput {
@@ -245,6 +249,8 @@ export interface Tester {
 
 export interface SessionSummary {
   android?: AndroidBuild;
+  /** What the app could reach. Replays and comparisons get the same. */
+  androidLocalPorts?: number[];
   /** Validated written steps for reruns, even after a successful check. */
   androidJourney?: AndroidJourney;
   id: string;
@@ -454,6 +460,8 @@ export interface Regression {
   lastRun?: {
     /** Android checks are tied to a particular build, never its path. */
     buildDigest?: string;
+    /** As in AndroidBuild. */
+    isCodeServed?: true;
     at: number;
     status: 'Passed' | 'Bug present' | 'Returned' | 'Needs review';
     note: string;

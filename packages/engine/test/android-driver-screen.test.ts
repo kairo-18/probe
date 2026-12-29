@@ -104,6 +104,15 @@ test('controls come with full IDs, readable text and pixel boxes', () => {
   ]);
 });
 
+test('a text with double quotes comes between single ones', () => {
+  const plain = describeNode({ text: `Tom's list` });
+  const quoted = describeNode({ text: 'QUOTED' }).replace('"QUOTED"', `'Say "hi", don&apos;t &lt;shout&gt; a="b"'`);
+  assert.deepEqual(
+    readNodes(describeScreen(plain, quoted), APP).map(({ text }) => text),
+    [`Tom's list`, `Say "hi", don't <shout> a="b"`],
+  );
+});
+
 test('a password field, another app and a failed dump are refused', () => {
   assert.throws(() => readNodes(describeScreen(describeNode({ password: 'true' })), APP), /password/);
   assert.throws(() => readNodes(describeScreen(describeNode({ package: 'com.other' })), APP), AppNotInFront);
@@ -236,7 +245,6 @@ test('only an offline, debuggable build with one launcher and one signer is acce
   assert.equal(judge({}).launcher, `${APP}/${APP}.MainActivity`);
   const internet = { name: 'android.permission.INTERNET', onlyFromSdk23: true, maxSdkVersion: null };
   const refused: [Partial<ApkFacts>, RegExp][] = [
-    [{ permissions: [internet] }, /INTERNET/],
     [{ isDebuggable: 'unknown' }, /debuggable/],
     [{ isSplit: 'unknown' }, /split/],
     [{ launchers: [] }, /launcher/],
@@ -247,6 +255,11 @@ test('only an offline, debuggable build with one launcher and one signer is acce
     [{ bundledCode: 'not-found' }, /own code/],
   ];
   for (const [facts, reason] of refused) assert.throws(() => judge(facts), reason);
+  // The wall contains the network, so asking for it is fine.
+  assert.equal(judge({ permissions: [internet] }).packageName, APP);
+  const unbundled = { digest: 'digest', facts: { ...FACTS, bundledCode: 'not-found' as const }, failure: null };
+  assert.equal(requireEligibleBuild(unbundled, true).isCodeServed, true);
+  assert.equal(judge({}).isCodeServed, undefined);
   assert.throws(() => requireEligibleBuild({ digest: null, facts: null, failure: 'signer-not-verified' }), /inspected/);
 });
 

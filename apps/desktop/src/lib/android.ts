@@ -35,6 +35,8 @@ export interface JourneyStep {
 
 export interface AndroidFormValues {
   apk: string;
+  /** As typed: ports with commas or spaces between them. */
+  localPorts: string;
   /** Written steps with an exact check, or a model that explores by itself. */
   approach: 'journey' | 'explore';
   instructions: string;
@@ -51,10 +53,25 @@ export function apkError(apk: string): string {
   return path.endsWith('.apk') ? '' : 'Choose a file that ends in .apk.';
 }
 
+const splitPorts = (text: string): string[] => text.split(/[\s,]+/).filter(Boolean);
+
+const MAX_PORTS = 5;
+
+/** The engine knows which ports it cannot give away. */
+function localPortsError(text: string): string {
+  const isPort = (word: string) => /^\d{4,5}$/.test(word) && Number(word) >= 1024 && Number(word) <= 65_535;
+  const ports = splitPorts(text);
+  if (!ports.every(isPort)) return 'Enter ports from 1024 to 65535, such as 3000, 8081.';
+  if (new Set(ports).size < ports.length) return 'Enter each port once.';
+  return ports.length > MAX_PORTS ? `Enter up to ${MAX_PORTS} ports.` : '';
+}
+
 /** One problem at a time, in the order the form reads. */
 export function androidFormProblem(values: AndroidFormValues, model: ModelInfo | null): FormProblem | null {
   const apkMessage = apkError(values.apk);
   if (apkMessage) return { field: 'apk', message: apkMessage };
+  const portsMessage = localPortsError(values.localPorts);
+  if (portsMessage) return { field: 'localPorts', message: portsMessage };
   return values.approach === 'journey' ? journeyProblem(values) : explorationProblem(values, model);
 }
 
@@ -93,7 +110,8 @@ export const METERED_MODEL_TEXT =
 /** Has either a journey or a model, never both. */
 export function toAndroidLaunchInput(values: AndroidFormValues, model: ModelInfo | null): AndroidLaunchInput {
   const { apk, approach, instructions, maxMinutes } = values;
-  const input = { apk: apk.trim(), maxMinutes };
+  const localPorts = splitPorts(values.localPorts).map(Number);
+  const input = { apk: apk.trim(), maxMinutes, ...(localPorts.length ? { localPorts } : {}) };
   if (approach === 'explore') return { ...input, instructions: instructions.trim(), modelRef: model?.ref ?? '' };
   const journey = toJourney(values);
   return { ...input, instructions: describeCheck(journey), journey };

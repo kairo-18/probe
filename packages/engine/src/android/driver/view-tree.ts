@@ -29,7 +29,7 @@ function parseTree(dump: string) {
     throw new ScreenNotReady('The screen could not be read. It may be moving all the time');
   }
   try {
-    return parseXml(dump.slice(start, end + END.length));
+    return parseXml(dump.slice(start, end + END.length), { allowsSingleQuotes: true });
   } catch {
     throw new ScreenNotReady('Android described the screen in an unknown way');
   }

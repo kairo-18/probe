@@ -10,7 +10,7 @@ Probe is a local-first desktop app (macOS first) where developers launch autonom
 |---|---|
 | Everything in [FEATURES.md](FEATURES.md) | Cloud sync, accounts, team features |
 | OpenCode and PI harnesses | Codex, Claude Code, Antigravity, direct APIs as *testers* (the adapter allows them later) |
-| Chromium, viewport emulation for tablet and phone. Offline Android builds as a [preview](#android-preview) | Real devices, Firefox, WebKit, iOS apps, native apps other than Electron and the Android preview |
+| Chromium, viewport emulation for tablet and phone. Android builds without internet as a [preview](#android-preview) | Real devices, Firefox, WebKit, iOS apps, native apps other than Electron and the Android preview |
 | Electron apps on macOS: a project folder or a packaged app, at one window size | Electron apps on Windows and Linux, saved users in desktop apps, menus and dialogs of the system |
 | Apps reachable without login, with a sign-in the user saves once for each user of the app, or via pages a tester can sign in to with details in the instructions | Stored passwords, replays in which several users act, apps that keep the sign-in only in session storage |
 | macOS packaging (unsigned) | Signing, notarization, auto update |
@@ -75,6 +75,7 @@ Off unless Probe starts with `PROBE_ANDROID=1`, from a source checkout. It keeps
 | Part | What it does |
 |---|---|
 | New session | **Platform** chooses the Android app. Give the APK, then either written steps with one check, or an AI tester with instructions. Models that are billed per use are refused, because Android runs have no budget |
+| Local servers | The app can use up to 5 TCP ports of this computer that the user names, as `localhost` or `10.0.2.2`. It reaches nothing else. Probe checks that limit from inside the emulator before it installs the app. Replays and comparisons get the same ports, and need the servers to run. Their data is not reset. **An app that loads its code from such a server**, such as a React Native debug build, is tested with the code the server has at that moment. The digest of its APK does not cover that code, and Probe says so with the bug, the comparison and the saved check |
 | Steps | Tap, type, swipe and back. Typing replaces what the field holds |
 | Checks | The whole text of one control, or whether a text is on the screen. Nothing else is judged |
 | AI tester | Goes on after a mistake or a bug. The app starts again with cleared data after a bug, or when its state is unknown. Up to 5 bugs in a run |
@@ -84,4 +85,4 @@ Off unless Probe starts with `PROBE_ANDROID=1`, from a source checkout. It keeps
 | **Compare another build** | Replays a bug on a rebuilt APK with the same package and signer. The recorded bug does not change |
 | Saved check | Keeps what the bug expected, and the last verdict with the digest of its build |
 
-Not there yet: apps that use the network, sign-in, several testers, physical devices, landscape and tablets, accented letters, and the packaged app. Screens with password fields, or with text that looks like an email address, card number or token, are not read or recorded.
+Not there yet: apps that need the internet, sign-in, several testers, physical devices, landscape and tablets, accented letters, and the packaged app. Screens with password fields, or with text that looks like an email address, card number or token, are not read or recorded.

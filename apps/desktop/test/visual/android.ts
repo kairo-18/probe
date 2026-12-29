@@ -282,6 +282,7 @@ const checks: Record<string, () => Promise<void>> = {
     await page.getByRole('button', { name: 'Choose APK…' }).click();
     assert.equal(await page.getByLabel('APK path').inputValue(), '/builds/chosen-debug.apk');
     await page.getByLabel('APK path').fill('/builds/app-debug.apk');
+    await page.getByLabel('Ports of local servers').fill('3000');
     await page.getByLabel('Control to tap in step 1').fill('Second');
     await page.getByRole('button', { name: 'Add step' }).click();
     await page.getByLabel('Control to tap in step 2').fill('id/add');
@@ -306,6 +307,7 @@ const checks: Record<string, () => Promise<void>> = {
       {
         apk: '/builds/app-debug.apk',
         maxMinutes: 10,
+        localPorts: [3000],
         instructions: 'Check that id/items shows “Items: 1”',
         journey: {
           actions: [
@@ -358,7 +360,7 @@ const checks: Record<string, () => Promise<void>> = {
       sessions,
       answers: {
         'android.launch': () => {
-          if (isRefused) throw Error('This build asks for the INTERNET permission.');
+          if (isRefused) throw Error('This build is not debuggable.');
           sessions.push(running);
           return running;
         },
@@ -385,7 +387,7 @@ const checks: Record<string, () => Promise<void>> = {
 
     await page.getByRole('option', { name: /included/ }).click();
     await page.getByRole('button', { name: /^Launch tester/ }).click();
-    await page.getByRole('alert').getByText('INTERNET permission').waitFor();
+    await page.getByRole('alert').getByText('not debuggable').waitFor();
     await page.screenshot({ path: out + '4-explore-refused.png' });
     assert.equal(await page.getByText('launched against').count(), 0);
     isRefused = false;

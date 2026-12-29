@@ -59,6 +59,7 @@ export function createAndroidSession(
     usedNames: store.listProjectSessions(project.id).map((item) => item.name),
   });
   session.android = build;
+  if (request.localPorts?.length) session.androidLocalPorts = request.localPorts;
   if (request.journey) session.androidJourney = request.journey;
   store.createSessionStorage(session.id, store.settings.recordingsDir, emptyMap());
   return session;

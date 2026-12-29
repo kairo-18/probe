@@ -13,17 +13,18 @@ export interface EligibleBuild extends AndroidBuild {
   isTestOnly: boolean;
 }
 
-export function requireEligibleBuild({ digest, facts, failure }: Inspection): EligibleBuild {
+/** `hasServer`: the app may use a server on this Mac, such as the one that serves the code of a React Native app. */
+export function requireEligibleBuild({ digest, facts, failure }: Inspection, hasServer = false): EligibleBuild {
   if (!digest || !facts) throw new DeviceError(`The APK could not be inspected (${failure ?? 'unknown'})`);
   refuseWhen(facts.isDebuggable !== true, 'is not debuggable. Use a development build');
   refuseWhen(facts.isSplit !== false, 'is one part of a split app. Build a single APK');
   refuseWhen(facts.isTestOnly === 'unknown', 'does not say clearly whether it is for tests only');
-  // No containment is proven yet (G2), so the platform's own permission is the only accepted limit.
-  const hasInternet = facts.permissions.some(({ name }) => name === 'android.permission.INTERNET');
-  refuseWhen(hasInternet, 'asks for INTERNET. Probe cannot contain its network yet, so it runs offline apps only');
   refuseWhen(facts.minSdk > DEVICE_SDK, `needs Android SDK ${facts.minSdk}, and the emulator has ${DEVICE_SDK}`);
   refuseWhen(facts.abis.length > 0 && !facts.abis.includes(DEVICE_ABI), `has no native code for ${DEVICE_ABI}`);
-  refuseWhen(facts.bundledCode === 'not-found', 'does not contain its own code. Bundle it into the APK');
+  refuseWhen(
+    facts.bundledCode === 'not-found' && !hasServer,
+    'does not contain its own code. Name the port of its development server, or bundle the code into the APK',
+  );
   const [signer, ...otherSigners] = facts.signers;
   if (!signer || otherSigners.length > 0) throw refusal('needs exactly one signer');
   const launcher = requireLauncher(facts.launchers);
@@ -32,6 +33,7 @@ export function requireEligibleBuild({ digest, facts, failure }: Inspection): El
     packageName,
     digest,
     signer,
+    ...(facts.bundledCode === 'not-found' ? { isCodeServed: true } : {}),
     launcher: `${packageName}/${launcher.component}`,
     isTestOnly: facts.isTestOnly === true,
   };
