@@ -268,6 +268,7 @@ export function Sidebar() {
   );
 }
 
+/** The path goes in, and stops where something breaks. Source of the app icon: build/icon.svg. */
 const Logo = () => (
   <span
     role="img"
@@ -275,17 +276,20 @@ const Logo = () => (
     style={{
       display: 'inline-flex',
       alignItems: 'center',
+      gap: 6,
       fontWeight: 600,
       fontSize: 15.5,
       letterSpacing: '-0.01em',
       flex: 1,
     }}
   >
-    <span aria-hidden="true">Pr</span>
-    <svg aria-hidden="true" width="13" height="19" viewBox="0 0 13 19" style={{ margin: '0 0.5px' }}>
-      <circle cx="6.5" cy="10.6" r="4.3" fill="none" stroke="currentColor" strokeWidth="1.9" />
-      <path d="M6.5 1v9.6" stroke="var(--bug)" strokeWidth="1.9" strokeLinecap="round" />
+    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 16 16">
+      <path
+        fill="currentColor"
+        d="M2 15V5a4 4 0 0 1 4-4h3a6 6 0 0 1 0 12a2.5 2.5 0 0 1-2.5-2.5V7h2v3.5a.5.5 0 0 0 .5.5a4 4 0 0 0 0-8H6a2 2 0 0 0-2 2v10Z"
+      />
+      <circle cx="7.5" cy="7" r="1.75" fill="var(--bug)" />
     </svg>
-    <span aria-hidden="true">be</span>
+    <span aria-hidden="true">Probe</span>
   </span>
 );

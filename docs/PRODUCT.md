@@ -20,6 +20,7 @@ Probe is a local-first desktop app (macOS first) where developers launch autonom
 | Design | Built | Why |
 |---|---|---|
 | Model picker: Claude API, Claude Code, Codex, Ollama | Same control, listing models found in OpenCode and PI | Harness-first requirement |
+| Wordmark whose "o" is a ring with a coral line | A mark beside the name: a path that forms a P, turns inward and ends in a coral point. Also the app icon, drawn in `apps/desktop/build/icon.svg` | The ring looked like a power button and said nothing about finding bugs |
 | Settings "AI providers" with API keys | Same section, listing providers read from the harnesses with billing type. No key entry | Credentials stay in the harness |
 | Settings "Agent CLIs" | OpenCode and PI status, path, Locate | Same layout |
 | Dollar budget always shown | Dollars only for pay-per-use models. Others show tokens, cached input included, and the Budget slider becomes a token limit (1 to 50 million, default 10) | Contradiction C-10; long runs used a plan without any cap |
