@@ -1,4 +1,6 @@
+import { basename, join } from 'node:path';
 import type { ExportFormat, Finding, SessionSummary } from '@probe/contract';
+import { isElectronAddress, toAppPath } from '../electron/electron-address.ts';
 import { wrapUntrusted } from '../safety/untrusted-content.ts';
 
 type FindSession = (sessionId: string) => SessionSummary;
@@ -75,14 +77,28 @@ function escapeMarkdown(text: string) {
 }
 
 function toPlaywrightStubs(findings: Finding[], findSession: FindSession) {
-  const tests = findings.map((finding) => toPlaywrightStub(finding, findSession(finding.sessionId).targetUrl));
-  return "import { test } from '@playwright/test';\n\n" + tests.join('\n\n');
+  const targets = findings.map((finding) => findSession(finding.sessionId).targetUrl);
+  const tests = findings.map((finding, index) => toPlaywrightStub(finding, targets[index]!));
+  const imports = targets.some(isElectronAddress) ? '_electron, test' : 'test';
+  return `import { ${imports} } from '@playwright/test';\n\n` + tests.join('\n\n');
 }
 
 function toPlaywrightStub(finding: Finding, targetUrl: string) {
   const stepComments = finding.steps.map((step) => '  // ' + step.replace(/[\r\n\u2028\u2029]/g, ' '));
+  if (isElectronAddress(targetUrl))
+    return `test(${JSON.stringify(finding.title)}, async () => {
+  const app = await _electron.launch(${describeLaunch(toAppPath(targetUrl))});
+  const page = await app.firstWindow();
+${stepComments.join('\n')}
+  await app.close();
+});`;
   return `test(${JSON.stringify(finding.title)}, async ({ page }) => {
   await page.goto(${JSON.stringify(targetUrl)});
 ${stepComments.join('\n')}
 });`;
+}
+
+function describeLaunch(appPath: string) {
+  if (!appPath.endsWith('.app')) return JSON.stringify({ args: [appPath] });
+  return JSON.stringify({ executablePath: join(appPath, 'Contents/MacOS', basename(appPath, '.app')) });
 }

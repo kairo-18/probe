@@ -1,7 +1,7 @@
 import type { Project } from '@probe/contract';
 import { SegmentedControl } from '../../components/controls.tsx';
 import { FolderField } from '../../components/FolderField.tsx';
-import { bareUrl } from '../../lib/format.ts';
+import { bareUrl, isDesktopApp } from '../../lib/format.ts';
 import { data } from '../../state/data-store.ts';
 import {
   editForm,
@@ -28,10 +28,12 @@ export function TargetFields({ formState }: { formState: FormState }) {
           { id: 'project', label: 'Project', disabled: !projects.length },
           { id: 'create', label: 'New project' },
           { id: 'url', label: 'URL only' },
+          { id: 'electron', label: 'Electron app' },
         ]}
       />
       {mode === 'project' && <ProjectList projects={projects} selected={selectedProject(formState, allProjects)} />}
       {mode === 'create' && <NewProjectFields formState={formState} />}
+      {mode === 'electron' && <AppField path={formState.appPath} />}
       {mode === 'url' && (
         <UrlField label="Application URL" url={formState.url} invalid={formState.problem?.field === 'target'} />
       )}
@@ -63,7 +65,7 @@ const ProjectList = ({ projects, selected }: { projects: Project[]; selected: Pr
           <i aria-hidden="true" style={radioDotStyle(isSelected)} />
           <b style={{ fontWeight: 600 }}>{project.name}</b>
           <span className="m e" style={{ flex: 1, color: 'var(--tx3)' }}>
-            {project.path ?? 'No folder'}
+            {isDesktopApp(project.url) ? 'Electron app' : (project.path ?? 'No folder')}
           </span>
           <span className="m" style={{ color: 'var(--tx2)' }}>
             {bareUrl(project.url)}
@@ -104,6 +106,24 @@ function NewProjectFields({ formState }: { formState: FormState }) {
       </label>
       <UrlField label="App URL" url={url} invalid={invalidTarget && !!newName.trim()} />
     </div>
+  );
+}
+
+function AppField({ path }: { path: string }) {
+  return (
+    <>
+      <FolderField
+        label="Project folder or packaged app"
+        canBePackagedApp
+        value={path}
+        onChange={(appPath) => editForm({ appPath })}
+        placeholder="~/code/my-app"
+      />
+      <span style={{ color: 'var(--tx2)' }}>
+        Build the app first. Every tester and every replay gets a new copy with an empty profile, in a hidden window.
+        Your own copy and its data are not used.
+      </span>
+    </>
   );
 }
 

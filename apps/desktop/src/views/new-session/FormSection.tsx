@@ -17,7 +17,9 @@ export const FormSection = ({
   children: ReactNode;
 }) => {
   const problem = useStore(form, (state) => state.problem);
-  const error = problem && problem.field === field ? problem.message : null;
+  // A problem with one tester's task is shown on that tester's card: the section can be taller than the window.
+  const isForSection = problem?.field === field && problem?.testerIndex === undefined;
+  const error = problem && isForSection ? problem.message : null;
   return (
     <fieldset className="fs" data-field={field} aria-describedby={error ? 'field-error' : undefined}>
       <legend>{title}</legend>

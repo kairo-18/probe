@@ -30,7 +30,23 @@ export const VIEWPORTS: Record<ViewportName, { w: number; h: number }> = {
   tablet: { w: 768, h: 1024 },
   phone: { w: 390, h: 844 },
 };
-export const TESTER_NAMES = ['Wren', 'Otis', 'Juno', 'Pike', 'Sol', 'Mara'] as const;
+export const MAX_TESTERS = 12;
+export const TESTER_NAMES = [
+  'Wren',
+  'Otis',
+  'Juno',
+  'Pike',
+  'Sol',
+  'Mara',
+  'Finn',
+  'Nora',
+  'Bram',
+  'Cleo',
+  'Tove',
+  'Hale',
+] as const;
+/** Scheme of the address of a desktop app under test: `electron:///Users/me/app` or `electron:///Applications/App.app`. */
+export const ELECTRON_PROTOCOL = 'electron:';
 
 // ---------- harnesses ----------
 export interface ModelInfo {
@@ -75,6 +91,7 @@ export interface Project {
   /** Folder on disk, or null for "URL only" targets. */
   path: string | null;
   startCommand: string | null;
+  /** Of a web app, or `electron:///<path>` for a desktop app. */
   url: string;
   /** 'url' projects group URL-only sessions and are hidden from the project picker. */
   kind: 'project' | 'url';
@@ -98,12 +115,28 @@ export interface TesterPlan {
   h: number;
   /** Name of the saved user it is signed in as. Absent = signed out. */
   signInAs?: string;
+  /** Specific task for this tester, in addition to or instead of shared instructions. */
+  task?: string;
+}
+
+/** Optional per-tester customization passed when launching a session. */
+export interface CustomTesterInput {
+  name?: string;
+  role?: string;
+  strategy?: Strategy;
+  viewport?: ViewportName;
+  /** Saved user name, or '' for signed out. Omit to follow session-level signInAs rotation. */
+  signInAs?: string;
+  /** Specific task for this tester. */
+  task?: string;
 }
 
 export type SessionTarget =
   | { mode: 'project'; projectId: string }
   | { mode: 'create'; name: string; path: string; startCommand: string; url: string }
-  | { mode: 'url'; url: string };
+  | { mode: 'url'; url: string }
+  /** An Electron app: the folder with its package.json, built and with Electron installed, or a packaged .app. */
+  | { mode: 'electron'; path: string };
 
 /** Native development builds. Paths are transient and never part of a recording. */
 export type AndroidAction =
@@ -143,16 +176,20 @@ export interface LaunchInput {
   strategies: Strategy[];
   viewports: ViewportName[];
   modelRef: string;
-  testers: number; // 1..6
+  testers: number; // 1..12
   budgetUsd: number; // 1..25, enforced for billing 'api' and 'unknown'
   /** Session total over all testers: input, output and cached input. 100,000 to 100,000,000; null = no limit. */
   maxTokens: number | null;
   maxMinutes: number; // 5..60
+  /** Paths on the target site that neither testers nor replays may load, e.g. "/docs/answers.html". */
+  blockedPaths?: string[];
   /**
    * Names of saved users. Testers take turns through them, and all of them work at the same time.
    * Launch refuses a name without a saved sign-in, and more users than testers. Absent or empty = signed out.
    */
   signInAs?: string[];
+  /** Per-tester overrides for name, role, strategy, viewport, sign-in and task. Length matches `testers`. */
+  customTesters?: CustomTesterInput[];
 }
 
 export interface LaunchPlan {
@@ -187,6 +224,8 @@ export interface Tester {
   signInAs?: string;
   /** ID of that user. A user that was removed and added again under the same name may be another account. */
   signInId?: string;
+  /** Specific task for this tester (stored copy is masked). */
+  task?: string;
   modelLabel: string;
   status: TesterStatus;
   /** Why it ended or is blocked, e.g. "Usage limit reached. Resets at 14:00." */
@@ -197,6 +236,8 @@ export interface Tester {
   clockAt: number;
   /** One line describing what it is doing now. */
   now: string;
+  /** How long the model provider made the tester wait because of its rate limit. Absent when it never did. */
+  throttledMs?: number;
   usage: Usage;
   /** True when a frame recording exists (setting "Record video"); see session.frames. */
   hasFrames: boolean;
@@ -210,8 +251,12 @@ export interface SessionSummary {
   projectId: string;
   projectName: string;
   name: string;
+  /** See `Project.url`. */
   targetUrl: string;
   instructions: string;
+  /** Paths its testers and replays may not load. */
+  blockedPaths?: string[];
+  /** When the launch was requested. */
   createdAt: number;
   endedAt: number | null;
   endReason: 'completed' | 'user-stopped' | 'budget' | 'time-limit' | 'token-limit' | 'usage-limit' | 'error' | null;
@@ -240,7 +285,7 @@ export interface SessionSummary {
  * A gap in the run, so that "no bugs" is not read as "no problems":
  * 'refused' a bug report Probe did not accept; 'blocked' a control testers could not use; 'keyboard' long tabbing
  * instead of clicking; 'narrow' most steps on one page; 'unopened' known pages nobody opened;
- * 'cut-short' stopped by a limit; 'no-reports' nobody tried to report anything.
+ * 'cut-short' stopped by a limit, or slowed by the provider's; 'no-reports' nobody tried to report anything.
  */
 export interface ReviewNote {
   kind: 'refused' | 'blocked' | 'keyboard' | 'narrow' | 'unopened' | 'cut-short' | 'no-reports';
@@ -359,6 +404,7 @@ export interface SteerNote {
 
 // ---------- findings ----------
 export type ReplayAction =
+  /** In a desktop app: starts it again as a new copy with an empty profile. */
   | { do: 'goto'; path: string }
   | { do: 'click' | 'dblclick' | 'tap'; target: Locator }
   | { do: 'fill'; target: Locator; value: string }
@@ -456,6 +502,11 @@ export interface Finding {
   repro: {
     actions: ReplayAction[];
     checks: BugCheck[];
+    /**
+     * Set when steps from before the reported ones were added, because the bug needs them: the position of the first
+     * reported action. Checks on requests and console errors count from there.
+     */
+    reportedFrom?: number;
     /** ID in the made-up account that the actions sign up with. Each replay uses another: an address is taken once. */
     accountId?: string;
   };
@@ -463,6 +514,8 @@ export interface Finding {
   verificationNote: string | null;
   mapNodeId: string | null;
   createdAt: number;
+  /** When its replays first confirmed it. Absent or null = never, or verified before this was recorded. */
+  verifiedAt?: number | null;
 }
 
 /** How a bug stands after the latest finished run of its project. */
@@ -607,6 +660,7 @@ export interface RpcMethods {
   'finding.triage': { params: { id: string; triage: Triage }; result: Finding };
   /**
    * Replays the finding. With `url`, replays against another deployment and returns the outcome WITHOUT saving it.
+   * `url` is of the same kind as the target: a web address, or `electron:///<path>`.
    * `values` supplies masked inputs in order. Resolves when the replays finish.
    */
   'finding.verify': { params: { id: string; url?: string; values?: string[] }; result: Finding };

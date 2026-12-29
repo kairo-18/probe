@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import type { SessionSummary } from '@probe/contract';
+import { TesterDetailsBar } from '../../components/TesterDetailsBar.tsx';
 import { useNow } from '../../components/useNow.ts';
 import { useTabs } from '../../components/useTabs.ts';
 import { isAndroidSession } from '../../lib/android.ts';
@@ -70,6 +71,7 @@ export function LiveView({ session }: { session: SessionSummary }) {
           ))}
         </div>
         <LiveToolbar session={session} tester={tester} step={step} />
+        <TesterDetailsBar tester={tester} />
         {canRun(tester) && !showAllTesters && pinnedStep === null && (
           <ActivityLine session={session} tester={tester} lastStep={steps[lastStep]} />
         )}

@@ -1,53 +1,46 @@
 import type { Finding, SessionDetail } from '../packages/contract/src/index.ts';
-import type { Fixture } from './seeded-bugs.ts';
+import type { Attribution, Benchmark } from './benchmark.ts';
+import { divideSession, timeFirstBug } from './first-bug-timing.ts';
 
-const PAGES = {
-  market: ['/', '/checkout', '/review', '/orders'],
-  skerry: [
-    '/',
-    '/sailings',
-    '/book/passengers',
-    '/book/vehicle',
-    '/book/payment',
-    '/book/confirmed',
-    '/manage',
-    '/timetable',
-    '/fares',
-    '/help',
-  ],
-};
-
-/** The seeded bug a finding turned out to be: null = none of them, undefined = not verified, so not scored. */
-export type Attribution = string | null | undefined;
 export interface ScoredFinding {
   finding: Finding;
-  bug: Attribution;
+  /** Undefined = not verified, or verified on the clean app: not matched with a known bug. */
+  attribution?: Attribution;
 }
 
 export interface RunConditions {
-  fixture: Fixture;
+  benchmark: Benchmark;
   run: number;
   model: string;
-  /** The testers saw the app without its seeded bugs. */
+  /** The testers saw the app without its bugs. */
   clean: boolean;
   seconds: number;
-  seededBugCount: number;
+  /** Counts as the time of a run that verified no functional bug. */
+  limitSeconds: number;
 }
 
 /** One row of the result file. The names are those of eval/baselines: keep them comparable. */
 export function scoreRun(session: SessionDetail, scoredFindings: ScoredFinding[], conditions: RunConditions) {
-  const { fixture, run, model, clean, seconds, seededBugCount } = conditions;
+  const { benchmark, run, model, clean, seconds, limitSeconds } = conditions;
   const { events, testers } = session;
-  const verified = scoredFindings.filter(({ bug }) => bug !== undefined);
-  const attributedBugs = verified.map(({ bug }) => bug).filter((bug) => typeof bug === 'string');
-  const foundBugs = new Set<string>(attributedBugs);
+  const verified = scoredFindings.filter(({ finding }) => finding.verification === 'Verified');
+  const known = verified.filter(({ attribution }) => attribution?.bug);
+  const counted = known.filter(({ attribution }) => attribution!.counts);
+  const foundBugs = distinctBugs(counted);
+  const firstBug = timeFirstBug(
+    session,
+    counted.map(({ finding }) => finding),
+  );
   const failedSteps = events.filter((step) => !step.ok);
   return {
-    fixture,
+    fixture: benchmark.name,
     run,
     model,
     clean,
+    sessionId: session.id,
+    startedAt: new Date(session.createdAt).toISOString(),
     endReason: session.endReason,
+    ...benchmark.inspectRun?.(session),
     review: session.review?.map((note) => note.text),
     testers: testers.map((tester) => ({
       name: tester.name,
@@ -57,32 +50,50 @@ export function scoreRun(session: SessionDetail, scoredFindings: ScoredFinding[]
       steps: events.filter((step) => step.testerId === tester.id).length,
     })),
     seconds,
+    secondsToFirstFunctionalBug: clean ? null : (firstBug?.seconds ?? limitSeconds),
+    firstFunctionalBug: firstBug,
+    timeSpent: divideSession(session),
     steps: events.length,
     toolErrorRate: round(failedSteps.length / Math.max(1, events.length), 3),
     tokens: sumTokens(session),
-    coverage: round(countVisitedPages(session, fixture) / PAGES[fixture].length, 2),
-    recall: clean ? null : round(foundBugs.size / seededBugCount, 2),
-    found: [...foundBugs].sort(),
-    duplicates: attributedBugs.length - foundBugs.size,
-    duplicateRate: verified.length ? round((attributedBugs.length - foundBugs.size) / verified.length, 2) : null,
-    precision: verified.length ? round(attributedBugs.length / verified.length, 2) : null,
-    findings: scoredFindings.map(({ finding, bug }) => ({
-      label: finding.label,
-      title: finding.title,
-      severity: finding.severity,
-      verification: finding.verification,
-      runs: finding.runsText,
-      note: finding.verificationNote,
-      bug,
-      checks: finding.repro.checks,
-      actions: finding.repro.actions,
-    })),
+    coverage: round(countVisitedPages(session, benchmark) / benchmark.pages.length, 2),
+    recall: clean ? null : round(foundBugs.length / benchmark.bugCount, 2),
+    found: foundBugs,
+    listedButNotCounted: distinctBugs(known.filter(({ attribution }) => !attribution!.counts)),
+    duplicates: known.length - distinctBugs(known).length,
+    duplicateRate: verified.length ? round((known.length - distinctBugs(known).length) / verified.length, 2) : null,
+    precision: verified.length ? round(known.length / verified.length, 2) : null,
+    findings: scoredFindings.map((scored) => describeFinding(scored, session.createdAt)),
   };
 }
 
-function countVisitedPages({ events }: SessionDetail, fixture: Fixture) {
-  const visited = new Set(events.map((step) => step.path.replace(/\?.*$/, '').replace(/^\/manage\/.+/, '/manage')));
-  return PAGES[fixture].filter((page) => visited.has(page)).length;
+/** Everything needed to check by hand what the finding is. */
+function describeFinding({ finding, attribution }: ScoredFinding, launchedAt: number) {
+  return {
+    label: finding.label,
+    title: finding.title,
+    severity: finding.severity,
+    verification: finding.verification,
+    runs: finding.runsText,
+    note: finding.verificationNote,
+    reportedAfterSeconds: round((finding.createdAt - launchedAt) / 1000, 1),
+    verifiedAfterSeconds: finding.verifiedAt ? round((finding.verifiedAt - launchedAt) / 1000, 1) : null,
+    ...attribution,
+    path: finding.path,
+    expected: finding.expected,
+    actual: finding.actual,
+    checks: finding.repro.checks,
+    actions: finding.repro.actions,
+  };
+}
+
+function distinctBugs(findings: ScoredFinding[]) {
+  return [...new Set(findings.map(({ attribution }) => attribution!.bug!))].sort();
+}
+
+function countVisitedPages({ events }: SessionDetail, { pages, toPage }: Benchmark) {
+  const visited = new Set(events.map((step) => toPage(step.path)));
+  return pages.filter((page) => visited.has(page)).length;
 }
 
 function sumTokens({ testers }: SessionDetail) {

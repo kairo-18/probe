@@ -55,7 +55,7 @@ async function runCommand(command: string | undefined, argument: string | undefi
   if (command === 'sign-in' && argument) return saveSignIn(context, argument);
   if (command === 'regression' && argument) return androidRegression(context, argument);
   if (command === 'android' && argument) return runAndroid(context, argument);
-  if (command === 'run' && argument) return runSession(context, argument);
+  if (command === 'run' && (argument || context.options.electron)) return runSession(context, argument);
   throw Error(USAGE);
 }
 

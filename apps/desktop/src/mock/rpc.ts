@@ -1,16 +1,18 @@
-import type {
-  Finding,
-  LaunchInput,
-  Project,
-  RpcMethod,
-  RpcParams,
-  RpcResult,
-  SignInUser,
-  SteerNote,
-  Strategy,
+import {
+  ELECTRON_PROTOCOL,
+  type Finding,
+  type LaunchInput,
+  type Project,
+  type RpcMethod,
+  type RpcParams,
+  type RpcResult,
+  type SessionTarget,
+  type SignInUser,
+  type SteerNote,
+  type Strategy,
 } from '@probe/contract';
 import { RpcFailure } from '../api/client.ts';
-import { bareUrl } from '../lib/format.ts';
+import { bareUrl, isDesktopApp } from '../lib/format.ts';
 import { planCommand, planTesters } from '../lib/plan.ts';
 import { HOST, type ScriptId } from './data.ts';
 import { exportText, fixPrompt } from './export-text.ts';
@@ -87,7 +89,7 @@ export function createMockRpc(world: MockWorld, onLaunch: () => void): MockRpc {
 
     // The window itself cannot be shown: it stays open until it is saved or cancelled.
     'signIn.open': ({ target, name }) => {
-      const url = target.mode === 'project' ? '' : target.url;
+      const url = target.mode === 'url' || target.mode === 'create' ? target.url : '';
       const project = findOrAddProject(world, { target }, url);
       world.signInProjectId = project.id;
       world.signInUserName = name ?? nextFreeName(project.signIns);
@@ -119,17 +121,17 @@ export function createMockRpc(world: MockWorld, onLaunch: () => void): MockRpc {
       const targetName =
         target.mode === 'project'
           ? (world.projects.find((project) => project.id === target.projectId)?.name ?? '')
-          : target.url;
+          : addressOf(target);
       const isBilled = findModel(modelRef)?.billing === 'api';
       return {
-        testers: planTesters(input.strategies, input.viewports, testers, input.signInAs),
+        testers: planTesters(input.strategies, input.viewports, testers, input.signInAs, input.customTesters),
         estimateUsd: isBilled ? Math.min(budgetUsd, testers * maxMinutes * 0.11) : null,
         command: planCommand(input, targetName, modelRef),
       };
     },
     'session.launch': (input) => {
       const url = resolveTargetUrl(world, input);
-      if (world.settings.localOnly && !LOCAL_ADDRESS.test(url))
+      if (world.settings.localOnly && !isDesktopApp(url) && !LOCAL_ADDRESS.test(url))
         throw new RpcFailure(
           'not-local',
           bareUrl(url) + ' is not a local address. Turn off “Local addresses only” in Settings to test it.',
@@ -264,8 +266,11 @@ function addProject(world: MockWorld, values: Omit<Project, 'id' | 'createdAt'>)
   return project;
 }
 
+const addressOf = (target: Exclude<SessionTarget, { mode: 'project' }>): string =>
+  target.mode === 'electron' ? `${ELECTRON_PROTOCOL}//${target.path}` : target.url;
+
 function resolveTargetUrl(world: MockWorld, { target }: LaunchInput): string {
-  if (target.mode !== 'project') return target.url;
+  if (target.mode !== 'project') return addressOf(target);
   return world.projects.find((project) => project.id === target.projectId)?.url ?? HOST;
 }
 
@@ -276,7 +281,8 @@ function findOrAddProject(world: MockWorld, { target }: Pick<LaunchInput, 'targe
   if (existing) return existing;
   if (target.mode === 'url')
     return addProject(world, { name, path: null, startCommand: null, url, kind: 'url', signIns: [] });
-  const { path, startCommand } = target;
+  const { path } = target;
+  const startCommand = target.mode === 'create' ? target.startCommand : null;
   return addProject(world, { name, path, startCommand, url, kind: 'project', signIns: [] });
 }
 
@@ -287,7 +293,8 @@ function createSession(
   resolved: Pick<MockSession, 'projectId' | 'url' | 'billing' | 'modelLabel'>,
 ): MockSession {
   const id = world.createId('n');
-  const firstPhrase = input.instructions.trim().split(/[.,\n]/)[0]!;
+  const firstTask = input.customTesters?.map((tester) => tester.task?.trim() ?? '').find(Boolean) ?? '';
+  const firstPhrase = (input.instructions.trim() || firstTask || bareUrl(resolved.url)).split(/[.,\n]/)[0]!;
   return {
     ...resolved,
     id,
@@ -302,22 +309,25 @@ function createSession(
     baseCostUsd: 0,
     modelRef: input.modelRef,
     findings: [],
-    testers: planTesters(input.strategies, input.viewports, input.testers, input.signInAs).map((plan, index) => ({
-      id: id + '-' + index,
-      name: plan.name,
-      role: plan.role,
-      signInAs: plan.signInAs,
-      strategy: plan.strategy,
-      script: SCRIPT_OF_STRATEGY[plan.strategy],
-      stepIndex: 0,
-      clockSeconds: 0,
-      w: plan.w,
-      h: plan.h,
-      modelLabel: resolved.modelLabel,
-      status: 'running',
-      statusReason: null,
-      notes: [],
-    })),
+    testers: planTesters(input.strategies, input.viewports, input.testers, input.signInAs, input.customTesters).map(
+      (plan, index) => ({
+        id: id + '-' + index,
+        name: plan.name,
+        role: plan.role,
+        signInAs: plan.signInAs,
+        task: plan.task,
+        strategy: plan.strategy,
+        script: SCRIPT_OF_STRATEGY[plan.strategy],
+        stepIndex: 0,
+        clockSeconds: 0,
+        w: plan.w,
+        h: plan.h,
+        modelLabel: resolved.modelLabel,
+        status: 'running',
+        statusReason: null,
+        notes: [],
+      }),
+    ),
   };
 }
 

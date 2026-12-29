@@ -23,13 +23,20 @@ export interface ActivityListeners {
 
 /** Watches a page's console and network, and keeps a masked log of both. */
 export class PageActivity {
-  readonly logs: ActivityLogs = { network: [], console: [] };
+  readonly logs: ActivityLogs;
   private readonly startTimes = new Map<Request, number>();
   private readonly mask: SecretMask;
   private readonly listeners: ActivityListeners;
   private readonly saveBodies: boolean;
 
-  constructor(mask: SecretMask, listeners: ActivityListeners, saveBodies: boolean) {
+  /** `logs` continues those of an earlier page. */
+  constructor(
+    mask: SecretMask,
+    listeners: ActivityListeners,
+    saveBodies: boolean,
+    logs: ActivityLogs = { network: [], console: [] },
+  ) {
+    this.logs = logs;
     this.mask = mask;
     this.listeners = listeners;
     this.saveBodies = saveBodies;
@@ -62,7 +69,7 @@ export class PageActivity {
     this.addConsoleEntry('error', `Uncaught ${error.name}: ${error.message}`, shortenSourcePosition(firstPosition));
   }
 
-  private addConsoleEntry(level: ConsoleEntry['level'], message: string, source: string) {
+  addConsoleEntry(level: ConsoleEntry['level'], message: string, source: string) {
     const entry = {
       level,
       message: this.mask.maskText(message).slice(0, MAX_MESSAGE_LENGTH),

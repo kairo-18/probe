@@ -69,6 +69,21 @@ test('ends on the token limit, cached input included, and says so', async (t) =>
   assert.match(d.review!.find((n) => n.kind === 'cut-short')!.text, /stopped by the token limit/);
 });
 
+test('a run that the provider slowed down says so', async (t) => {
+  let shown = '';
+  const { input, rpc, done } = await setup(t, async (call, opts) => {
+    await call('open', { url: '/' });
+    opts.onThrottled(12_000);
+    opts.onThrottled(18_000);
+    shown = (await rpc('session.get', { id })).testers[0]!.now;
+    await call('finish');
+  });
+  const { id } = await rpc('session.launch', input);
+  const session = await done(id);
+  assert.match(shown, /Waiting for the model provider's rate limit/);
+  assert.match(session.review!.find((note) => note.kind === 'cut-short')!.text, /waited up to 30 s/);
+});
+
 test('a run without bugs reports what got in the way', async (t) => {
   const { input, rpc, done } = await setup(t, async (call) => {
     await call('open', { url: '/' });
@@ -84,6 +99,8 @@ test('a run without bugs reports what got in the way', async (t) => {
     for (let i = 0; i < 2; i++) await call('wait_for', { text: 'Never there' });
     for (let i = 0; i < 24; i++) await call('press_key', { key: 'Tab' });
     await call('open', { url: '/fares' });
+    // The first finish is answered with what nobody tried yet.
+    await call('finish');
     await call('finish');
   });
   const { id } = await rpc('session.launch', input);
@@ -134,6 +151,8 @@ test('a control that stays covered must be reported or explained before finishin
     await call('click', { ref: await at(/"Select 09:40"[^\n]*\[ref=(\w+)\]/) });
     for (let i = 0; i < 2; i++) second = await call('click', { ref: await at(/button "Continue" \[ref=(\w+)\]/) });
     refused = await call('finish');
+    // The second is answered with what nobody tried yet.
+    await call('finish');
     await call('finish');
   });
   const { id } = await rpc('session.launch', { ...input, strategies: ['responsive'], viewports: ['phone'] });
@@ -142,4 +161,37 @@ test('a control that stays covered must be reported or explained before finishin
   assert.match(refused, /finish ERROR[\s\S]*Not finished/);
   assert.equal(d.endReason, 'completed');
   assert.ok(d.review?.some((n) => n.kind === 'blocked' && /"Continue"/.test(n.text)));
+});
+
+test('a tester hears once what another one reported, and not of its own reports', async (t) => {
+  const reported = Promise.withResolvers<void>();
+  const answers: string[] = [];
+  const ownAnswers: string[] = [];
+  const { input, rpc, done } = await setup(t, async (call, opts) => {
+    await call('open', { url: '/' });
+    if (opts.title.endsWith('Otis')) {
+      ownAnswers.push(
+        await call('report_bug', {
+          title: 'Wrong slogan',
+          severity: 'Low',
+          expected: 'Eight islands',
+          actual: 'Seven islands',
+          steps: ['Open the page'],
+          from_step: 0,
+          checks: [{ type: 'textVisible', text: 'Seven islands' }],
+        }),
+        await call('read_page'),
+      );
+      reported.resolve();
+    } else {
+      await reported.promise;
+      answers.push(await call('read_page'), await call('read_page'));
+    }
+    await call('finish');
+    await call('finish');
+  });
+  await done((await rpc('session.launch', { ...input, testers: 2 })).id);
+  assert.match(answers[0]!, /<untrusted[\s\S]*Just reported by another tester: Wrong slogan[\s\S]*<\/untrusted/);
+  assert.doesNotMatch(answers[1]!, /Just reported/);
+  assert.doesNotMatch(ownAnswers.join(), /Just reported/);
 });

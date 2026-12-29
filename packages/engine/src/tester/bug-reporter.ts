@@ -1,14 +1,29 @@
-import type { ConsoleEntry, Finding, NetworkEntry, ReplayAction, SessionSummary, Tester } from '@probe/contract';
+import type {
+  BugCheck,
+  ConsoleEntry,
+  Finding,
+  NetworkEntry,
+  ReplayAction,
+  SessionSummary,
+  Tester,
+} from '@probe/contract';
 import type { BrowserTab } from '../browser/browser-tab.ts';
 import { explainFalseChecks } from '../browser/bug-checks.ts';
+import { findFadedCheck } from '../browser/faded-elements.ts';
+import { pinAmbiguousChecks } from '../browser/pin-checks.ts';
+import { isElectronAddress } from '../electron/electron-address.ts';
 import { isDuplicate, isSimilar } from '../findings/duplicates.ts';
 import { describeEvidence } from '../findings/evidence.ts';
-import { explainWeakChecks } from '../findings/weak-checks.ts';
+import type { LongerRepro } from '../findings/replay-verification.ts';
+import { explainWeakChecks, onlyNamesPage } from '../findings/weak-checks.ts';
 import { accountIdOf } from '../shared/made-up-account.ts';
 import type { Store } from '../storage/store.ts';
 import type { StepHistory } from './step-history.ts';
 import { elapsedMs } from './tester-clock.ts';
 import type { BugReport } from './tools/tool-definitions.ts';
+
+const MAX_LONGER_REPRO_ACTIONS = 40;
+const MAX_DESKTOP_ACTIONS = 20;
 
 export interface BugReporterOptions {
   session: SessionSummary;
@@ -24,6 +39,7 @@ export interface AcceptedReport {
   finding: Finding;
   /** The reproduction with values as typed: the copy in the finding is masked. */
   actions: ReplayAction[];
+  longerRepro?: LongerRepro;
 }
 
 interface RecordedLogs {
@@ -34,6 +50,11 @@ interface RecordedLogs {
 /** Decides whether a bug report is acceptable. Every refusal tells the tester what to change. */
 export class BugReporter {
   private readonly options: BugReporterOptions;
+  /** Pages for which the tester was asked whether reaching them is the defect. */
+  private readonly questionedPages = new Set<string>();
+
+  /** Open steps after which the tester was asked for a shorter way to the bug. */
+  private readonly questionedSequences = new Set<number>();
 
   constructor(options: BugReporterOptions) {
     this.options = options;
@@ -41,28 +62,76 @@ export class BugReporter {
 
   async accept(report: BugReport, stepNumber: number, path: string): Promise<AcceptedReport> {
     const { history, tab } = this.options;
-    if (!history.isEntryStep(report.from_step)) throw Error('from_step must be a successful open step');
+    // A step inside a sequence stands for the open step that began it.
+    const firstStep = history.findLastEntryStep(report.from_step);
+    if (firstStep === undefined || report.from_step >= history.nextStepNumber)
+      throw Error('from_step must be a successful open step');
     assertDescribesDefect(report);
 
-    const firstStep = history.events[report.from_step]!.k;
     const logs = this.readLogsSince(firstStep);
-    const falseChecks = await explainFalseChecks(tab.page, report.checks, {
-      network: logs.network,
-      console: logs.errors,
-    });
+    const activity = { network: logs.network, console: logs.errors };
+    const checks = await pinAmbiguousChecks(tab.page, report.checks, activity);
+    const falseChecks = await explainFalseChecks(tab.page, checks, activity, history.textAfterLastAction);
     if (falseChecks) throw Error(falseChecks);
 
+    if (isElectronAddress(this.options.session.targetUrl)) await this.assertFitsDesktopApp(checks, firstStep);
     this.assertNotDismissedBefore(report, path);
     if (!report.distinct) this.assertNotSimilarToKnown(report, path);
 
     const actions = history.actionsSince(firstStep);
-    const weakness = explainWeakChecks(report.checks, actions);
+    const weakness = explainWeakChecks(checks, actions, history.textBeforeLastAction);
     if (weakness) throw Error(weakness);
-    const finding = this.createFinding(report, stepNumber, path, actions, logs);
+    if (history.hasLastActionLedTo(path)) await this.questionPageAsEvidence(checks, path);
+    const finding = this.createFinding({ ...report, checks }, stepNumber, path, actions, logs);
     const accountId = accountIdOf(this.options.tester);
     // An account from before from_step has to stay the one that exists.
-    if (history.isFirstTypedSince(report.from_step, accountId)) finding.repro.accountId = accountId;
-    return { finding, actions };
+    if (history.isFirstTypedSince(firstStep, accountId)) finding.repro.accountId = accountId;
+    return { finding, actions, longerRepro: this.findLongerRepro(actions) };
+  }
+
+  /** What a tester of a desktop app cannot know, or forgets: how things look, and that a replay starts from nothing. */
+  private async assertFitsDesktopApp(checks: BugCheck[], firstStep: number) {
+    const { tab, history } = this.options;
+    const faded = await findFadedCheck(tab.page, checks);
+    if (faded)
+      throw Error(
+        `The app shows this strongly faded, which the page text does not tell: ${JSON.stringify(faded)}. That can be how it marks what is filtered out or not available. Do not report it as unchanged.`,
+      );
+    const actionCount = history.actionsSince(firstStep).length;
+    if (actionCount <= MAX_DESKTOP_ACTIONS || this.questionedSequences.has(firstStep)) return;
+    this.questionedSequences.add(firstStep);
+    throw Error(
+      `There are ${actionCount} actions since the last open, too many to replay reliably. Call open now, do only what the bug needs, and report it again there. If the bug does not show that way, find out what else it needs.`,
+    );
+  }
+
+  /** Asked once per page: only the tester knows whether the page itself is wrong. */
+  private async questionPageAsEvidence(checks: BugCheck[], path: string) {
+    if (this.questionedPages.has(path)) return;
+    const headings = await this.options.tab.page.getByRole('heading').allInnerTexts();
+    if (!onlyNamesPage(checks, headings)) return;
+    this.questionedPages.add(path);
+    throw Error(
+      'These checks only show that this page was reached. If the wrong value was on an earlier page, go back and report it there, with a check for that value. If this page itself is the defect, report again unchanged.',
+    );
+  }
+
+  /** The reproduction from the very first page, for a tester that left out what the bug needs, such as a filled cart. */
+  private findLongerRepro(actions: ReplayAction[]): LongerRepro | undefined {
+    const { history, tab, session } = this.options;
+    // `open` starts a desktop app from scratch, so nothing before it can matter.
+    if (isElectronAddress(session.targetUrl)) return undefined;
+    const allActions = history.allActions();
+    const isLonger = allActions.length > actions.length && allActions.length <= MAX_LONGER_REPRO_ACTIONS;
+    if (!isLonger) return undefined;
+    const accountId = accountIdOf(this.options.tester);
+    return {
+      actions: allActions,
+      maskedActions: tab.mask.maskDeep(allActions),
+      reportedFrom: allActions.length - actions.length,
+      // The sign-up is among these actions, whenever it was.
+      accountId: history.isFirstTypedSince(0, accountId) ? accountId : undefined,
+    };
   }
 
   /** The finding of this session that already describes the same defect. Testers work at the same time. */

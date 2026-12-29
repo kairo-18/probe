@@ -1,25 +1,24 @@
 import { AndroidSessions } from '../android/android-sessions.ts';
 import type { OpenAndroidDevice } from '../android/device.ts';
-import type { Browser } from 'playwright-core';
 import type {
   Finding,
   Project,
   LaunchInput,
   LaunchPlan,
   ModelInfo,
-  ReplayAction,
   SessionSummary,
   Settings,
   StartedAction,
 } from '@probe/contract';
+import type { OpenTarget } from '../browser/browser-tab.ts';
 import { emptyMap } from '../exploration/exploration-map.ts';
 import type { HarnessRegistry } from '../harness/harness-registry.ts';
-import { assertUrlInScope } from '../safety/network-scope.ts';
 import type { Store } from '../storage/store.ts';
+import type { AcceptedReport } from '../tester/bug-reporter.ts';
 import { ActiveSession } from './active-session.ts';
 import { createLaunchPlan } from './launch-plan.ts';
 import { createSession } from './new-session.ts';
-import { findOrCreateProject, resolveTargetUrl } from '../projects/target-project.ts';
+import { assertTargetUsable, findOrCreateProject, resolveTargetUrl } from '../projects/target-project.ts';
 import type { SavedSignIns } from '../sign-in/saved-sign-ins.ts';
 import { findSavedUsers } from '../shared/sign-in-users.ts';
 import type { ProjectServers } from '../projects/project-servers.ts';
@@ -35,10 +34,10 @@ export interface SessionManagerOptions {
   /** Replaces the setting for this engine, e.g. from the command line. */
   verifyReplays?: Settings['verifyReplays'];
   getEngineUrl: () => string;
-  getBrowser: () => Promise<Browser>;
+  openTarget: OpenTarget;
   publishFrame: (testerId: string, jpeg: Buffer) => void;
   publishAction: (sessionId: string, action: StartedAction) => void;
-  verifyFinding: (finding: Finding, actions: ReplayAction[]) => Promise<Finding>;
+  verifyFinding: (report: AcceptedReport) => Promise<Finding>;
 }
 
 /** Plans and launches sessions, and finds the testers that are active in this engine. */
@@ -62,21 +61,24 @@ export class SessionManager {
 
   async launch(request: LaunchInput): Promise<SessionSummary> {
     const { store, harnesses, shutdown } = this.options;
+    const createdAt = Date.now();
     assertEveryUserGetsTester(request);
     const targetUrl = resolveTargetUrl(store, request.target);
     const settings = this.readSettings();
     const model = await harnesses.findModel(request.modelRef);
     assertModelUsable(model);
-    await assertUrlInScope(targetUrl, settings.localOnly);
+    await assertTargetUsable(targetUrl, settings.localOnly, request);
     shutdown.throwIfAborted();
 
-    const project = findOrCreateProject(store, request.target, request.signInAs);
-    const users = findSavedUsers(project.signIns, request.signInAs ?? []);
-    const input = { ...request, signInAs: users.map((user) => user.name) };
+    const project = findOrCreateProject(store, request.target, allRequestedUsers(request));
+    const users = findSavedUsers(project.signIns, allRequestedUsers(request));
+    const canonicalByLower = new Map(users.map((user) => [user.name.toLowerCase(), user.name]));
+    const input = canonicalizeUsers(request, canonicalByLower);
     const { testers: testerPlans } = createLaunchPlan(input, targetUrl, model);
     const usedNames = store.listProjectSessions(project.id).map((known) => known.name);
-    const session = createSession({ input, project, targetUrl, model, testerPlans, usedNames });
-    const activeSession = this.activate(session, { input, model, settings });
+    const session = createSession({ input, project, targetUrl, model, testerPlans, createdAt, usedNames });
+    const testerTasks = new Map(session.testers.map((tester, index) => [tester.id, testerPlans[index]?.task ?? '']));
+    const activeSession = this.activate(session, { input, model, settings, testerTasks });
 
     void this.prepareTarget(project, activeSession).then(
       () => this.startQueue.add(activeSession.runs),
@@ -165,9 +167,14 @@ export class SessionManager {
   /** Saves the session and creates its testers, which wait to be started. */
   private activate(
     session: SessionSummary,
-    { input, model, settings }: { input: LaunchInput; model: ModelInfo; settings: Settings },
+    {
+      input,
+      model,
+      settings,
+      testerTasks,
+    }: { input: LaunchInput; model: ModelInfo; settings: Settings; testerTasks: Map<string, string> },
   ) {
-    const { store, harnesses, projectServers, getEngineUrl, getBrowser, publishFrame, publishAction, verifyFinding } =
+    const { store, harnesses, projectServers, getEngineUrl, openTarget, publishFrame, publishAction, verifyFinding } =
       this.options;
     const map = emptyMap();
     store.createSessionStorage(session.id, settings.recordingsDir, map);
@@ -175,13 +182,14 @@ export class SessionManager {
       session,
       map,
       store,
+      testerTasks,
       environment: {
         settings,
         instructions: input.instructions,
         model,
         adapter: harnesses.adapterFor(model.harness),
         engineUrl: getEngineUrl(),
-        getBrowser,
+        openTarget,
         publishFrame,
         publishAction,
         verifyFinding,
@@ -202,9 +210,34 @@ export class SessionManager {
 }
 
 /** Otherwise a user that was asked for would silently not be tested. */
-function assertEveryUserGetsTester({ signInAs = [], testers }: LaunchInput) {
-  if (signInAs.length > testers)
+function assertEveryUserGetsTester({ signInAs = [], testers, customTesters }: LaunchInput) {
+  if (!customTesters && signInAs.length > testers)
     throw Error(`${signInAs.length} users need at least ${signInAs.length} testers. Add testers, or use fewer users.`);
+}
+
+function allRequestedUsers({ signInAs = [], customTesters = [] }: LaunchInput) {
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const name of [...signInAs, ...customTesters.map((tester) => tester.signInAs ?? '')]) {
+    const trimmed = name.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    names.push(trimmed);
+  }
+  return names;
+}
+
+function canonicalizeUsers(request: LaunchInput, canonicalByLower: Map<string, string>): LaunchInput {
+  const resolve = (name: string) => canonicalByLower.get(name.toLowerCase()) ?? name;
+  return {
+    ...request,
+    signInAs: request.signInAs?.map(resolve),
+    customTesters: request.customTesters?.map((tester) =>
+      tester.signInAs ? { ...tester, signInAs: resolve(tester.signInAs) } : tester,
+    ),
+  };
 }
 
 function assertModelUsable(model: ModelInfo | undefined): asserts model is ModelInfo {

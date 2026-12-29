@@ -1,5 +1,5 @@
 import { type FormEvent, type ReactNode, useEffect } from 'react';
-import type { FormField, FormProblem } from '../../lib/plan.ts';
+import type { FormProblem } from '../../lib/plan.ts';
 import { launchFromForm } from '../../state/new-session.ts';
 import { PlatformField } from './PlatformField.tsx';
 
@@ -13,7 +13,7 @@ export function SessionFormLayout({
   plan: ReactNode;
   children: ReactNode;
 }) {
-  useEffect(() => pointAt(problem?.field), [problem]);
+  useEffect(() => pointAt(problem), [problem]);
   return (
     <form
       className="ask"
@@ -47,13 +47,20 @@ export function SessionFormLayout({
 }
 
 /** Brings the section that has to be corrected into view, with the focus in it. */
-function pointAt(field: FormField | null | undefined): void {
-  if (field === undefined) return;
-  if (field === null) {
+function pointAt(problem: FormProblem | null): void {
+  if (!problem) return;
+  if (!problem.field) {
     document.querySelector('.plan [role=alert]')?.scrollIntoView({ block: 'nearest' });
     return;
   }
-  const section = document.querySelector(`[data-field=${field}]`);
+  const taskField = document.querySelector<HTMLElement>(`[data-tester-task="${problem.testerIndex}"]`);
+  if (taskField) {
+    taskField.focus();
+    // The message is on the tester's card, below its task.
+    taskField.parentElement?.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  const section = document.querySelector(`[data-field=${problem.field}]`);
   const control =
     section?.querySelector<HTMLElement>('[aria-invalid=true]') ??
     section?.querySelector<HTMLElement>('input:enabled, textarea:enabled') ??

@@ -1,340 +1,78 @@
 /* What the build adds to the approved CSS block: overlay motion, drag regions, separators, fixes from DESIGN section 11. */
-html,
-body,
-#root {
-  height: 100%;
-  margin: 0;
-}
-body {
-  background: #18191b;
-}
-.pb .hx:focus-visible,
-.pb .hy:focus-visible,
-.pb [role='option']:focus-visible {
-  outline: 1.5px solid var(--live);
-  outline-offset: -1px;
-}
-.pb input:disabled {
-  opacity: 0.45;
-}
-.pb .mv {
-  transition:
-    left var(--glide, 0.45s) cubic-bezier(0.3, 0.7, 0.2, 1),
-    top var(--glide, 0.45s) cubic-bezier(0.3, 0.7, 0.2, 1),
-    width 0.3s,
-    height 0.3s;
-}
+html,body,#root{height:100%;margin:0}
+body{background:#18191B}
+.pb .hx:focus-visible,.pb .hy:focus-visible,.pb [role=option]:focus-visible{outline:1.5px solid var(--live);outline-offset:-1px}
+.pb input:disabled{opacity:.45}
+.pb .mv{transition:left var(--glide,.45s) cubic-bezier(.3,.7,.2,1),top var(--glide,.45s) cubic-bezier(.3,.7,.2,1),width .3s,height .3s}
 /* Starts when the pointer has arrived. The live stage sets --glide. */
-.pb .press {
-  opacity: 0;
-  stroke-width: 4;
-  animation: press 0.4s var(--glide, 0s) ease-out;
-}
-@keyframes press {
-  from {
-    r: 11px;
-    opacity: 1;
-  }
-  to {
-    r: 28px;
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .pb .mv {
-    transition: none;
-  }
-  .pb .press {
-    animation: none;
-  }
-}
-.pb .vl {
-  overflow: auto;
-  overflow-anchor: none;
-}
-.pb[data-native='mac'] .drag {
-  -webkit-app-region: drag;
-}
-.pb[data-native='mac'] .drag button,
-.pb[data-native='mac'] .drag [role='tablist'] {
-  -webkit-app-region: no-drag;
-}
-.pb.resizing-x,
-.pb.resizing-x * {
-  cursor: col-resize !important;
-  user-select: none;
-}
-.pb.resizing-y,
-.pb.resizing-y * {
-  cursor: row-resize !important;
-  user-select: none;
-}
-.pb .opt {
-  display: flex;
-  gap: 12px;
-  padding: 8px 12px;
-  align-items: center;
-  cursor: pointer;
-}
-.pb .opt:hover {
-  background: var(--raise);
-}
-.pb .opt[aria-disabled='true'] {
-  cursor: default;
-}
-.pb .opt[aria-disabled='true']:hover {
-  background: none;
-}
-.pb .opt[aria-disabled='true'] .dim {
-  opacity: 0.45;
-}
+.pb .press{opacity:0;stroke-width:4;animation:press .4s var(--glide,0s) ease-out}
+@keyframes press{from{r:11px;opacity:1}to{r:28px;opacity:0}}
+@media (prefers-reduced-motion:reduce){.pb .mv{transition:none}.pb .press{animation:none}}
+.pb .vl{overflow:auto;overflow-anchor:none}
+.pb[data-native=mac] .drag{-webkit-app-region:drag}
+.pb[data-native=mac] .drag button,.pb[data-native=mac] .drag [role=tablist]{-webkit-app-region:no-drag}
+.pb.resizing-x,.pb.resizing-x *{cursor:col-resize!important;user-select:none}
+.pb.resizing-y,.pb.resizing-y *{cursor:row-resize!important;user-select:none}
+.pb .opt{display:flex;gap:12px;padding:8px 12px;align-items:center;cursor:pointer}
+.pb .opt:hover{background:var(--raise)}
+.pb .opt[aria-disabled=true]{cursor:default}
+.pb .opt[aria-disabled=true]:hover{background:none}
+.pb .opt[aria-disabled=true] .dim{opacity:.45}
 /* The model list can make the form taller than the window: the plan and Launch stay in view beside it. */
-.pb .ask {
-  container-type: size;
+.pb .ask{container-type:size}
+@container (min-width:850px){.pb .plan{position:sticky;top:0;height:100cqh;overflow:auto}}
+.pb{--success:#80d6ac;--tx3:#a5a9b1}
+.pb[data-theme=light]{--success:#146343;--tx3:#53575f}
+.pb .m{font-size:12px}
+.pb .h3{font-size:14px;margin-bottom:10px}
+.pb summary{cursor:pointer;font-weight:600}
+.pb .advanced{padding:16px 0;border-top:1px solid var(--line2)}
+.pb .verified{color:var(--success);font-weight:600}
+.pb .jump{color:var(--live);border-color:var(--live)}
+.pb summary:focus-visible{outline:1.5px solid var(--live);outline-offset:-1px}
+.pb #finding-more{inset:auto;position-area:bottom;position-try-fallbacks:flip-block;margin:3px 0;padding:4px;border:1px solid var(--line2);border-radius:6px;background:var(--raise);color:var(--tx)}
+@media(max-width:1023px){.pb nav[aria-label="Projects and sessions"]{position:absolute;inset:0 auto 0 0;z-index:5;max-width:100%}}
+.pb .outcome{background:var(--raise);border-left:3px solid;margin:12px;padding:16px;display:grid;gap:12px}
+.pb .outcome strong{font-size:16px}
+.pb .bug-mark:before{content:'';position:absolute;top:2px;left:-3px;width:8px;height:8px;transform:rotate(45deg);background:inherit}
+.pb .comparison{flex:1;min-height:160px;display:flex;gap:14px;padding:14px;background:var(--well)}
+.pb .comparison>div{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:8px}
+.pb .replay-picture{min-height:160px}
+@media(max-width:767px){
+.pb .replay{flex-direction:column}
+.pb .replay>aside{width:100%!important;flex:0 1 42%!important;border-top:1px solid var(--line)}
+.pb .replay:has(aside) .replay-picture,.pb .replay:has(aside) .comparison{min-height:124px}
+.pb .replay:has(aside) .comparison{flex-direction:row}
+.pb .comparison{flex-direction:column}
+.pb .ask>div{padding:20px!important}
 }
-@container (min-width:850px) {
-  .pb .plan {
-    position: sticky;
-    top: 0;
-    height: 100cqh;
-    overflow: auto;
-  }
+.pb main{container-type:inline-size}
+@container (max-width:959px){
+.pb .session-header{height:auto!important;flex-wrap:wrap;padding-block:6px!important;gap:4px!important}
+.pb .session-header .session-title{min-width:0!important}
+.pb[data-native=mac] .session-header{padding-left:10px!important}
+.pb[data-native=mac] .session-header>button:first-child{margin-left:72px}
+.pb .session-header .session-controls{flex-wrap:wrap;min-width:0!important;flex-basis:100%!important}
+.pb .session-controls>.m{margin-right:auto!important}
 }
-.pb {
-  --success: #80d6ac;
-  --tx3: #a5a9b1;
+@container (max-width:679px){
+.pb .session-header .session-title>span{display:none}
+.pb .session-header [role=tab]{padding-inline:6px!important}
 }
-.pb[data-theme='light'] {
-  --success: #146343;
-  --tx3: #53575f;
-}
-.pb .m {
-  font-size: 12px;
-}
-.pb .h3 {
-  font-size: 14px;
-  margin-bottom: 10px;
-}
-.pb summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-.pb .advanced {
-  padding: 16px 0;
-  border-top: 1px solid var(--line2);
-}
-.pb .verified {
-  color: var(--success);
-  font-weight: 600;
-}
-.pb .jump {
-  color: var(--live);
-  border-color: var(--live);
-}
-.pb summary:focus-visible {
-  outline: 1.5px solid var(--live);
-  outline-offset: -1px;
-}
-.pb #finding-more {
-  inset: auto;
-  position-area: bottom;
-  position-try-fallbacks: flip-block;
-  margin: 3px 0;
-  padding: 4px;
-  border: 1px solid var(--line2);
-  border-radius: 6px;
-  background: var(--raise);
-  color: var(--tx);
-}
-@media (max-width: 1023px) {
-  .pb nav[aria-label='Projects and sessions'] {
-    position: absolute;
-    inset: 0 auto 0 0;
-    z-index: 5;
-    max-width: 100%;
-  }
-}
-.pb .outcome {
-  background: var(--raise);
-  border-left: 3px solid;
-  margin: 12px;
-  padding: 16px;
-  display: grid;
-  gap: 12px;
-}
-.pb .outcome strong {
-  font-size: 16px;
-}
-.pb .bug-mark:before {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: -3px;
-  width: 8px;
-  height: 8px;
-  transform: rotate(45deg);
-  background: inherit;
-}
-.pb .comparison {
-  flex: 1;
-  min-height: 160px;
-  display: flex;
-  gap: 14px;
-  padding: 14px;
-  background: var(--well);
-}
-.pb .comparison > div {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.pb .replay-picture {
-  min-height: 160px;
-}
-@media (max-width: 767px) {
-  .pb .replay {
-    flex-direction: column;
-  }
-  .pb .replay > aside {
-    width: 100% !important;
-    flex: 0 1 42% !important;
-    border-top: 1px solid var(--line);
-  }
-  .pb .replay:has(aside) .replay-picture,
-  .pb .replay:has(aside) .comparison {
-    min-height: 124px;
-  }
-  .pb .replay:has(aside) .comparison {
-    flex-direction: row;
-  }
-  .pb .comparison {
-    flex-direction: column;
-  }
-  .pb .ask > div {
-    padding: 20px !important;
-  }
-}
-.pb main {
-  container-type: inline-size;
-}
-@container (max-width:959px) {
-  .pb .session-header {
-    height: auto !important;
-    flex-wrap: wrap;
-    padding-block: 6px !important;
-    gap: 4px !important;
-  }
-  .pb .session-header .session-title {
-    min-width: 0 !important;
-  }
-  .pb[data-native='mac'] .session-header {
-    padding-left: 10px !important;
-  }
-  .pb[data-native='mac'] .session-header > button:first-child {
-    margin-left: 72px;
-  }
-  .pb .session-header .session-controls {
-    flex-wrap: wrap;
-    min-width: 0 !important;
-    flex-basis: 100% !important;
-  }
-  .pb .session-controls > .m {
-    margin-right: auto !important;
-  }
-}
-@container (max-width:679px) {
-  .pb .session-header .session-title > span {
-    display: none;
-  }
-  .pb .session-header [role='tab'] {
-    padding-inline: 6px !important;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .pb button {
-    transition:
-      background-color 0.12s,
-      color 0.12s,
-      border-color 0.12s;
-  }
-}
+@media(prefers-reduced-motion:no-preference){.pb button{transition:background-color .12s,color .12s,border-color .12s}}
 /* Actions of a sidebar row: shown when the row is pointed at, has focus, or is open. */
-.pb .menu-row {
-  position: relative;
-}
-.pb .menu-row .menu-button {
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
-  height: 24px;
-  min-width: 26px;
-  padding: 0;
-  color: var(--tx3);
-  background: var(--raise);
-  opacity: 0;
-}
-.pb .menu-row:hover .menu-button,
-.pb .menu-row:focus-within .menu-button,
-.pb .menu-row:has([aria-current]) .menu-button {
-  opacity: 1;
-}
-.pb .menu-row .menu-button:hover {
-  color: var(--tx);
-}
-.pb .menu-item:hover,
-.pb .menu-item:focus {
-  background: var(--bg);
-}
-.pb .danger {
-  color: var(--bug);
-}
-.pb .b.danger {
-  border-color: var(--bug);
-}
-.pb .stage-tile {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 6px;
-  border: 1px solid transparent;
-}
-.pb .stage-tile:hover {
-  border-color: var(--line2);
-}
-.pb .stage-tile[aria-current] {
-  border-color: var(--live);
-}
-.pb .callout {
-  border-left: 3px solid;
-  background: var(--raise);
-  padding: 9px 12px;
-  overflow-wrap: anywhere;
-}
-.pb .text-link {
-  color: var(--tx);
-  text-decoration: underline;
-  text-decoration-color: var(--line2);
-  text-underline-offset: 3px;
-  overflow-wrap: anywhere;
-}
-.pb .text-link:hover {
-  text-decoration-color: currentColor;
-}
-.pb .menu-item {
-  display: block;
-  width: 100%;
-  min-height: 28px;
-  padding: 4px 9px;
-  white-space: nowrap;
-}
-.pb .enlarge {
-  position: relative;
-  display: block;
-  width: 100%;
-  height: 100%;
-  cursor: zoom-in;
-}
+.pb .menu-row{position:relative}
+.pb .menu-row .menu-button{position:absolute;right:4px;bottom:4px;height:24px;min-width:26px;padding:0;color:var(--tx3);background:var(--raise);opacity:0}
+.pb .menu-row:hover .menu-button,.pb .menu-row:focus-within .menu-button,.pb .menu-row:has([aria-current]) .menu-button{opacity:1}
+.pb .menu-row .menu-button:hover{color:var(--tx)}
+.pb .menu-item:hover,.pb .menu-item:focus{background:var(--bg)}
+.pb .danger{color:var(--bug)}
+.pb .b.danger{border-color:var(--bug)}
+.pb .stage-tile{min-width:0;display:flex;flex-direction:column;gap:6px;padding:6px;border:1px solid transparent}
+.pb .stage-tile:hover{border-color:var(--line2)}
+.pb .stage-tile[aria-current]{border-color:var(--live)}
+.pb .callout{border-left:3px solid;background:var(--raise);padding:9px 12px;overflow-wrap:anywhere}
+.pb .text-link{color:var(--tx);text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px;overflow-wrap:anywhere}
+.pb .text-link:hover{text-decoration-color:currentColor}
+.pb .menu-item{display:block;width:100%;min-height:28px;padding:4px 9px;white-space:nowrap}
+.pb .enlarge{position:relative;display:block;width:100%;height:100%;cursor:zoom-in}

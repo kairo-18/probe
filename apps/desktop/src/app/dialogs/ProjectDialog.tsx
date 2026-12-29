@@ -5,6 +5,7 @@ import { FolderField } from '../../components/FolderField.tsx';
 import { ModalOverlay } from '../../components/ModalOverlay.tsx';
 import { isAndroidUrl } from '../../lib/android.ts';
 import { data } from '../../state/data-store.ts';
+import { bareUrl, isDesktopApp } from '../../lib/format.ts';
 import { closeDialog } from '../../state/finding-dialogs.ts';
 import { useStore } from '../../state/store.ts';
 import { showToast } from '../../state/ui.ts';
@@ -24,8 +25,10 @@ export function ProjectDialog({ id }: { id: string }) {
 
 function ProjectForm({ project }: { project: Project }) {
   const { id } = project;
-  /** The app is known by its package and signer, so only the name can change. */
+  /** Only its name can change. A desktop app at another place, or with another package or signer, is another project. */
+  const isDesktop = isDesktopApp(project.url);
   const isAndroid = isAndroidUrl(project.url);
+  const hasOnlyName = isDesktop || isAndroid;
   const [values, setValues] = useState<ProjectValues>({
     name: project.name,
     path: project.path ?? '',
@@ -47,10 +50,10 @@ function ProjectForm({ project }: { project: Project }) {
 
   const save = (event: FormEvent) => {
     event.preventDefault();
-    const problem = findProblem(values, isAndroid);
+    const problem = hasOnlyName ? findNameProblem(values) : findProblem(values);
     if (problem) return setError(problem);
     client()
-      .call('project.update', { id, patch: isAndroid ? { name: values.name.trim() } : toPatch(values) })
+      .call('project.update', { id, patch: hasOnlyName ? { name: values.name.trim() } : toPatch(values) })
       .then((saved) => {
         data.set(({ projects }) => ({
           projects: projects.map((candidate) => (candidate.id === id ? saved : candidate)),
@@ -80,7 +83,13 @@ function ProjectForm({ project }: { project: Project }) {
             Project name
             <input data-focus className="in" {...inputProps('name')} />
           </label>
-          {!isAndroid && (
+          {isDesktop && (
+            <label className="lb">
+              Electron app
+              <input className="in m" value={bareUrl(project.url)} readOnly />
+            </label>
+          )}
+          {!hasOnlyName && (
             <>
               <FolderField value={values.path} onChange={(path) => setValues({ ...values, path })} />
               <label className="lb">
@@ -123,9 +132,13 @@ function ProjectForm({ project }: { project: Project }) {
   );
 }
 
-function findProblem({ name, url }: ProjectValues, isAndroid: boolean): string {
-  if (!name.trim()) return 'Name the project.';
-  if (!isAndroid && !/^https?:\/\/[^\s/]+/.test(url.trim())) return 'Enter a full URL, such as http://localhost:3000.';
+const findNameProblem = ({ name }: ProjectValues): string => (name.trim() ? '' : 'Name the project.');
+
+function findProblem(values: ProjectValues): string {
+  const { url } = values;
+  const nameProblem = findNameProblem(values);
+  if (nameProblem) return nameProblem;
+  if (!/^https?:\/\/[^\s/]+/.test(url.trim())) return 'Enter a full URL, such as http://localhost:3000.';
   return '';
 }
 

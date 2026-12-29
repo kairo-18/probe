@@ -6,24 +6,35 @@ export function FolderField({
   value,
   onChange,
   placeholder,
+  label = 'Folder',
+  canBePackagedApp = false,
 }: {
   value: string;
   onChange: (path: string) => void;
   placeholder?: string;
+  label?: string;
+  /** On macOS a packaged app is a folder that looks like a file. */
+  canBePackagedApp?: boolean;
 }) {
   const input = (
     <input
       className="in m"
-      aria-label="Folder"
+      aria-label={label}
       value={value}
       onChange={(event) => onChange(event.target.value)}
       placeholder={placeholder}
     />
   );
-  if (!bridge) return <label className="lb">Folder{input}</label>;
+  if (!bridge)
+    return (
+      <label className="lb">
+        {label}
+        {input}
+      </label>
+    );
   return (
     <div className="lb">
-      Folder
+      {label}
       <span style={{ display: 'flex', gap: 6 }}>
         {input}
         <button
@@ -31,7 +42,7 @@ export function FolderField({
           className="b"
           style={{ height: 32, color: 'var(--tx)' }}
           onClick={() =>
-            void bridge!.chooseFolder().then((folder) => {
+            void (canBePackagedApp ? bridge!.chooseApp() : bridge!.chooseFolder()).then((folder) => {
               if (folder) onChange(folder);
             }, showError)
           }

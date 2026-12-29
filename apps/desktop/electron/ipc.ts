@@ -15,6 +15,7 @@ export function registerIpcHandlers(engine: EngineProcess, mainWindow: MainWindo
   ipcMain.handle('engine', () => engine.address);
   ipcMain.handle('choose-folder', () => choosePath(mainWindow, { properties: ['openDirectory', 'createDirectory'] }));
   ipcMain.handle('choose-file', () => choosePath(mainWindow, { properties: ['openFile', 'showHiddenFiles'] }));
+  ipcMain.handle('choose-app', () => choosePath(mainWindow, { properties: ['openDirectory', 'openFile'] }));
   ipcMain.handle('choose-apk', () => chooseApk(mainWindow));
   ipcMain.handle('copy', (_event, text: unknown) => clipboard.writeText(String(text)));
   ipcMain.handle('reveal', (_event, target: unknown) => {

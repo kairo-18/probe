@@ -94,7 +94,7 @@ try {
   await page.getByLabel('Application URL').fill('https://example.com');
   await page.getByLabel('Testing instructions').fill('Look up a booking. Try odd references.');
   await page.getByText('Advanced settings').click();
-  await page.getByLabel('Testers').fill('2');
+  await page.getByRole('slider', { name: 'Testers' }).fill('2');
   await page.keyboard.press('Meta+Enter');
   await page.getByRole('alert').waitFor();
   console.log('refused public URL:', await page.getByRole('alert').textContent());

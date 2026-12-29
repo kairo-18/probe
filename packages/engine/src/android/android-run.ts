@@ -209,6 +209,12 @@ export class AndroidRun {
         }
       },
       onIdle: () => turn.resolve(),
+      onThrottled: (waitMs) => {
+        if (signal.aborted || this.paused) return;
+        tester.throttledMs = (tester.throttledMs ?? 0) + waitMs;
+        setTesterStatus(tester, 'running', "Waiting for the model provider's rate limit");
+        store.saveSession(session);
+      },
       onFailure: () => {
         failed = true;
         turn.resolve();

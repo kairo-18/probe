@@ -98,6 +98,8 @@ test('the review counts every press of a repeated Tab', async (t) => {
       await call('open', { url: '/' });
       await call('press_key', { key: 'Tab', times });
     }
+    // The first finish is answered with what nobody tried yet.
+    await call('finish');
     await call('finish');
   });
   const session = await done((await rpc('session.launch', { ...input, target: { mode: 'url', url } })).id);

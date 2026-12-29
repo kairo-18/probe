@@ -15,6 +15,8 @@ export interface OpenTabOptions extends ActivityListeners {
   viewport: { w: number; h: number };
   localOnly: boolean;
   instructions: string;
+  /** Paths of the site that may not be loaded. */
+  blockedPaths?: string[];
   saveBodies?: boolean;
   maskSecrets?: boolean;
   /** Starts signed in. Signing out is then refused: it would end the sign-in of every tester. */
@@ -27,9 +29,13 @@ export interface OpenTabOptions extends ActivityListeners {
   onSecretTyped?: (secret: string) => void;
 }
 
-/** One isolated page with its own cookies, limited to the target site. */
+/** Opens the app under test, a site or a desktop app, for one tester or one replay. */
+export type OpenTarget = (options: OpenTabOptions) => Promise<BrowserTab>;
+
+/** One isolated page with its own cookies, limited to the target site. Or a desktop app with its own profile. */
 export interface BrowserTab {
-  page: Page;
+  /** Of a desktop app: the window in front. It changes when the app is started again or opens a window. */
+  readonly page: Page;
   mask: SecretMask;
   /** Throws when `act` would refuse the action. */
   assertAllowed: (action: ReplayAction, element?: PageElement) => Promise<void>;
@@ -44,6 +50,8 @@ export interface BrowserTab {
     afterEachPress?: () => Promise<void>,
   ) => Promise<KeyPresses | null>;
   close: () => Promise<void>;
+  /** The app does work that nothing announces, so a replay gives the result of the last action time to show. */
+  isSlowToReact?: boolean;
 }
 
 export async function openTab(browser: Browser, options: OpenTabOptions): Promise<BrowserTab> {
@@ -55,7 +63,7 @@ export async function openTab(browser: Browser, options: OpenTabOptions): Promis
   const mask = new SecretMask(options.maskSecrets ?? true, options.onSecretTyped);
   const ownTokens = options.signInState ? findTokens(options.signInState) : [];
   for (const token of [...ownTokens, ...(options.secretTokens ?? [])]) mask.secretValues.add(token);
-  const scopeGuard = new ScopeGuard(origin, localOnly);
+  const scopeGuard = new ScopeGuard(origin, localOnly, options.blockedPaths);
   await scopeGuard.install(context, page);
   const activity = new PageActivity(mask, options, options.saveBodies ?? false);
   activity.watch(page);
@@ -63,41 +71,59 @@ export async function openTab(browser: Browser, options: OpenTabOptions): Promis
   const actionContext: PageActionContext = {
     page,
     mask,
-    origin,
-    localOnly,
+    open: async (path) => {
+      const destination = await assertUrlInScope(new URL(path, origin).href, localOnly, origin);
+      await page.goto(destination.href, { waitUntil: 'domcontentloaded' });
+    },
+    assertLinkAllowed: async (url) => {
+      await assertUrlInScope(url, localOnly, origin);
+    },
     instructions,
     mayNotSignOut: !!options.signInState,
     isReplay: options.isReplay ?? false,
   };
-
-  async function act(action: ReplayAction, knownElement?: PageElement, afterEachPress?: () => Promise<void>) {
-    scopeGuard.blockedNavigation = '';
-    const element = knownElement ?? (await findActionElement(page, action));
-    await assertActionAllowed(actionContext, action, element);
-    let keyPresses: KeyPresses | null = null;
-    try {
-      if (isRepeatedKey(action))
-        keyPresses = await pressRepeatedly(actionContext, action, activity, element, afterEachPress);
-      else {
-        await performAction(actionContext, action, element);
-        await activity.waitUntilSettled();
-      }
-    } catch (error) {
-      scopeGuard.throwIfNavigationBlocked();
-      throw error;
-    }
-    scopeGuard.throwIfNavigationBlocked();
-    return keyPresses;
-  }
 
   return {
     page,
     mask,
     logs: activity.logs,
     assertAllowed: (action, element) => assertActionAllowed(actionContext, action, element),
-    act,
+    act: async (action, knownElement, afterEachPress) => {
+      const element = knownElement ?? (await findActionElement(page, action));
+      return actAndSettle({ context: actionContext, activity, scopeGuard }, action, element, afterEachPress);
+    },
     close: () => context.close().catch(() => {}),
   };
+}
+
+export interface TabParts {
+  context: PageActionContext;
+  activity: PageActivity;
+  scopeGuard: Pick<ScopeGuard, 'blockedNavigation' | 'throwIfNavigationBlocked'>;
+}
+
+/** Performs one allowed action and lets the page react. */
+export async function actAndSettle(
+  { context, activity, scopeGuard }: TabParts,
+  action: ReplayAction,
+  element?: PageElement,
+  afterEachPress?: () => Promise<void>,
+) {
+  scopeGuard.blockedNavigation = '';
+  await assertActionAllowed(context, action, element);
+  let keyPresses: KeyPresses | null = null;
+  try {
+    if (isRepeatedKey(action)) keyPresses = await pressRepeatedly(context, action, activity, element, afterEachPress);
+    else {
+      await performAction(context, action, element);
+      await activity.waitUntilSettled();
+    }
+  } catch (error) {
+    scopeGuard.throwIfNavigationBlocked();
+    throw error;
+  }
+  scopeGuard.throwIfNavigationBlocked();
+  return keyPresses;
 }
 
 async function createContext(browser: Browser, { viewport, signInState }: OpenTabOptions) {

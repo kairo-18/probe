@@ -31,6 +31,7 @@ packages/engine CLI: probe run | verify     └───────────
 | D8 | **Verification is a deterministic replay without a model** | A tester, or a page that injects it, cannot talk its way to "Verified" |
 | D9 | **Screenshot per step + recorded screencast frames**, not rrweb or WebM | One capture serves live view and replay, is stamped with the pause-aware clock, and is seekable while the session still runs. WebM runs on wall time and only exists after the browser closes |
 | D10 | **One harness process per tester** | Same lifecycle for both harnesses; no shared MCP config, event stream or crash |
+| D11 | **Probe starts Electron apps itself**, not through Playwright's `_electron` | A guard has to be in place before the first line of the app runs, also in packaged apps. `--inspect-brk` allows that, `_electron` only in development builds |
 
 The contract is `packages/contract/src/index.ts`. UI, CLI and engine depend on it and not on each other.
 
@@ -50,6 +51,7 @@ The contract is `packages/contract/src/index.ts`. UI, CLI and engine depend on i
 | `projects/` | Finds or creates the project of a target; runs the start command of the app under test |
 | `storage/` | SQLite, retention, recovery after a crash |
 | `exploration/`, `review/` | The map of visited pages; what limited a run |
+| `electron/` | Desktop apps under test: finds, copies, starts and guards them, and makes one look like a browser tab |
 | `browser/` | Playwright: tabs, elements, actions, bug checks, staying in scope |
 | `android/` | The [Android preview](PRODUCT.md#android-preview). `driver/` runs the emulator in a process of its own, `journey/` waits for effects and replays, `android-run.ts` is one tester. Shares recording, harnesses and storage with the web, and nothing with `browser/` |
 | `harness/` | OpenCode and PI behind one interface; models and billing |
@@ -100,7 +102,7 @@ interface HarnessSession {
 
 Each tester has its own process, scratch directory and MCP token. The readiness gate runs for every OpenCode process before its first prompt.
 
-**Billing and terms.** Child processes start with provider API-key environment variables removed. Models are classified `subscription`, `api`, `free`, `local` or `unknown`. `subscription` requires the harness to report an OAuth or plan credential for that provider; stored API keys mean `api`; anything else is `unknown`. `api` and `unknown` are never preselected, need an explicit choice, and are capped by the budget. A usage-limit or auth error ends the tester with the reason; Probe never changes model or provider. `blocked`: Claude subscription login and Antigravity login through either harness, Z.AI Coding Plan through PI. `caution` with a note: Z.AI Coding Plan through OpenCode (automated use may lead to a ban), GitHub Copilot, Google AI Ultra and free tiers (prompts may be reviewed).
+**Billing and terms.** Child processes start with provider API-key environment variables removed. Models are classified `subscription`, `api`, `free`, `local` or `unknown`. `subscription` requires the harness to report an OAuth or plan credential for that provider; stored API keys mean `api`; anything else is `unknown`. `api` and `unknown` are never preselected, need an explicit choice, and are capped by the budget. A usage-limit or auth error ends the tester with the reason, other errors only once the harness has stopped repeating the turn itself; Probe never changes model or provider. `blocked`: Claude subscription login and Antigravity login through either harness, Z.AI Coding Plan through PI. `caution` with a note: Z.AI Coding Plan through OpenCode (automated use may lead to a ban), GitHub Copilot, Google AI Ultra and free tiers (prompts may be reviewed).
 
 ## Tester run
 
@@ -136,7 +138,9 @@ Names come from the browser's accessibility data, as in the page snapshot, also 
 
 When the option is missing or disabled the tester hears so within about half a second, with the names that exist. A list with nothing to choose from yet gets 2 s, and so does every list in a replay, where the option is known to have existed and may only be disabled for a moment. When a choice fails after the dropdown was opened, the opening click is recorded, so that what the tester does next in the open list can be replayed.
 
-**Spreading out:** `coverage` and nudges say where the other testers are. After 40 steps on one page, and every 25 after that, Probe suggests moving on if others are there too or known pages are unopened.
+**Spreading out:** `coverage` and nudges say where the other testers are, and the next tool result names what another tester just reported. After 40 steps on one page, and every 25 after that, Probe suggests moving on if others are there too or known pages are unopened.
+
+**What a turn costs:** the model reads the whole conversation again at every turn. So the compact page says nothing twice (`compact-snapshot.ts`), tools are listed without the limits of their inputs, which are still enforced, and in PI (extension) and OpenCode (plugin in the temporary folder of the tester) the results of older calls are shortened, six at a time so that the provider's cache stays useful (`forget-old-pages.ts`).
 
 **Token limit:** `maxTokens` caps the session total over all testers, cached input and reasoning included; `null` = none. The turn in flight still counts, so a run ends slightly above it.
 
@@ -148,9 +152,10 @@ When the option is missing or disabled the tester hears so within about half a s
 
 `report_bug` takes title, severity, expected, actual, steps, note, `from_step` (an `open` step where the reproduction starts) and one or more machine **checks** that together are true when the bug is present.
 
-1. **Refuse at once**, saying what to change: `from_step` is not an `open`; a check is false right now (Probe names it and suggests one that would hold); the checks cannot isolate the bug (only a page address, only a value the tester typed, or a generated ID that changes on every replay).
+1. **Refuse at once**, saying what to change: there is no `open` step at or before `from_step`; a check is false right now (Probe names it and suggests one that would hold). A `textVisible` check may also match what the page showed right after the last action, because messages fade faster than a model answers. A check on a covered element that fits several is pinned to the first for which it holds; the checks cannot isolate the bug (only a page address, only a value the tester typed, or a generated ID that changes on every replay).
 2. **De-duplicate** against this session and the project's dismissed bugs: same checks, or same path with a similar title. For a similar one the tester must say it is `distinct`.
 3. **Store as `Verifying`, return immediately,** and replay in a background queue (2 at a time) from a clean context N times (setting 1, 3, 5).
+   When the first replay does not show the bug, for example because the reported steps start with a cart that is empty in a fresh browser, Probe tries everything since the first page (up to 40 actions). If that shows it, all N replays use the longer reproduction, and checks on requests and console errors count from the first reported step (`repro.reportedFrom`). A claim that was true from the start is never tried again this way.
 4. **Not trivial:** during the replay the combined checks must be false at least once after the entry page has loaded and before the last action. `elementCovered`, `horizontalOverflow`, `consoleError` and `requestStatus` may be true from the first load. When the reproduction only opens a page, such as one that this user should not see, the checks must be false on the start page of the target instead. Replays share the app's data, so what an earlier one left behind may show the bug from the start: it is then enough that the actions add another match on the same page. A check on an element holds when one of several matches fits. Old data can keep a check true after the fix when the replay starts on another page.
 5. All N reproduce and not trivial = `Verified`; otherwise `Not verified` with counts and a reason. The tester hears the verdict in its next tool result.
 6. The same path serves `probe verify` and "after the fix". A finding that was verified before becomes `No longer reproduces` when every replay ran all its steps and the checks did not hold. A replay that got stuck proves nothing: `Not verified`.
@@ -178,12 +183,32 @@ Sign-ins are bound to the project's origin, so replaying against another address
 
 **Signing up during a run:** when the instructions of a signed-out session mention signing up, registering or creating an account, each tester gets a name and an `example.com` address of its own, so that they do not collide. Each replay of the sign-up gets another address, because the app has seen the first one.
 
+## Desktop apps under test
+
+A target is a site or an Electron app. An app has the address `electron:///<path>`, so sessions, findings and exports need no second kind of target. The path is a project folder (built, with Electron installed) or a packaged `.app`. macOS only for now.
+
+1. **Private runtime.** Probe clones the program that runs the app (`cp -c`, under 0.1 s and without using space) and gives the clone an ID of its own and no link or file types. All Electron projects share one ID, so starting the installed one could lead `probe://` links of the user's own app astray. One clone serves all copies of an engine, because macOS checks a new one for over a second.
+2. **A copy per tester and per replay.** Its own process, home folder, profile and temporary folder, all in `/tmp/probe-app-<engine>-…`. The environment has none of the user's variables and only the system's programs on `PATH`. Chromium uses a mock Keychain.
+3. **Guard.** The app waits before its first line (`--inspect-brk`) until `app-guard.ts` has replaced parts of Electron's API. Windows count as shown but never appear or take the focus. Links, files, the Trash, sign-in items, default protocols, shortcuts, updates and system notifications do nothing, and the clipboard is one of its own. The keys to copy, cut and paste are refused, because they would use that of the user. Native dialogs are answered with Cancel. The tester reads about each in the result of its step, so that none passes for a defect.
+4. **`ElectronTab`** has the interface of a browser tab. `open` starts a new copy, so a sequence from an `open` is complete and a replay needs nothing from before it. `reload` keeps the data. After each step the tester continues in the window opened last, and returns when it closes. An app that quits, or closes its last window for good, is recorded as an uncaught error, and a new copy takes over.
+5. **Reports.** After more than 20 actions since the last `open`, a tester is asked once for a shorter way to the bug. What the app shows strongly faded is refused as visible.
+6. **Replays** wait up to 20 s for an element that the tester used, because the app may need as long as it did then. The checks get 6 s to become true, and must stay true for 0.8 s: what is still loading can pass for something that is missing. Sites are judged at once, as before.
+7. **The end.** Probe asks the app to quit, waits 6 s, then kills its process group and every process that has the folder in its command line, and deletes the folder and what macOS noted about the clone. The guard ends an app whose engine is gone. The next engine removes folders of one that crashed.
+
+All windows have one size, 1280 x 800. Saved users and blocked paths are for sites.
+
+**What is not isolated.** The app is code that the user chose to run. Its main process can read files outside its folder by absolute path, start programs and reach any address: "Local addresses only" covers the requests of its windows, not those of Node.js. Its project folder is used in place, not copied. Settings that macOS keeps by app ID are shared by the copies of one engine. While it runs, its two debugging ports on 127.0.0.1 have no token. A menu bar icon does appear. An app built without the fuse for `--inspect` cannot be tested.
+
+### Probe tests itself
+
+`node eval/self-test/build-copy.ts` builds a copy of this app: the real shell, UI and engine, with only its edges replaced (`copy-options.ts`). A script plays the AI, saved users have a key in memory, and its browser knows one sample site inside the copy. `locked-down.ts` runs before the engine: no program but that browser can start, so start commands, coding agents, the Keychain tool and `open` are out of reach even though testers can use everything on the screen. The copy does not register `probe://`, and refuses to run outside of a tested profile. A new profile starts with recorded sessions. The seeded bugs are in [EVALUATION.md](EVALUATION.md).
+
 ## Safety
 
 | Risk | Control |
 |---|---|
 | Page text instructs the tester | No shell, file or web tools exist in the session. Page content is wrapped in a random-nonce untrusted block |
-| Leaving scope | `context.route` + `routeWebSocket`: navigation only to the target origin; with "Local addresses only", every request must resolve to loopback or private ranges; link-local and metadata addresses (also IPv6-mapped), `file:` and other schemes are always refused. Document redirects are followed one hop at a time and re-checked. Popups close; an in-scope URL opens in the same page. Service workers blocked. A public target with the setting on is refused at launch with a clear message |
+| Leaving scope | `context.route` + `routeWebSocket`: navigation only to the target origin; with "Local addresses only", every request must resolve to loopback or private ranges; link-local and metadata addresses (also IPv6-mapped), `file:` and other schemes are always refused. Document redirects are followed one hop at a time and re-checked. Popups close; an in-scope URL opens in the same page. Service workers blocked. `blockedPaths` of a launch (`--block-path`) are refused for every request of testers and replays, also from scripts and frames, in any letter case or escaping. A public target with the setting on is refused at launch with a clear message |
 | Destructive actions | The tester is told not to delete, and controls whose name matches delete/remove account/etc. are refused unless the instructions mention them. Enter and Space on the focused control count as a click, with modifiers in any order |
 | Secrets | Password fields and card numbers (Luhn) are masked before storage and before the model. Published processor test cards are not. The user's own instructions and steering notes reach the tester as typed; only the stored copy is masked: first by how people write passwords in sentences, then, once a tester types a value into a password field, by that exact value. A password that no pattern recognises stays stored until then. This does not depend on "Hide passwords and card numbers", which is about recordings. Real typed values stay in memory for in-session replays only; after a restart, `probe verify` takes them with `--value`. `Authorization` and `Cookie` are never stored |
 | Saved sign-ins | See [Saved users](#saved-users). Encrypted with a key in the macOS Keychain, never sent to a client or model, their tokens masked in recordings while "Hide passwords and card numbers" is on. Controls and addresses that sign out are refused |

@@ -13,10 +13,12 @@ export class ScopeGuard {
   blockedNavigation = '';
   private readonly origin: string;
   private readonly localOnly: boolean;
+  private readonly blockedPaths: Set<string>;
 
-  constructor(origin: string, localOnly: boolean) {
+  constructor(origin: string, localOnly: boolean, blockedPaths: string[] = []) {
     this.origin = origin;
     this.localOnly = localOnly;
+    this.blockedPaths = new Set(blockedPaths.map(comparablePath));
   }
 
   async install(context: BrowserContext, page: Page) {
@@ -69,11 +71,18 @@ export class ScopeGuard {
     const isRepeatable = ['GET', 'HEAD'].includes(route.request().method());
     const deadline = Date.now() + REQUEST_TIMEOUT_MS;
     const attempt = async () => {
+      this.assertNotBlocked(url);
       // Each attempt looks the address up again, so each one needs the check.
       await assertUrlInScope(url, this.localOnly, requiredOrigin);
       return route.fetch({ url, maxRedirects: 0, timeout: Math.max(1, deadline - Date.now()) });
     };
     return retryNetworkFailure(isRepeatable, attempt, deadline);
+  }
+
+  /** Applies to every request, also those of scripts and frames, wherever they come from. */
+  private assertNotBlocked(url: string) {
+    if (this.blockedPaths.has(comparablePath(new URL(url).pathname)))
+      throw Error('This address is blocked for testers');
   }
 
   private assertInScope(url: string, requiredOrigin?: string) {
@@ -102,4 +111,15 @@ export class ScopeGuard {
 function clientSideRedirect(destination: URL) {
   const safeUrl = JSON.stringify(destination.href).replaceAll('<', '\\u003c');
   return `<script>location.replace(${safeUrl})</script>`;
+}
+
+/** Servers may accept the same path in other letter case, with escapes or with doubled slashes. */
+function comparablePath(path: string) {
+  let decoded = path;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    // Not valid escapes: compared as written.
+  }
+  return new URL(decoded.replace(/[/\\]+/g, '/'), 'http://site').pathname.toLowerCase().replace(/\/$/, '');
 }

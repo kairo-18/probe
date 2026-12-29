@@ -2,6 +2,8 @@ import type { ExplorationMap, ProbeEvent, ReviewNote, SessionSummary, Tester } f
 import { routeKey } from '../exploration/page-identity.ts';
 
 const MAX_NOTES_PER_KIND = 4;
+/** Shorter waits do not change what a session finds. */
+const LONG_THROTTLING_MS = 15_000;
 
 const LIMIT_NAMES: Record<string, string> = {
   'time-limit': 'the time limit',
@@ -31,7 +33,7 @@ export function reviewSession(session: SessionSummary, events: ProbeEvent[], map
     map,
   };
 
-  const cutShort = noteTestersCutShort(recording);
+  const cutShort = [...noteTestersCutShort(recording), ...noteThrottling(recording)];
   const notes = [
     ...noteRefusedReports(recording),
     ...cutShort,
@@ -71,6 +73,15 @@ function noteTestersCutShort({ testers }: Recording): ReviewNote[] {
   const subject = isEveryone ? 'All testers were' : names + (cutShort.length > 1 ? ' were' : ' was');
   const limit = LIMIT_NAMES[cutShort[0]!.statusReason!];
   return [{ kind: 'cut-short', at: null, text: `${subject} stopped by ${limit} before finishing.` }];
+}
+
+/** A tester that waits looks idle, and a run with fewer steps finds less. */
+function noteThrottling({ testers }: Recording): ReviewNote[] {
+  const longest = Math.max(...testers.map((tester) => tester.throttledMs ?? 0));
+  if (longest < LONG_THROTTLING_MS) return [];
+  const seconds = Math.round(longest / 1000);
+  const text = `The model provider limited requests, so a tester waited up to ${seconds} s in total. Fewer testers, or one session at a time, get further.`;
+  return [{ kind: 'cut-short', at: null, text }];
 }
 
 /** Controls that testers tried more than once without success, the most tried first. */

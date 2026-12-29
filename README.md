@@ -1,6 +1,6 @@
 # Probe
 
-Autonomous AI testers for web apps, on your own machine. Testers explore your app in real browsers, report bugs with evidence, and Probe verifies each one by replaying it. It uses the AI plan you already have through [OpenCode](https://opencode.ai) or [PI](https://pi.dev); there is no Probe account and no extra AI bill.
+Autonomous AI testers for web and Electron apps, on your own machine. Testers explore your app in real browsers, report bugs with evidence, and Probe verifies each one by replaying it. It uses the AI plan you already have through [OpenCode](https://opencode.ai) or [PI](https://pi.dev); there is no Probe account and no extra AI bill.
 
 ## Set up
 
@@ -20,6 +20,7 @@ Build the Mac app: `pnpm --filter @probe/desktop package`, then open `apps/deskt
 ```sh
 pnpm probe models
 pnpm probe run http://localhost:3000 --model pi:openai-codex/gpt-6-luna --testers 3 --instructions "Book a crossing, then try to break it"
+pnpm probe run --electron ~/code/my-app --instructions "Try everything"   # a built Electron project, or a packaged .app
 pnpm probe sign-in http://localhost:3000   # for an app behind a login; add --as Admin here and to "probe run" to name the user
 pnpm probe findings
 pnpm probe verify F1        # exits 0 for no reproduction, 1 for any reproduction, 2 for an error or interruption
@@ -43,6 +44,7 @@ Close Android Studio's emulators first. Builds that ask for the `INTERNET` permi
 ## Good to know
 
 - Testers stay on the target site and, by default, on local addresses. They have no access to your shell or files.
+- An Electron app is tested in copies with an empty profile and hidden windows. Your own copy, its data, your clipboard and your links are left alone. Its own code can still reach files and the network: `docs/ARCHITECTURE.md` lists what is not isolated.
 - After a run, "What limited this run" under Findings says where testers got stuck or did not look. No bugs does not mean no problems.
 - Runs on a plan stop at a token limit (10 million by default, cached input included; `--max-tokens` in the CLI).
 - Models billed per use are never preselected and stop at your budget. When a plan's limit is reached the tester stops; Probe never switches model.

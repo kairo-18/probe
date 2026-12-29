@@ -1,15 +1,16 @@
-import type {
-  Billing,
-  ConsoleEntry,
-  Finding,
-  NetworkEntry,
-  ProbeEvent,
-  SessionSummary,
-  Severity,
-  Tester,
-  TesterStatus,
-  Usage,
-  Verb,
+import {
+  ELECTRON_PROTOCOL,
+  type Billing,
+  type ConsoleEntry,
+  type Finding,
+  type NetworkEntry,
+  type ProbeEvent,
+  type SessionSummary,
+  type Severity,
+  type Tester,
+  type TesterStatus,
+  type Usage,
+  type Verb,
 } from '@probe/contract';
 
 /** 75000 -> "1:15" */
@@ -160,13 +161,20 @@ export const stepText = (step: Pick<ProbeEvent, 'verb' | 'target'>): string =>
     : capitalize(step.verb) + (VERBS_WITHOUT_TARGET.has(step.verb) ? '' : ' ' + step.target);
 
 export function splitUrl(url: string): { host: string; path: string } {
+  if (isDesktopApp(url)) return { host: '', path: appPathOf(url) };
+  // A window of a desktop app can show a file. Where the app is installed says nothing about the page.
+  if (url.startsWith('file:')) return { host: '', path: url.slice(url.lastIndexOf('/')) };
   const [, host, path] = /^([a-z][a-z0-9+.-]*:\/\/[^/?#]*)(.*)$/i.exec(url) ?? [];
   return host ? { host, path: path || '/' } : { host: '', path: url };
 }
 
 /** ":3000" for the sidebar; nothing when the address has no port. */
 export const portOf = (url: string): string => /^[a-z]+:\/\/[^/?#]*?(:\d+)(?:[/?#]|$)/i.exec(url)?.[1] ?? '';
-export const bareUrl = (url: string): string => url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+/** A desktop app is addressed by where it is on disk. */
+export const isDesktopApp = (url: string): boolean => url.startsWith(ELECTRON_PROTOCOL);
+export const appPathOf = (url: string): string => decodeURI(url.slice(ELECTRON_PROTOCOL.length).replace(/^\/\//, ''));
+export const bareUrl = (url: string): string =>
+  isDesktopApp(url) ? appPathOf(url) : url.replace(/^https?:\/\//, '').replace(/\/$/, '');
 
 export function toolCallText({ tool }: ProbeEvent, { modelLabel, w, h }: Tester): string {
   return [

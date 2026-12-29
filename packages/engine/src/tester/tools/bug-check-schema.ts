@@ -58,3 +58,32 @@ const bugCheck = z.discriminatedUnion('type', [
 ]);
 
 export const bugChecksSchema = z.array(bugCheck).min(1).max(8) satisfies z.ZodType<BugCheck[]>;
+
+/**
+ * What a tester is shown: one flat object, a sixth of the size, which counts because the model reads it again at every
+ * turn. The strict schema above still decides what is accepted.
+ */
+const shownCheck = z.object({
+  type: z
+    .enum(bugCheck.options.map((option) => option.shape.type.value) as [BugCheck['type'], ...BugCheck['type'][]])
+    .describe(
+      'textVisible and textAbsent take text. urlMatches: pattern. elementCovered: target. elementState: target, state. elementText: target, equals or includes. elementCount: target, min or max. requestCount: method, path, min. requestStatus: method, path, status. consoleError: includes.',
+    ),
+  target: z
+    .object({
+      role: z.string().optional(),
+      name: z.string().optional(),
+      css: z.string().optional(),
+      nth: z.number().optional(),
+      exact: z.boolean().optional(),
+    })
+    .optional()
+    .describe('role and name, or css'),
+  state: z.enum(['visible', 'hidden', 'enabled', 'disabled']).optional(),
+  ...Object.fromEntries(
+    ['text', 'pattern', 'equals', 'includes', 'method', 'path'].map((field) => [field, z.string().optional()]),
+  ),
+  ...Object.fromEntries(['min', 'max', 'status'].map((field) => [field, z.number().optional()])),
+});
+
+export const shownBugChecksSchema = z.array(shownCheck).min(1).max(8).pipe(bugChecksSchema);

@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import type { Finding } from '@probe/contract';
+import { toElectronAddress } from '../electron/electron-address.ts';
 import type { CallRpc } from '../server/http-server.ts';
 import type { CliOptions } from './command-line.ts';
 
@@ -47,10 +48,10 @@ export async function verifyFinding(context: CommandContext, idOrLabel: string) 
   if (!finding) throw Error('Finding not found');
   if (context.options.apk && matches.length > 1) throw Error('Use the finding ID or specify --session for this label.');
 
-  const { url, value: values } = context.options;
-  const { apk } = context.options;
-  if (apk !== undefined && (!apk || url !== undefined || values !== undefined))
-    throw Error('Choose one APK without web arguments.');
+  const { apk, electron, value: values } = context.options;
+  if (apk !== undefined && (!apk || electron || context.options.url !== undefined || values !== undefined))
+    throw Error('Choose one APK, without --url, --electron or --value.');
+  const url = electron ? toElectronAddress(electron) : context.options.url;
   const result = apk
     ? await context.rpc('android.verify', { id: finding.id, apk: resolve(apk) })
     : await context.rpc('finding.verify', { id: finding.id, url, values });

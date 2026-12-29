@@ -15,6 +15,7 @@ import {
   formatClock,
   portOf,
   spendText,
+  bareUrl,
   splitUrl,
   stageTag,
   stepText,
@@ -31,7 +32,7 @@ import {
   viewportFor,
   zoomAt,
 } from '../../src/lib/mapview.ts';
-import { formProblem, planSummary, planTesters } from '../../src/lib/plan.ts';
+import { formProblem, planSummary, planTesters, targetError } from '../../src/lib/plan.ts';
 import { testerClock, filterFindings, neighbour, nextBug, sessionAge, stepIndexAt } from '../../src/lib/select.ts';
 import { BINDINGS, SHORTCUT_HELP, matchShortcut, type KeyInfo } from '../../src/lib/shortcuts.ts';
 import { fitPage, layoutOverlay } from '../../src/lib/stage.ts';
@@ -282,12 +283,30 @@ test('launch plan rules and form errors', () => {
   );
   assert.equal(planTesters(['exploratory'], ['phone'], 1)[0]!.viewport, 'phone');
   assert.equal(planTesters([], [], 6).length, 6);
+  assert.equal(planTesters(['exploratory'], ['desktop'], 8).length, 8);
+  assert.deepEqual(
+    planTesters(
+      ['exploratory', 'edge-cases'],
+      ['desktop', 'phone'],
+      2,
+      [],
+      [
+        { name: 'Aria', role: 'Security auditor', strategy: 'edge-cases', viewport: 'phone', task: 'Test auth flows' },
+        { name: 'Devon', role: 'Checkout QA', task: 'Verify coupon stacking' },
+      ],
+    ).map((t) => [t.name, t.role, t.strategy, t.viewport, t.task]),
+    [
+      ['Aria', 'Security auditor', 'edge-cases', 'phone', 'Test auth flows'],
+      ['Devon', 'Checkout QA', 'edge-cases', 'desktop', 'Verify coupon stacking'],
+    ],
+  );
   const f = {
     mode: 'url' as const,
     projectId: '',
     url: 'localhost',
     newName: '',
     newPath: '',
+    appPath: '',
     newStartCommand: '',
     instructions: '',
     strategies: [],
@@ -303,6 +322,42 @@ test('launch plan rules and form errors', () => {
   assert.match(formProblem(g, true, false)!.message, /full URL/);
   assert.match(formProblem({ ...g, url: 'http://a' }, false, false)!.message, /model/);
   assert.equal(formProblem({ ...g, url: 'http://a' }, true, false), null);
+  assert.equal(
+    formProblem({ ...g, url: 'http://a', instructions: '', customTesters: [{ task: 'Check cart' }] }, true, false),
+    null,
+  );
+  assert.deepEqual(
+    formProblem(
+      {
+        ...g,
+        url: 'http://a',
+        instructions: '',
+        customTesters: [
+          { name: 'Aria', task: 'Check cart' },
+          { name: 'Devon', task: '' },
+        ],
+      },
+      true,
+      false,
+    ),
+    {
+      message: 'Write shared instructions, or add a task for Devon.',
+      field: 'testers',
+      testerIndex: 1,
+    },
+  );
+  assert.equal(
+    formProblem(
+      { ...g, url: 'http://a', strategies: [], viewports: [], customTesters: [{ task: 'Check cart' }] },
+      true,
+      false,
+    ),
+    null,
+  );
+  assert.equal(
+    formProblem({ ...g, url: 'http://a', customTesters: [{ task: 'Use password [masked]' }] }, true, false)?.field,
+    'testers',
+  );
   const masked = { ...g, url: 'http://a', instructions: 'Use password [masked]' };
   assert.match(formProblem(masked, true, false)!.message, /real value/);
   assert.equal(
@@ -395,4 +450,13 @@ test('the palette finds a command by its words in any order', () => {
   );
   assert.equal(findCommands(commands, '').length, 2);
   assert.equal(findCommands(commands, 'timetable').length, 1);
+});
+
+test('a desktop app is shown by where it is, and needs no URL', () => {
+  assert.equal(bareUrl('electron:///Users/me/My%20App.app'), '/Users/me/My App.app');
+  assert.deepEqual(splitUrl('electron:///Users/me/jot'), { host: '', path: '/Users/me/jot' });
+  assert.deepEqual(splitUrl('file:///Users/me/jot/index.html'), { host: '', path: '/index.html' });
+  assert.deepEqual(splitUrl('http://localhost:3000/fares'), { host: 'http://localhost:3000', path: '/fares' });
+  assert.match(targetError({ mode: 'electron', appPath: ' ', newName: '', url: '' }, false), /Choose the Electron app/);
+  assert.equal(targetError({ mode: 'electron', appPath: '~/jot', newName: '', url: '' }, false), '');
 });

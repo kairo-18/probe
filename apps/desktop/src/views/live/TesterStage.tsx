@@ -3,7 +3,7 @@ import { LiveFrames } from '../../components/FrameCanvas.tsx';
 import { PageStage } from '../../components/PageStage.tsx';
 import { Screenshot } from '../../components/Screenshot.tsx';
 import { isAndroidSession, packageOf } from '../../lib/android.ts';
-import { canRun, ongoingText, reasonText, stageTag } from '../../lib/format.ts';
+import { bareUrl, canRun, isDesktopApp, ongoingText, reasonText, stageTag } from '../../lib/format.ts';
 import { centreOf, GLIDE_MS, restingPoint } from '../../lib/live-activity.ts';
 import { useStageTarget } from './useStageTarget.ts';
 
@@ -55,9 +55,12 @@ export function TesterStage(props: TesterStageProps) {
 
 function textBeforeFirstStep(tester: Tester, session: SessionSummary): string {
   if (tester.status === 'queued') return tester.name + ' starts when another tester finishes';
-  if (canRun(tester))
-    return isAndroidSession(session)
-      ? `Starting a fresh emulator for ${packageOf(session.targetUrl)}`
-      : 'Opening ' + session.targetUrl;
+  if (canRun(tester)) return openingText(session);
   return tester.name + ' stopped before the first step. ' + reasonText(tester.statusReason);
+}
+
+function openingText(session: SessionSummary): string {
+  const { targetUrl } = session;
+  if (isAndroidSession(session)) return `Starting a fresh emulator for ${packageOf(targetUrl)}`;
+  return 'Opening ' + (isDesktopApp(targetUrl) ? bareUrl(targetUrl) : targetUrl);
 }

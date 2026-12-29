@@ -1,16 +1,15 @@
-import type { Browser } from 'playwright-core';
 import type {
   ExplorationMap,
   Finding,
   ModelInfo,
-  ReplayAction,
   SessionSummary,
   Settings,
   StartedAction,
   SteerNote,
   Tester,
 } from '@probe/contract';
-import { type BrowserTab, openTab } from '../browser/browser-tab.ts';
+import type { BrowserTab, OpenTarget } from '../browser/browser-tab.ts';
+import type { UnusedControls } from '../exploration/unused-controls.ts';
 import type { HarnessAdapter, HarnessSession } from '../harness/harness-adapter.ts';
 import type { BrowserState } from '../browser/browser-state.ts';
 import type { Store } from '../storage/store.ts';
@@ -39,13 +38,17 @@ export interface TesterRunOptions {
   store: Store;
   /** Shared by all testers of the session. */
   map: ExplorationMap;
+  /** Shared by all testers of the session. */
+  unusedControls: UnusedControls;
   settings: Settings;
   /** Instructions as typed. `session.instructions` is the masked copy that is stored. */
   instructions: string;
+  /** Unmasked per-tester task, if any. `tester.task` is the masked copy that is stored. */
+  task: string;
   adapter: HarnessAdapter;
   model: ModelInfo;
   engineUrl: string;
-  getBrowser: () => Promise<Browser>;
+  openTarget: OpenTarget;
   publishFrame: (testerId: string, jpeg: Buffer) => void;
   publishAction: (sessionId: string, action: StartedAction) => void;
   readSignInState: () => BrowserState | undefined;
@@ -62,7 +65,7 @@ export interface TesterRunOptions {
   onEnd: (reason: EndReason) => void;
   /** Every run of the session, this one included. */
   listRuns: () => TesterRun[];
-  verifyFinding: (finding: Finding, actions: ReplayAction[]) => Promise<Finding>;
+  verifyFinding: (report: AcceptedReport) => Promise<Finding>;
 }
 
 /** One tester from start to end: its browser tab, its model session, and the gate every tool call passes. */
@@ -109,10 +112,7 @@ export class TesterRun {
 
   async start() {
     const { signal } = this.lifetime;
-    const browser = await this.options.getBrowser();
-    if (signal.aborted) return;
-
-    const tab = await this.openBrowserTab(browser);
+    const tab = await this.openTab();
     this.tab = tab;
     if (signal.aborted) return tab.close();
     this.prepareSteps(tab);
@@ -182,14 +182,15 @@ export class TesterRun {
 
   // ---------- starting ----------
 
-  private openBrowserTab(browser: Browser) {
-    const { session, tester, settings, store } = this.options;
+  private openTab() {
+    const { session, tester, settings, store, task } = this.options;
     const isRecording = () => !this.lifetime.signal.aborted && !this.isPaused;
-    return openTab(browser, {
+    return this.options.openTarget({
       targetUrl: session.targetUrl,
       viewport: tester,
       localOnly: settings.localOnly,
-      instructions: session.instructions,
+      instructions: [session.instructions, task].filter(Boolean).join('\n'),
+      blockedPaths: session.blockedPaths,
       saveBodies: settings.saveBodies,
       maskSecrets: settings.maskSecrets,
       signInState: this.options.readSignInState(),
@@ -231,6 +232,7 @@ export class TesterRun {
       tester,
       store,
       map,
+      unusedControls: this.options.unusedControls,
       tab,
       history,
       guide,
@@ -250,7 +252,7 @@ export class TesterRun {
     const { signal } = this.lifetime;
     return adapter.start({
       model,
-      systemPrompt: systemPrompt(tester),
+      systemPrompt: systemPrompt(tester, this.session.targetUrl),
       title: 'Probe ' + tester.name,
       mcpUrl: engineUrl + '/mcp/' + this.mcpToken,
       mcpToken: this.mcpToken,
@@ -264,14 +266,19 @@ export class TesterRun {
         if (!signal.aborted && !this.isPaused) void this.nudge().catch((error) => this.fail(String(error)));
       },
       onFailure: (reason) => void this.fail(reason),
+      onThrottled: (waitMs) => {
+        if (signal.aborted || this.isPaused) return;
+        tester.throttledMs = (tester.throttledMs ?? 0) + waitMs;
+        this.setStatus('running', "Waiting for the model provider's rate limit");
+      },
     });
   }
 
   private async beginExploring() {
-    const { session, tester, instructions } = this.options;
+    const { session, tester, instructions, task } = this.options;
     this.setStatus('running', 'Starting exploration');
     const knowledge = this.guide.describeSessionKnowledge();
-    await this.harness!.prompt(firstPrompt(session, tester, instructions, knowledge, this.takeQueuedNotes()));
+    await this.harness!.prompt(firstPrompt(session, tester, instructions, knowledge, this.takeQueuedNotes(), task));
   }
 
   /** The model ended its turn without calling finish. */
@@ -318,9 +325,9 @@ export class TesterRun {
     setImmediate(() => void this.stop('completed'));
   }
 
-  private verifyInBackground({ finding, actions }: AcceptedReport) {
+  private verifyInBackground(report: AcceptedReport) {
     this.options
-      .verifyFinding(finding, actions)
+      .verifyFinding(report)
       .then((verified) => this.steps!.announceVerdict(verified))
       .catch(() => {});
   }

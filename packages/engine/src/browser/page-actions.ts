@@ -4,7 +4,6 @@ import type { ReplayAction } from '@probe/contract';
 import { learnTypedSecret } from '../safety/typed-secrets.ts';
 import { isForbiddenDestructiveControl } from '../safety/destructive-controls.ts';
 import { isSignOut } from '../safety/sign-out-controls.ts';
-import { assertUrlInScope } from '../safety/network-scope.ts';
 import type { SecretMask } from '../safety/secret-mask.ts';
 import { chooseOption } from './choose-option.ts';
 import { locate } from './elements.ts';
@@ -16,8 +15,10 @@ type SelectAction = Extract<ReplayAction, { do: 'select' }>;
 export interface PageActionContext {
   page: Page;
   mask: SecretMask;
-  origin: string;
-  localOnly: boolean;
+  /** Loads a path of the app under test. */
+  open: (path: string) => Promise<void>;
+  /** Throws when the link leads away from the app under test. */
+  assertLinkAllowed: (url: string) => Promise<void>;
   /** The user's instructions: they decide which destructive controls may be used. */
   instructions: string;
   /** The page uses the saved sign-in, which other testers and later replays need. */
@@ -63,7 +64,7 @@ async function assertClickAllowed(context: PageActionContext, element: Evaluated
     return { linkAround: node.closest('a')?.href, linkInside };
   });
   assertNotSignOut('', linkAround || linkInside, context);
-  if (linkAround) await assertUrlInScope(linkAround, context.localOnly, context.origin);
+  if (linkAround) await context.assertLinkAllowed(linkAround);
 }
 
 function isListOfOptions(node: Element) {
@@ -101,7 +102,7 @@ export async function performAction(context: PageActionContext, action: ReplayAc
   const { page } = context;
   switch (action.do) {
     case 'goto':
-      await navigate(context, action.path);
+      await context.open(action.path);
       break;
     case 'reload':
       await page.reload();
@@ -138,11 +139,6 @@ export async function performAction(context: PageActionContext, action: ReplayAc
       break;
   }
   context.previousAction = action;
-}
-
-async function navigate({ page, origin, localOnly }: PageActionContext, path: string) {
-  const destination = await assertUrlInScope(new URL(path, origin).href, localOnly, origin);
-  await page.goto(destination.href, { waitUntil: 'domcontentloaded' });
 }
 
 async function selectOption(context: PageActionContext, action: SelectAction, element: PageElement) {

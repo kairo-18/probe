@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type {
+  CustomTesterInput,
   LaunchInput,
   Project,
   SessionDetail,
@@ -10,16 +11,18 @@ import type {
   Strategy,
   ViewportName,
 } from '@probe/contract';
+import { msToFirstVerifiedBug } from '../findings/first-verified-bug.ts';
+import type { CliOptions } from './command-line.ts';
 import { type CommandContext, printOutput, toColumns } from './commands.ts';
 
 const POLL_INTERVAL_MS = 500;
 const DEFAULT_MAX_TOKENS = 10_000_000;
 
-/** Launches a session on a URL, waits for it and its verifications, and prints the result. */
-export async function runSession(context: CommandContext, targetUrl: string) {
+/** Launches a session on a URL or, with --electron, on a desktop app, waits for it and its verifications, and prints the result. */
+export async function runSession(context: CommandContext, targetUrl?: string) {
   const { rpc, options } = context;
   const { settings, projects } = await rpc('app.bootstrap', {});
-  const target = chooseTarget(projects, targetUrl, options.project);
+  const target = chooseTarget(projects, targetUrl, options);
   const modelRef = options.model ?? (await chooseFreeModel(context, settings));
   if (!modelRef) throw Error('Select a model explicitly with --model. See probe models.');
 
@@ -62,7 +65,14 @@ async function printSessionResult(context: CommandContext, id: string) {
   return session;
 }
 
-function chooseTarget(projects: Project[], targetUrl: string, projectId?: string): SessionTarget {
+function chooseTarget(
+  projects: Project[],
+  targetUrl: string | undefined,
+  { electron, project: projectId }: CliOptions,
+): SessionTarget {
+  if (electron && targetUrl) throw Error('Pass a URL or --electron, not both.');
+  if (electron) return { mode: 'electron', path: resolve(electron) };
+  if (!targetUrl) throw Error('Pass the URL to test, or --electron and the path of a desktop app.');
   if (!projectId) return { mode: 'url', url: targetUrl };
   const project = projects.find((candidate) => candidate.id === projectId);
   if (!project) throw Error('There is no project with this ID.');
@@ -91,17 +101,36 @@ function buildLaunchInput(
   settings: Settings,
 ): LaunchInput {
   const maxTokens = options['max-tokens'];
+  const customTesters = options.tester?.length ? options.tester.map(parseTesterSpec) : undefined;
+  const testers = options.testers ? Number(options.testers) : (customTesters?.length ?? settings.testers);
   return {
     modelRef,
     target,
     instructions: options.instructions ?? '',
     signInAs: options.as?.split(','),
-    testers: Number(options.testers ?? settings.testers),
+    blockedPaths: options['block-path'],
+    testers,
+    customTesters,
     strategies: (options.strategy || 'exploratory,functional,responsive').split(',') as Strategy[],
     viewports: (options.viewport || 'desktop,phone').split(',') as ViewportName[],
     maxMinutes: Number(options['max-minutes'] ?? 15),
     budgetUsd: Number(options.budget ?? settings.budgetUsd),
     maxTokens: maxTokens === 'none' ? null : Number(maxTokens ?? DEFAULT_MAX_TOKENS),
+  };
+}
+
+/** Accepts either JSON ({"name":"Aria","role":"Auditor","task":"..."}) or Name[:Role]. */
+export function parseTesterSpec(spec: string): CustomTesterInput {
+  const trimmed = spec.trim();
+  if (trimmed.startsWith('{')) {
+    const parsed = JSON.parse(trimmed);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw Error('Invalid --tester JSON object');
+    return parsed as CustomTesterInput;
+  }
+  const [name, role] = trimmed.split(':');
+  return {
+    ...(name?.trim() ? { name: name.trim() } : {}),
+    ...(role?.trim() ? { role: role.trim() } : {}),
   };
 }
 
@@ -114,9 +143,11 @@ async function waitForResult({ rpc }: CommandContext, id: string) {
   }
 }
 
-function describeResult({ id, endReason, events, testers, findings, review }: SessionDetail) {
+function describeResult(session: SessionDetail) {
+  const { id, endReason, events, testers, findings, review } = session;
   return [
     `${id} ${endReason} ${events.length} steps`,
+    describeFirstVerifiedBug(session),
     ...testers.map(
       (tester) =>
         `${tester.name}${tester.signInAs ? ' as ' + tester.signInAs : ''} ${tester.status} ${tester.statusReason || ''}`,
@@ -124,6 +155,12 @@ function describeResult({ id, endReason, events, testers, findings, review }: Se
     ...findings.map((finding) => toColumns(finding.label, finding.verification, finding.title)),
     ...(review?.length ? ['What limited this run:', ...review.map((note) => '- ' + note.text)] : []),
   ];
+}
+
+function describeFirstVerifiedBug(session: SessionDetail) {
+  const milliseconds = msToFirstVerifiedBug(session);
+  if (milliseconds === null) return 'First verified bug: none';
+  return `First verified bug: ${(milliseconds / 1000).toFixed(1)} s after launch, start and replays included`;
 }
 
 function hasFailed({ endReason, testers }: SessionDetail) {

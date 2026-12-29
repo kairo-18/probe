@@ -1,10 +1,10 @@
-import type { Browser } from 'playwright-core';
 import type { Finding, ReplayAction, SessionSummary } from '@probe/contract';
+import type { OpenTarget } from '../browser/browser-tab.ts';
 import { assertUrlInScope } from '../safety/network-scope.ts';
 import type { ProjectServers } from '../projects/project-servers.ts';
 import type { Store } from '../storage/store.ts';
 import type { SavedSignIns } from '../sign-in/saved-sign-ins.ts';
-import { type ReplayRequest, verifyByReplay } from './replay-verification.ts';
+import { type LongerRepro, type ReplayRequest, verifyByReplay } from './replay-verification.ts';
 
 const MAX_CONCURRENT = 2;
 
@@ -13,13 +13,14 @@ export interface VerificationQueueOptions {
   projectServers: ProjectServers;
   signIns: SavedSignIns;
   shutdown: AbortSignal;
-  getBrowser: () => Promise<Browser>;
+  openTarget: OpenTarget;
   isSessionActive: (sessionId: string) => boolean;
 }
 
 export interface VerificationRequest {
   finding: Finding;
   actions: ReplayAction[];
+  longerRepro?: LongerRepro;
   /** Another deployment to replay against. The outcome is then returned but not saved. */
   otherUrl?: string;
   regression?: ReplayRequest['regression'];
@@ -82,8 +83,9 @@ export class VerificationQueue {
     }
   }
 
-  private async replay({ finding, actions, otherUrl, regression }: VerificationRequest, session: SessionSummary) {
-    const { store, signIns, shutdown, getBrowser } = this.options;
+  private async replay(request: VerificationRequest, session: SessionSummary) {
+    const { finding, actions, longerRepro, otherUrl, regression } = request;
+    const { store, signIns, shutdown, openTarget } = this.options;
     const isSaved = !otherUrl && !regression;
     const targetUrl = otherUrl || session.targetUrl;
     try {
@@ -94,13 +96,15 @@ export class VerificationQueue {
       const signInState = tester?.signInAs
         ? await signIns.readWorkingState(session.projectId, tester, targetUrl)
         : undefined;
-      return await verifyByReplay(await getBrowser(), {
+      return await verifyByReplay(openTarget, {
         finding,
         targetUrl,
         localOnly: store.settings.localOnly,
         instructions: session.instructions,
+        blockedPaths: session.blockedPaths,
         signInState,
         actions,
+        longerRepro,
         regression,
         onProgress: () => {
           if (isSaved) this.saveProgress(finding);
@@ -130,9 +134,9 @@ export class VerificationQueue {
   /** The user may have triaged or sent the finding while it was replayed: keep that. */
   private saveProgress(finding: Finding) {
     const { store } = this.options;
-    const { verification, verificationNote, replays, runsText, checkedAt } = finding;
+    const { verification, verificationNote, replays, runsText, verifiedAt, checkedAt, repro } = finding;
     const saved = store.updateFinding(finding.id, (current) => {
-      Object.assign(current, { verification, verificationNote, replays, runsText, checkedAt });
+      Object.assign(current, { verification, verificationNote, replays, runsText, verifiedAt, checkedAt, repro });
     });
     Object.assign(finding, saved);
   }

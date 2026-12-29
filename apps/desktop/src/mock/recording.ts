@@ -199,6 +199,7 @@ export function toTester(world: MockWorld, session: MockSession, tester: MockTes
     name: tester.name,
     role: tester.role,
     signInAs: tester.signInAs,
+    ...(tester.task ? { task: tester.task } : {}),
     strategy: tester.strategy,
     viewport: tester.w < 600 ? 'phone' : tester.w < 900 ? 'tablet' : 'desktop',
     w: tester.w,

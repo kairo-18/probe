@@ -596,6 +596,70 @@ const checks: Record<string, () => Promise<void>> = {
     await page.getByRole('tab', { name: /^Otis/ }).click();
     await page.getByLabel('Action timeline').getByText('Try the back button').waitFor();
   },
+  async 'custom testers keep focus on first edit, retain drafts across count changes, undo removal, and show details live'() {
+    const page = await open('&late');
+    await page.keyboard.press('n');
+    await page.getByRole('button', { name: 'Customize testers' }).click();
+    const firstName = page.getByLabel('Tester 1 name');
+    await firstName.click();
+    await page.keyboard.press('Meta+a');
+    await page.keyboard.type('Aria');
+    assert.equal(await firstName.inputValue(), 'Aria');
+    await page.getByLabel('Tester 1 role').fill('Security auditor');
+    await page.getByLabel('Task for Aria').fill('Test auth boundaries.');
+    await page.getByLabel('Tester 3 name').fill('Quinn');
+    // Lower count from 3 to 2, then raise back to 3: Quinn must be preserved.
+    const countInput = page.getByLabel('Number of testers');
+    await countInput.fill('2');
+    await countInput.press('Enter');
+    assert.equal(await page.getByLabel('Tester 3 name').count(), 0);
+    await countInput.fill('3');
+    await countInput.press('Enter');
+    assert.equal(await page.getByLabel('Tester 3 name').inputValue(), 'Quinn');
+    // Remove Quinn and click Undo.
+    await page.getByRole('button', { name: 'Remove Quinn' }).click();
+    assert.equal(await page.getByLabel('Tester 3 name').count(), 0);
+    await page.getByRole('button', { name: 'Undo' }).click();
+    assert.equal(await page.getByLabel('Tester 3 name').inputValue(), 'Quinn');
+    // Launch and verify Tester details bar shows role and task in Live view.
+    await page.getByRole('button', { name: /Launch 3 testers/ }).click();
+    await page.getByRole('tab', { name: /Aria/ }).waitFor();
+    await page.getByText('Tester details').click();
+    await page.getByText('Task: Test auth boundaries.').waitFor();
+  },
+  async 'a task that is missing is pointed at on its own card, also in a small window'() {
+    const page = await open('&late');
+    await page.setViewportSize({ width: 820, height: 560 });
+    await page.keyboard.press('n');
+    await page.getByRole('button', { name: 'Customize testers' }).click();
+    await page.getByLabel('Testing instructions').fill('');
+    await page.getByLabel('Number of testers').fill('12');
+    await page.getByLabel('Number of testers').press('Enter');
+    await page.getByLabel('Task for Wren').fill('Check the prices.');
+    for (let index = 1; index < 12; index++)
+      if (index !== 9) await page.locator(`[data-tester-task="${index}"]`).fill('Check the forms.');
+    await page.getByRole('button', { name: /Launch 12 testers/ }).click();
+    const alert = page.getByRole('alert').filter({ hasText: 'add a task for Cleo' });
+    await alert.waitFor();
+    assert.equal(await page.getByRole('alert').count(), 1);
+    assert.ok(await page.getByLabel('Task for Cleo').evaluate((task) => task === document.activeElement));
+    const box = (await alert.boundingBox())!;
+    assert.ok(box.y >= 0 && box.y + box.height <= 560, 'the message is on screen');
+  },
+  async 'testers of an Electron app can be customized, without viewports and users'() {
+    const page = await open('&late');
+    await page.keyboard.press('n');
+    await page.getByRole('button', { name: 'Electron app' }).click();
+    await page.getByLabel('Project folder or packaged app').fill('/Users/me/notes');
+    await page.getByRole('button', { name: 'Customize testers' }).click();
+    assert.equal(await page.getByLabel('Tester 1 viewport').count(), 0);
+    assert.equal(await page.getByLabel('Tester 1 user').count(), 0);
+    await page.getByLabel('Tester 1 name').fill('Aria');
+    for (const index of [0, 1, 2]) await page.locator(`[data-tester-task="${index}"]`).fill('Check the notes.');
+    assert.equal(await page.locator('.plan').getByText('1280 × 800').count(), 3);
+    await page.getByRole('button', { name: /Launch 3 testers/ }).click();
+    await page.getByRole('tab', { name: /Aria/ }).waitFor();
+  },
   async 'timeline follows, but not once scrolled up'() {
     const p = await open('&late');
     const box = p.locator('aside .vl'),

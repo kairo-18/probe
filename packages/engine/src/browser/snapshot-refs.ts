@@ -26,7 +26,7 @@ function readSnapshotLine(ref: string, snapshot: string) {
     .split('\n')
     .find((candidate) => candidate.includes('[ref=' + ref + ']'))
     ?.trim();
-  if (!line) throw Error('Stale ref. Call read_page and use the full current ref.');
+  if (!line) throw Error('Stale ref. Use a current one from the page below.');
   const [, role, name] = line.match(/^- (\w+)(?: "([^"]+)")?/) || [];
   return { role, name };
 }

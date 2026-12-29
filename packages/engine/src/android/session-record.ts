@@ -55,6 +55,7 @@ export function createAndroidSession(
     testerPlans: [
       { name: 'Wren', role: 'Android tester', strategy: 'functional', viewport: 'phone', w: 1080, h: 2400 },
     ],
+    createdAt: Date.now(),
     usedNames: store.listProjectSessions(project.id).map((item) => item.name),
   });
   session.android = build;

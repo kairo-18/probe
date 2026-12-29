@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<title>Jot</title>
+<style>
+  body { font: 14px system-ui; margin: 24px; max-width: 620px; }
+  form, nav { display: flex; gap: 8px; margin-bottom: 14px; }
+  input[type=text] { flex: 1; padding: 6px; }
+  .done { text-decoration: line-through; color: #777; }
+</style>
+<h1>Notes</h1>
+<p>A note has 1 to 40 characters. Tick a note when it is done.</p>
+<form>
+  <input type="text" aria-label="New note" placeholder="Write a note" />
+  <button>Add note</button>
+</form>
+<nav>
+  <button id="preferences">Preferences…</button>
+  <button id="export">Export…</button>
+  <button id="help">Help on the web</button>
+</nav>
+<p role="status"></p>
+<ul></ul>
+<p id="count"></p>
+<script src="index.js"></script>

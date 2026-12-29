@@ -12,6 +12,8 @@ export interface SessionOptions {
   /** The model ended its turn. */
   onIdle: () => void;
   onFailure: (reason: string) => void;
+  /** The provider refused a request because of its rate limit. The harness repeats it after this time. */
+  onThrottled: (waitMs: number) => void;
 }
 
 export interface HarnessSession {

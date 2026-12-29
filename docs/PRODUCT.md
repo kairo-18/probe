@@ -1,6 +1,6 @@
 # Probe: product
 
-Probe is a local-first desktop app (macOS first) where developers launch autonomous AI testers against a web app. Testers explore, find bugs and record everything. Probe verifies each bug by replaying it, and the developer reviews, replays and exports it.
+Probe is a local-first desktop app (macOS first) where developers launch autonomous AI testers against a web app or an Electron app. Testers explore, find bugs and record everything. Probe verifies each bug by replaying it, and the developer reviews, replays and exports it.
 
 **User:** a developer running a web app locally who already pays for an AI subscription or has a model configured in OpenCode or PI.
 
@@ -10,7 +10,8 @@ Probe is a local-first desktop app (macOS first) where developers launch autonom
 |---|---|
 | Everything in [FEATURES.md](FEATURES.md) | Cloud sync, accounts, team features |
 | OpenCode and PI harnesses | Codex, Claude Code, Antigravity, direct APIs as *testers* (the adapter allows them later) |
-| Chromium, viewport emulation for tablet and phone. Offline Android builds as a [preview](#android-preview) | Real devices, Firefox, WebKit, iOS apps |
+| Chromium, viewport emulation for tablet and phone. Offline Android builds as a [preview](#android-preview) | Real devices, Firefox, WebKit, iOS apps, native apps other than Electron and the Android preview |
+| Electron apps on macOS: a project folder or a packaged app, at one window size | Electron apps on Windows and Linux, saved users in desktop apps, menus and dialogs of the system |
 | Apps reachable without login, with a sign-in the user saves once for each user of the app, or via pages a tester can sign in to with details in the instructions | Stored passwords, replays in which several users act, apps that keep the sign-in only in session storage |
 | macOS packaging (unsigned) | Signing, notarization, auto update |
 
@@ -24,6 +25,8 @@ Probe is a local-first desktop app (macOS first) where developers launch autonom
 | Dollar budget always shown | Dollars only for pay-per-use models. Others show tokens, cached input included, and the Budget slider becomes a token limit (1 to 50 million, default 10) | Contradiction C-10; long runs used a plan without any cap |
 | Findings shows bugs only | Above the bugs, "What limited this run" lists where testers got stuck or did not look | "0 bugs" looked the same for a clean app and a stuck run |
 | New session has no sign-in | A Sign-in section below Target, with a row for each saved user. The user comes before the role of a tester in the plan and the live tabs | Without it, bugs behind a login fail to replay and SSO is out of reach. Apps with roles need testers that are different users at the same time |
+| New session targets are a project, a new project or a URL | **Electron app** is a fourth choice, with a folder field and a note. Sign-in and Viewports are left out for it. Once tested, the app is a project like any other, of which only the name can be edited | Desktop apps are tested in windows of one size, by a new copy with an empty profile each |
+| Testers are assigned from strategies and viewports | A Testers section with their number, and **Customize testers** for the name, role, strategy, viewport, user and task of each. Live and Replay have a **Tester details** line for a customized one | Teams want testers with different jobs in one run |
 | Verification verdict | Interrupted and Verification error appear alongside the existing verdicts, with retry available | An incomplete replay cannot establish whether a bug still occurs |
 | New session | Show target, sign-in, instructions and model in that order. The model is one line until **Change model**. Empty instructions offer starters. Advanced settings hold strategies, viewports and limits. Validation opens the relevant section and shows the error beside the field that receives focus. The terminal command has its own disclosure. | Most sessions keep their model. A warning beside Launch could scroll out of view when the form focused a field. |
 | Live | Start with the dock closed unless saved. Reveal new console errors for the selected tester. Name tester controls and show step counts. | Keep the recording visible and distinguish local actions from session controls |

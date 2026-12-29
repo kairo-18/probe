@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import type { Billing, LaunchInput, Strategy, ViewportName } from '@probe/contract';
+import { MAX_TESTERS, type Billing, type LaunchInput, type Strategy, type ViewportName } from '@probe/contract';
 import { SegmentedControl } from '../../components/controls.tsx';
 import { Icon } from '../../components/icons.tsx';
 import { formatMoney } from '../../lib/format.ts';
 import { budgetApplies } from '../../lib/plan.ts';
-import { editForm, type FormState } from '../../state/form.ts';
+import { editForm, type FormState, setTesterCount } from '../../state/form.ts';
 import { FormSection } from './FormSection.tsx';
 
 const STRATEGIES: { id: Strategy; name: string; description: string }[] = [
@@ -30,14 +30,23 @@ const VIEWPORTS: { id: ViewportName; name: string; size: string }[] = [
 const toggleItem = <T,>(list: readonly T[], item: T): T[] =>
   list.includes(item) ? list.filter((other) => other !== item) : [...list, item];
 
-export const InstructionsField = ({ formState }: { formState: FormState }) => (
-  <InstructionsText
-    text={formState.instructions}
-    placeholder="Sign up the way a first-time visitor would, then try to break the form."
-    starters={STARTERS}
-    onChange={(instructions) => editForm({ instructions })}
-  />
-);
+export const InstructionsField = ({ formState }: { formState: FormState }) => {
+  const hasRosterContext = formState.isRosterExpanded || !!formState.customTesters;
+  return (
+    <InstructionsText
+      title={hasRosterContext ? 'Shared instructions' : 'Instructions'}
+      hint={
+        hasRosterContext
+          ? 'All testers receive these instructions. Individual tasks add to them (or leave blank if every tester has its own task).'
+          : undefined
+      }
+      text={formState.instructions}
+      placeholder="Sign up the way a first-time visitor would, then try to break the form."
+      starters={STARTERS}
+      onChange={(instructions) => editForm({ instructions })}
+    />
+  );
+};
 
 export interface Starter {
   name: string;
@@ -45,6 +54,9 @@ export interface Starter {
 }
 
 interface InstructionsTextProps {
+  title?: string;
+  /** Shown below the text. */
+  hint?: string;
   text: string;
   placeholder: string;
   starters: Starter[];
@@ -53,41 +65,48 @@ interface InstructionsTextProps {
 }
 
 /** What testers should do, with suggestions while it is empty. */
-export const InstructionsText = ({ text, placeholder, starters, maxLength, onChange }: InstructionsTextProps) => (
-  <FormSection title="Instructions" field="instructions">
-    <label>
-      <span className="sr">Testing instructions</span>
-      <textarea
-        className="in"
-        rows={4}
-        value={text}
-        maxLength={maxLength}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        style={{ height: 'auto', padding: '9px 10px', resize: 'vertical', lineHeight: 1.5, display: 'block' }}
-      />
-    </label>
-    {!text.trim() && (
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-        <span style={{ color: 'var(--tx3)' }}>Start from</span>
-        {starters.map(({ name, instructions }) => (
-          <button
-            key={name}
-            type="button"
-            className="b"
-            onClick={() => {
-              onChange(instructions);
-              // The text is there to be edited, so the cursor goes to it.
-              document.querySelector<HTMLElement>('[data-field=instructions] textarea')?.focus();
-            }}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
-    )}
-  </FormSection>
-);
+export const InstructionsText = ({
+  title = 'Instructions',
+  hint,
+  text,
+  placeholder,
+  starters,
+  maxLength,
+  onChange,
+}: InstructionsTextProps) => {
+  /** The text is there to be edited, so the cursor goes to it. */
+  const startFrom = (instructions: string) => {
+    onChange(instructions);
+    document.querySelector<HTMLElement>('[data-field=instructions] textarea')?.focus();
+  };
+  return (
+    <FormSection title={title} field="instructions">
+      <label>
+        <span className="sr">Testing instructions</span>
+        <textarea
+          className="in"
+          rows={4}
+          value={text}
+          maxLength={maxLength}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={placeholder}
+          style={{ height: 'auto', padding: '9px 10px', resize: 'vertical', lineHeight: 1.5, display: 'block' }}
+        />
+      </label>
+      {hint && <span style={{ color: 'var(--tx3)', fontSize: 12 }}>{hint}</span>}
+      {!text.trim() && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+          <span style={{ color: 'var(--tx3)' }}>Start from</span>
+          {starters.map(({ name, instructions }) => (
+            <button key={name} type="button" className="b" onClick={() => startFrom(instructions)}>
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+    </FormSection>
+  );
+};
 
 const STARTERS: Starter[] = [
   {
@@ -107,8 +126,13 @@ const STARTERS: Starter[] = [
   },
 ];
 
-export const StrategyFields = ({ formState: { strategies } }: { formState: FormState }) => (
+export const StrategyFields = ({ formState: { strategies, customTesters } }: { formState: FormState }) => (
   <FormSection title="Strategies" field="strategies" gap={0}>
+    {customTesters && (
+      <span style={{ color: 'var(--tx3)', fontSize: 12, marginBottom: 6 }}>
+        Defaults for newly added testers. Existing custom testers keep their own strategies.
+      </span>
+    )}
     {STRATEGIES.map(({ id, name, description }) => {
       const isChosen = strategies.includes(id);
       return (
@@ -152,8 +176,13 @@ const CheckMark = ({ isChecked }: { isChecked: boolean }) => (
   </span>
 );
 
-export const ViewportFields = ({ formState: { viewports } }: { formState: FormState }) => (
+export const ViewportFields = ({ formState: { viewports, customTesters } }: { formState: FormState }) => (
   <FormSection title="Viewports" field="viewports">
+    {customTesters && (
+      <span style={{ color: 'var(--tx3)', fontSize: 12 }}>
+        Defaults for newly added testers. Existing custom testers keep their own viewports.
+      </span>
+    )}
     <SegmentedControl
       label="Viewports"
       value={viewports}
@@ -188,14 +217,14 @@ export function LimitFields({
   const [initialLimit] = useState(maxMillionTokens);
   const { testers, budgetUsd } = input;
   return (
-    <FormSection title="Limits" field="testers" gap={12}>
+    <FormSection title="Limits" gap={12}>
       <Slider
         name="Testers"
         min={1}
-        max={6}
+        max={MAX_TESTERS}
         value={testers}
         text={String(testers)}
-        onChange={(testerCount) => editForm({ testerCount })}
+        onChange={setTesterCount}
       />
       {budgetApplies(billing) ? (
         <Slider

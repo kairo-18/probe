@@ -1,6 +1,7 @@
 import type { Finding, Regression } from '@probe/contract';
 import { cleanText } from '../android/inputs.ts';
 import { SecretMask } from '../safety/secret-mask.ts';
+import { isElectronAddress } from '../electron/electron-address.ts';
 import type { Store } from '../storage/store.ts';
 import type { RpcServices } from './rpc-handlers.ts';
 
@@ -22,6 +23,11 @@ export function saveRegression(store: Store, id: string, expectedText: string | 
   });
 }
 
+function isSameTarget(projectUrl: string, sessionUrl: string) {
+  if (isElectronAddress(projectUrl)) return projectUrl === sessionUrl;
+  return new URL(projectUrl).origin === new URL(sessionUrl).origin;
+}
+
 export async function runRegression({ store, verifications, shutdown }: RpcServices, id: string) {
   const finding = store.get('findings', id);
   if (finding.android) throw Error('Android checks need an APK. Use probe regression <id> --apk <file>.');
@@ -34,8 +40,7 @@ export async function runRegression({ store, verifications, shutdown }: RpcServi
   try {
     const session = store.get('sessions', finding.sessionId);
     const project = store.get('projects', session.projectId);
-    if (new URL(project.url).origin !== new URL(session.targetUrl).origin)
-      throw Error('Project address changed. Record a new check.');
+    if (!isSameTarget(project.url, session.targetUrl)) throw Error('Project address changed. Record a new check.');
     const result = await verifications.verify({ finding, actions: finding.repro.actions, regression });
     if (!regression.passed) note = result.verificationNote ?? '';
   } catch (error) {

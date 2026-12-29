@@ -2,7 +2,7 @@ import { type PointerEvent, memo, useMemo, useState } from 'react';
 import type { Finding, ProbeEvent, Tester } from '@probe/contract';
 import { Ticks } from '../../components/Ticks.tsx';
 import { trackPointer } from '../../lib/drag.ts';
-import { formatClock, stepText } from '../../lib/format.ts';
+import { formatClock, stepText, testerRole } from '../../lib/format.ts';
 import { stepIndexAt } from '../../lib/select.ts';
 import { buildTicks, type TickSource, timeMarks, toTickSources } from '../../lib/ticks.ts';
 import { player, seek } from '../../state/player.ts';
@@ -73,10 +73,22 @@ export function RecordingLanes({ testers, selectedIndex, stepsByTester, findings
               key={tester.id}
               className={'g' + (index === selectedIndex ? ' on' : '')}
               aria-pressed={index === selectedIndex}
+              title={
+                tester.task
+                  ? `${tester.name} · ${testerRole(tester)} — ${tester.task}`
+                  : `${tester.name} · ${testerRole(tester)}`
+              }
               onClick={() => ui.set({ testerIndex: index })}
-              style={{ height: 38, flex: 'none', justifyContent: 'flex-start', fontWeight: 500, marginRight: 8 }}
+              style={{
+                height: 38,
+                flex: 'none',
+                justifyContent: 'flex-start',
+                fontWeight: 500,
+                marginRight: 8,
+                minWidth: 0,
+              }}
             >
-              {tester.name}
+              <span className="e">{tester.name}</span>
             </button>
           ),
         )}

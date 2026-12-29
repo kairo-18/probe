@@ -1,4 +1,5 @@
 import type { LaunchInput, ModelInfo, Project, SessionSummary, Tester, TesterPlan } from '@probe/contract';
+import { isElectronAddress } from '../electron/electron-address.ts';
 import { maskUserText } from '../safety/user-text-secrets.ts';
 
 const MAX_NAME_LENGTH = 80;
@@ -9,6 +10,8 @@ export interface NewSessionRequest {
   targetUrl: string;
   model: ModelInfo;
   testerPlans: TesterPlan[];
+  /** When the launch was requested. */
+  createdAt: number;
   /** Names of the project's other sessions. */
   usedNames: string[];
 }
@@ -20,17 +23,19 @@ export function createSession({
   targetUrl,
   model,
   testerPlans,
+  createdAt,
   usedNames,
 }: NewSessionRequest): SessionSummary {
-  const createdAt = Date.now();
   const instructions = maskUserText(input.instructions);
+  const firstTask = testerPlans.map((plan) => (plan.task ? maskUserText(plan.task) : '')).find(Boolean) ?? '';
   return {
     id: crypto.randomUUID(),
     projectId: project.id,
     projectName: project.name,
-    name: numberIfUsed(nameFromInstructions(instructions) || project.name, usedNames),
+    name: numberIfUsed(nameFromInstructions(instructions || firstTask) || project.name, usedNames),
     targetUrl,
     instructions,
+    blockedPaths: input.blockedPaths,
     createdAt,
     endedAt: null,
     endReason: null,
@@ -41,7 +46,7 @@ export function createSession({
     maxTokens: input.maxTokens,
     maxMinutes: input.maxMinutes,
     strategies: input.strategies,
-    viewports: input.viewports,
+    viewports: isElectronAddress(targetUrl) ? ['desktop'] : input.viewports,
     bugCount: 0,
     testers: testerPlans.map((plan, index) => ({
       ...createTester(plan, index, model, createdAt),
@@ -69,6 +74,7 @@ export function numberIfUsed(name: string, usedNames: string[]) {
 function createTester(plan: TesterPlan, index: number, model: ModelInfo, createdAt: number): Tester {
   return {
     ...plan,
+    ...(plan.task ? { task: maskUserText(plan.task) } : {}),
     id: crypto.randomUUID(),
     index,
     modelLabel: model.label,

@@ -1,8 +1,9 @@
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { ModelInfo, Usage } from '@probe/contract';
 import { createLineSplitter } from '../shared/line-splitter.ts';
+import { forgetOldPages } from './forget-old-pages.ts';
 import type { HarnessSession, SessionOptions } from './harness-adapter.ts';
 import { createWorkDir, type HarnessProcess, startHarnessProcess } from './harness-process.ts';
 import { describeModel } from './model-info.ts';
@@ -46,7 +47,7 @@ async function withServer<T>(path: string, options: ServerOptions, use: (server:
   const { signal, session } = options;
   const workDir = createWorkDir('probe-oc-');
   const password = crypto.randomUUID();
-  writeFileSync(join(workDir, 'opencode.json'), JSON.stringify(buildConfig(session)));
+  writeFileSync(join(workDir, 'opencode.json'), JSON.stringify(buildConfig(workDir, session)));
 
   const process = startHarnessProcess({
     path,
@@ -77,7 +78,7 @@ async function withServer<T>(path: string, options: ServerOptions, use: (server:
 }
 
 /** The agent may use Probe's tools and nothing else. */
-function buildConfig(session?: SessionOptions) {
+function buildConfig(workDir: string, session?: SessionOptions) {
   const probeServer = session && {
     type: 'remote',
     url: session.mcpUrl,
@@ -97,8 +98,28 @@ function buildConfig(session?: SessionOptions) {
         ],
       },
     },
+    plugins: session && [writeForgetPlugin(workDir)],
     mcp: probeServer && { servers: { probe: probeServer } },
   };
+}
+
+/** An OpenCode plugin that forgets old pages. OpenCode only loads plugins from a folder of their own. */
+function writeForgetPlugin(workDir: string) {
+  const folder = join(workDir, 'probe-forget');
+  mkdirSync(folder);
+  writeFileSync(
+    join(folder, 'package.json'),
+    JSON.stringify({ name: 'probe-forget', type: 'module', main: 'index.js' }),
+  );
+  writeFileSync(
+    join(folder, 'index.js'),
+    `${forgetOldPages.toString()}
+export default {
+  id: 'probe.forget-old-pages',
+  setup: (context) => context.session.hook('context', (event) => { event.messages = ${forgetOldPages.name}(event.messages); }),
+};`,
+  );
+  return folder;
 }
 
 function waitForServerUrl({ child, starting }: HarnessProcess) {
@@ -228,7 +249,9 @@ async function openEventStream({ url, headers, process }: OpenCodeServer) {
   return response.body;
 }
 
-type EventListeners = Pick<SessionOptions, 'onUsage' | 'onIdle' | 'onFailure'> & { onInterrupted: () => void };
+type EventListeners = Pick<SessionOptions, 'onUsage' | 'onIdle' | 'onFailure' | 'onThrottled'> & {
+  onInterrupted: () => void;
+};
 
 /** Reads server-sent events until the stream ends, which only happens when something went wrong. */
 async function readEvents(stream: AsyncIterable<Uint8Array>, sessionId: string, listeners: EventListeners) {
@@ -242,10 +265,13 @@ async function readEvents(stream: AsyncIterable<Uint8Array>, sessionId: string, 
   throw Error('OpenCode event stream closed');
 }
 
-function handleSessionEvent(type: string, data: any, listeners: EventListeners) {
+export function handleSessionEvent(type: string, data: any, listeners: EventListeners) {
   switch (type) {
     case 'session.usage.updated':
       listeners.onUsage(readUsage(data));
+      break;
+    case 'session.retry.scheduled':
+      if (data.error.type === 'provider.rate-limit') listeners.onThrottled(Math.max(0, data.at - Date.now()));
       break;
     case 'session.execution.failed':
       listeners.onFailure(data.error.type + ' ' + data.error.message);

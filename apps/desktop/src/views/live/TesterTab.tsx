@@ -47,7 +47,7 @@ export const TesterTab = memo(function TesterTab(props: TesterTabProps) {
         <b style={{ fontWeight: 600 }}>{tester.name}</b>
         <span
           className="e"
-          title={testerRole(tester)}
+          title={tester.task ? `${testerRole(tester)} — ${tester.task}` : testerRole(tester)}
           style={{ color: 'var(--tx3)', flex: 1, display: 'flex', gap: 4 }}
         >
           {/* A long name gives way, so that the strategy stays readable. */}

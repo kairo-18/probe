@@ -16,6 +16,8 @@ export interface Peer {
 export class ExplorationGuide {
   /** Page the tester is on, or '' before the first one. */
   currentRoute = '';
+  /** How many findings of the session this tester has heard of. */
+  private knownFindingCount = 0;
   private readonly stepsPerRoute = new Map<string, number>();
   private readonly sessionId: string;
   private readonly store: Store;
@@ -41,6 +43,14 @@ export class ExplorationGuide {
         knownBugs.slice(0, MAX_LISTED).join(', ') +
         (peers.length ? ' Other testers: ' + peers.join(', ') : ''),
     );
+  }
+
+  /** Titles of bugs that others reported since the last call, so that nobody tests the same thing again. */
+  takeNewsFromPeers(testerId: string) {
+    const findings = this.store.list('findings', this.sessionId);
+    const news = findings.slice(this.knownFindingCount).filter((finding) => finding.testerId !== testerId);
+    this.knownFindingCount = findings.length;
+    return news.length ? 'Just reported by another tester: ' + news.map((finding) => finding.title).join('; ') : '';
   }
 
   /**
