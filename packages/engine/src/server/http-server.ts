@@ -74,7 +74,12 @@ async function handleTesterRequest(
   const run = sessions.findRunByMcpPath(url.pathname);
   const isHarness = run && request.headers.authorization === 'Bearer ' + run.mcpToken && !request.headers.origin;
   if (!isHarness) return sendStatus(response, 403);
-  await handleMcpRequest(request, response, (toolName, args) => run.callTool(toolName, args));
+  await handleMcpRequest(
+    request,
+    response,
+    (toolName, args) => run.callTool(toolName, args),
+    'tools' in run ? run.tools : undefined,
+  );
 }
 
 async function handleRpc({ callRpc }: HttpServerOptions, request: IncomingMessage, response: ServerResponse) {

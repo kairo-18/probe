@@ -8,6 +8,7 @@ export interface ProbeBridge {
   /** A folder or, on macOS, an app. */
   chooseApp(): Promise<string | null>;
   chooseFile(): Promise<string | null>;
+  chooseApk(): Promise<string | null>;
   copy(text: string): Promise<void>;
   reveal(path: string): Promise<void>;
   notify(notification: { title: string; body: string; findingId?: string; sessionId?: string }): void;

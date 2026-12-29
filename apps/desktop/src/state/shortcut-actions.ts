@@ -1,5 +1,7 @@
 import type { Finding } from '@probe/contract';
-import type { Action, ViewId } from '../lib/shortcuts.ts';
+import { isAndroidSession } from '../lib/android.ts';
+import { sessionViewsOf } from '../lib/session-views.ts';
+import type { Action, SessionViewId } from '../lib/shortcuts.ts';
 import { openAgentDialog, openExportDialog } from './finding-dialogs.ts';
 import { triageSelected } from './findings.ts';
 import { fitMap, panMap, zoomMap } from './map-canvas.ts';
@@ -28,8 +30,8 @@ const ACTIONS: Record<Action, () => boolean | void> = {
 
   sidebar: toggleSidebar,
   panel: toggleRightPanel,
-  dock: toggleDock,
-  grid: () => ui.set((state) => ({ showAllTesters: !state.showAllTesters, pinnedStep: null })),
+  dock: () => onlyForWeb(toggleDock),
+  grid: () => onlyForWeb(() => ui.set((state) => ({ showAllTesters: !state.showAllTesters, pinnedStep: null }))),
 
   pauseAll: togglePauseAll,
   nextTester: selectNextTester,
@@ -43,7 +45,7 @@ const ACTIONS: Record<Action, () => boolean | void> = {
   prevFinding: () => moveFindingSelection(-1),
   accept: () => triageSelected('accepted'),
   dismiss: () => triageSelected('dismissed'),
-  send: () => withSelectedFinding(openAgentDialog),
+  send: () => onlyForWeb(() => withSelectedFinding(openAgentDialog)),
   export: () => withSelectedFinding((finding) => openExportDialog([finding.id])),
   watch: () => withSelectedFinding(replayFinding),
 
@@ -70,8 +72,15 @@ function closeTopmost(): boolean {
   return true;
 }
 
-function showSessionView(view: ViewId): boolean {
-  if (!currentSession()) return false;
+/** Android sessions have one tester, no browser console, and bugs that no coding agent can replay. */
+function onlyForWeb(act: () => boolean | void): boolean | void {
+  const session = currentSession();
+  return session && isAndroidSession(session) ? false : act();
+}
+
+function showSessionView(view: SessionViewId): boolean {
+  const session = currentSession();
+  if (!session || !sessionViewsOf(session).includes(view)) return false;
   showView(view);
   return true;
 }

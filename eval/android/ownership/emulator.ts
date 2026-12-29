@@ -46,18 +46,19 @@ function toIni(values: Record<string, string>) {
     .join('');
 }
 
-export function startEmulator(side: Side): ChildProcess {
+/** `wall` is the sandbox profile it runs under. */
+export function startEmulator(side: Side, wall = confineToThisMac(side)): ChildProcess {
   const ports = ['-port', String(side.consolePort), '-grpc', String(side.grpcPort), '-grpc-use-token'];
   const quiet = ['-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot', '-no-metrics'];
   // Without Bluetooth and simulated Wi-Fi there is no netsimd, a helper that takes port 6402 for the whole Mac.
   const features = ['-gpu', 'swiftshader_indirect', '-feature', '-BluetoothEmulation,-WiFiPacketStream'];
   work.signal.throwIfAborted();
   const program = path.join(sdkOf(side), 'emulator', 'emulator');
-  return spawn(
-    '/usr/bin/sandbox-exec',
-    ['-p', confineToThisMac(side), program, '-avd', 'g1', ...ports, ...quiet, ...features],
-    { env: { ...environmentOf(side), ...MARK_OF_EMULATOR }, cwd: side.folder, stdio: 'ignore' },
-  );
+  return spawn('/usr/bin/sandbox-exec', ['-p', wall, program, '-avd', 'g1', ...ports, ...quiet, ...features], {
+    env: { ...environmentOf(side), ...MARK_OF_EMULATOR },
+    cwd: side.folder,
+    stdio: 'ignore',
+  });
 }
 
 export async function waitForBoot(side: Side, emulator: ChildProcess) {

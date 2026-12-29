@@ -1,0 +1,273 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import type { ApkFacts } from '../../../eval/android/inspect-apk.ts';
+import { quoteForShell, swipePath } from '../src/android/driver/app-on-device.ts';
+import { describeScreen as describeForTester } from '../src/android/describe-screen.ts';
+import { requireEligibleBuild } from '../src/android/driver/eligible-build.ts';
+import { findTarget } from '../src/android/driver/find-target.ts';
+import { keepAppOnly, parseCapture, toJpeg } from '../src/android/driver/screen-picture.ts';
+import { readNodes } from '../src/android/driver/view-tree.ts';
+import { cleanText } from '../src/android/driver/visible-text.ts';
+import { AppNotInFront, isCovered, isSameFront, readFront } from '../src/android/driver/windows.ts';
+
+const APP = 'dev.probe.fixture';
+
+/** Shaped after `dumpsys window windows` of Android 14, shortened. */
+function describeWindow(index: number, id: string, values: Partial<Record<string, string>> = {}) {
+  const {
+    owner = APP,
+    flags = 'LAYOUT_IN_SCREEN SPLIT_TOUCH',
+    frame = '[0,0][1080,2400]',
+    isVisible = 'true',
+  } = values;
+  return `  Window #${index} Window{${id} u0 ${owner}/Some Title}:
+    mDisplayId=0 rootTaskId=5 mSession=Session{1 2:u0a1} mClient=android.os.BinderProxy@1
+    mOwnerUid=10190 showForAllUsers=false package=${owner} appop=NONE
+    mAttrs={(0,0)(fillxfill) sim={adjust=pan} ty=BASE_APPLICATION fmt=TRANSPARENT
+      fl=${flags}
+      pfl=NO_MOVE_ANIMATION}
+    Frames: parent=[0,0][1080,2400] display=[0,0][1080,2400] frame=${frame} last=[0,0][0,0] insetsChanged=false
+    isOnScreen=true
+    isVisible=${isVisible}
+`;
+}
+
+const HEADER = 'WINDOW MANAGER WINDOWS (dumpsys window windows)\n';
+const BAR = describeWindow(0, 'aa', {
+  owner: 'com.android.systemui',
+  frame: '[0,0][1080,100]',
+  flags: 'NOT_FOCUSABLE',
+});
+const HIDDEN = describeWindow(1, 'ab', { owner: 'com.android.systemui', flags: 'SECURE', isVisible: 'false' });
+const WINDOWS = HEADER + BAR + HIDDEN + describeWindow(2, 'bb');
+const focusOn = (id: string) => `Display: mDisplayId=0\n  mCurrentFocus=Window{${id} u0 title}\n  mFocusedApp=x\n`;
+
+test('only an unprotected window of the app counts as in front', () => {
+  const front = readFront(WINDOWS, focusOn('bb'), APP);
+  assert.deepEqual(front.focused.box, { x: 0, y: 0, w: 1080, h: 2400 });
+  assert.equal(front.visible.length, 2);
+  assert.ok(isSameFront(front, readFront(WINDOWS, focusOn('bb'), APP)));
+  assert.throws(() => readFront(WINDOWS, focusOn('aa'), APP), AppNotInFront);
+  assert.throws(() => readFront(WINDOWS, '  mCurrentFocus=null\n', APP), /No window/);
+  const secure = HEADER + describeWindow(0, 'bb', { flags: 'LAYOUT_IN_SCREEN SECURE' });
+  assert.throws(() => readFront(secure, focusOn('bb'), APP), /protects this screen/);
+});
+
+test('an unknown window format is refused', () => {
+  const numericFlags = HEADER + describeWindow(0, 'bb', { flags: '0x81810100' });
+  for (const text of [
+    '',
+    numericFlags,
+    WINDOWS.replaceAll('isVisible', 'isShown'),
+    WINDOWS.replaceAll(' frame=', ' f='),
+  ]) {
+    assert.throws(() => readFront(text, focusOn('bb'), APP), /unknown way/);
+  }
+});
+
+test('a point below a touchable window is covered', () => {
+  const front = readFront(WINDOWS, focusOn('bb'), APP);
+  assert.equal(isCovered(front, { x: 500, y: 50 }), true);
+  assert.equal(isCovered(front, { x: 500, y: 500 }), false);
+  assert.equal(isCovered(front, { x: 5000, y: 500 }), true);
+  const untouchable = WINDOWS.replace('fl=NOT_FOCUSABLE', 'fl=NOT_FOCUSABLE NOT_TOUCHABLE');
+  assert.equal(isCovered(readFront(untouchable, focusOn('bb'), APP), { x: 500, y: 50 }), false);
+});
+
+function describeNode(values: Record<string, string>, children = '') {
+  const all = { text: '', 'resource-id': '', package: APP, 'content-desc': '', enabled: 'true', clickable: 'false' };
+  const attributes = { ...all, password: 'false', bounds: '[0,0][1080,2400]', ...values };
+  const text = Object.entries(attributes).map(([name, value]) => `${name}="${value}"`);
+  return `<node index="0" ${text.join(' ')}>${children}</node>`;
+}
+
+function describeScreen(...nodes: string[]) {
+  const header = "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>";
+  return `${header}<hierarchy rotation="0">${describeNode({}, nodes.join(''))}</hierarchy>UI hierchary dumped to: /dev/tty\n`;
+}
+
+const ADD = { 'resource-id': `${APP}:id/add`, text: 'Add &amp; save', clickable: 'true', bounds: '[63,220][400,346]' };
+
+test('controls come with full IDs, readable text and pixel boxes', () => {
+  assert.deepEqual(readNodes(describeScreen(describeNode(ADD)), APP), [
+    {
+      id: `${APP}:id/add`,
+      text: 'Add & save',
+      description: '',
+      box: { x: 63, y: 220, w: 337, h: 126 },
+      enabled: true,
+      clickable: true,
+    },
+  ]);
+});
+
+test('a text with double quotes comes between single ones', () => {
+  const plain = describeNode({ text: `Tom's list` });
+  const quoted = describeNode({ text: 'QUOTED' }).replace('"QUOTED"', `'Say "hi", don&apos;t &lt;shout&gt; a="b"'`);
+  assert.deepEqual(
+    readNodes(describeScreen(plain, quoted), APP).map(({ text }) => text),
+    [`Tom's list`, `Say "hi", don't <shout> a="b"`],
+  );
+});
+
+test('a password field, another app and a failed dump are refused', () => {
+  assert.throws(() => readNodes(describeScreen(describeNode({ password: 'true' })), APP), /password/);
+  assert.throws(() => readNodes(describeScreen(describeNode({ package: 'com.other' })), APP), AppNotInFront);
+  assert.throws(() => readNodes('ERROR: could not get idle state.', APP), /could not be read/);
+});
+
+test('private values and invisible characters are taken out of visible text', () => {
+  assert.equal(cleanText('  Items:\n 2 '), 'Items: 2');
+  assert.equal(cleanText('Hi jo@example.com, card 4111 1111 1111 1111'), 'Hi [email], card [number]');
+  assert.equal(cleanText('a\u202eb\u0000c'), 'abc');
+  assert.equal(cleanText('Order 12345 on 2026-12-29'), 'Order 12345 on 2026-12-29');
+});
+
+test('a label inside an unnamed box is described by what the box does', () => {
+  const nodes = readNodes(
+    describeScreen(
+      describeNode({ class: 'android.widget.EditText', clickable: 'true', bounds: '[0,200][1080,400]' }),
+      describeNode({ text: 'Title', bounds: '[40,260][200,340]' }),
+      describeNode({ clickable: 'true', enabled: 'false', bounds: '[900,2200][1040,2340]' }),
+      describeNode({ 'content-desc': 'Save', bounds: '[930,2230][1000,2300]' }),
+      describeNode({ text: 'All tasks', bounds: '[40,500][400,560]' }),
+    ),
+    APP,
+  );
+  const [, json] = describeForTester({ nodes }).split('\n');
+  assert.deepEqual(JSON.parse(json!), [
+    { text: 'Title', field: true },
+    { description: 'Save', clickable: true, disabled: true },
+    { text: 'All tasks' },
+  ]);
+});
+
+test('a target is found by ID, text or description, and never guessed', () => {
+  const nodes = readNodes(
+    describeScreen(
+      describeNode(ADD),
+      describeNode({ text: 'Twice' }),
+      describeNode({ text: 'Twice' }),
+      describeNode({ 'content-desc': 'Open menu' }),
+    ),
+    APP,
+  );
+  for (const target of [`${APP}:id/add`, 'id/add', 'add', 'Add & save']) {
+    assert.equal(findTarget(nodes, target), nodes[0]);
+  }
+  assert.equal(findTarget(nodes, 'Open menu').description, 'Open menu');
+  assert.throws(() => findTarget(nodes, 'Twice'), /Several/);
+  assert.throws(() => findTarget(nodes, 'dd'), /No control/);
+  assert.throws(() => findTarget(nodes, ''), /Name a control/);
+});
+
+function capture(width: number, height: number, colour: number) {
+  const header = Buffer.alloc(16);
+  [width, height, 1, 1].forEach((value, index) => header.writeUInt32LE(value, index * 4));
+  return Buffer.concat([header, Buffer.alloc(width * height * 4, colour)]);
+}
+
+test('a picture is kept only when it holds the app alone and did not change meanwhile', async (context) => {
+  const front = readFront(WINDOWS, focusOn('bb'), APP);
+  const still = capture(1080, 2400, 200);
+  const newClock = Buffer.from(still);
+  newClock[16 + 400] = 1;
+  const picture = keepAppOnly([still, newClock], front);
+  assert.ok(picture, 'only the painted bar differs');
+  assert.equal(picture.pixels[0], 0);
+  assert.equal(picture.pixels.at(-1), 200);
+  const movedApp = Buffer.from(still);
+  movedApp.fill(1, movedApp.length - 400);
+  assert.ok(!keepAppOnly([still, movedApp], front));
+  // A blinking cursor is let through, anything wider is not.
+  const paint = (width: number, height: number) => {
+    const changed = Buffer.from(still);
+    for (let row = 600; row < 600 + height; row += 1)
+      changed.fill(9, 16 + (row * 1080 + 300) * 4, 16 + (row * 1080 + 300 + width) * 4);
+    return changed;
+  };
+  assert.ok(keepAppOnly([still, paint(5, 70)], front));
+  assert.ok(!keepAppOnly([still, paint(40, 70)], front));
+  assert.ok(!keepAppOnly([still, paint(5, 400)], front));
+  const beside = HEADER + describeWindow(0, 'bb') + describeWindow(1, 'cc', { owner: 'com.launcher' });
+  assert.ok(!keepAppOnly([still, still], readFront(beside, focusOn('bb'), APP)));
+  assert.equal(parseCapture(still.subarray(1)), null);
+
+  const folder = await mkdtemp(path.join(tmpdir(), 'probe-android-picture-'));
+  context.after(() => rm(folder, { recursive: true, force: true }));
+  if (process.platform !== 'darwin') return;
+  const jpeg = await toJpeg(picture, folder, new AbortController().signal);
+  assert.equal(jpeg.toString('hex', 0, 3), 'ffd8ff');
+  assert.deepEqual(await readdir(folder), []);
+});
+
+test('typed text cannot leave its quotes', () => {
+  assert.equal(quoteForShell('Two litres'), "'Two litres'");
+  assert.equal(quoteForShell("it's; $(reboot)"), "'it'\\''s; $(reboot)'");
+  for (const text of ['', 'Käse', 'a\nb', 'a%sb']) assert.throws(() => quoteForShell(text), /type/);
+});
+
+test('swipes stay away from the edges', () => {
+  const box = { x: 0, y: 0, w: 1080, h: 2400 };
+  assert.deepEqual(swipePath(box, 'up'), [
+    { x: 540, y: 1680 },
+    { x: 540, y: 720 },
+  ]);
+  assert.deepEqual(swipePath(box, 'left'), [
+    { x: 864, y: 1200 },
+    { x: 216, y: 1200 },
+  ]);
+});
+
+const FACTS: ApkFacts = {
+  applicationId: APP,
+  versionName: '1.0',
+  versionCode: '1',
+  minSdk: 26,
+  targetSdk: 36,
+  permissions: [],
+  isDebuggable: true,
+  isTestOnly: false,
+  isSplit: false,
+  launchers: [{ component: `${APP}.MainActivity`, aliasOf: null, isEnabled: true, isExported: true }],
+  abis: [],
+  framework: 'native',
+  bundledCode: 'not-applicable',
+  signers: ['signer'],
+};
+
+test('only an offline, debuggable build with one launcher and one signer is accepted', () => {
+  const judge = (facts: Partial<ApkFacts>) =>
+    requireEligibleBuild({ digest: 'digest', facts: { ...FACTS, ...facts }, failure: null });
+  assert.equal(judge({}).launcher, `${APP}/${APP}.MainActivity`);
+  const internet = { name: 'android.permission.INTERNET', onlyFromSdk23: true, maxSdkVersion: null };
+  const refused: [Partial<ApkFacts>, RegExp][] = [
+    [{ isDebuggable: 'unknown' }, /debuggable/],
+    [{ isSplit: 'unknown' }, /split/],
+    [{ launchers: [] }, /launcher/],
+    [{ launchers: [...FACTS.launchers, ...FACTS.launchers] }, /launcher/],
+    [{ signers: ['one', 'two'] }, /signer/],
+    [{ abis: ['x86_64'] }, /native code/],
+    [{ minSdk: 35 }, /SDK 35/],
+    [{ bundledCode: 'not-found' }, /own code/],
+  ];
+  for (const [facts, reason] of refused) assert.throws(() => judge(facts), reason);
+  // The wall contains the network, so asking for it is fine.
+  assert.equal(judge({ permissions: [internet] }).packageName, APP);
+  const unbundled = { digest: 'digest', facts: { ...FACTS, bundledCode: 'not-found' as const }, failure: null };
+  assert.equal(requireEligibleBuild(unbundled, true).isCodeServed, true);
+  assert.equal(judge({}).isCodeServed, undefined);
+  assert.throws(() => requireEligibleBuild({ digest: null, facts: null, failure: 'signer-not-verified' }), /inspected/);
+});
+
+test('private values block the whole observation and unfinished screens never settle', () => {
+  for (const text of ['jo@example.com', '4111 1111 1111 1111', 'password: secret123', 'x'.repeat(501)]) {
+    assert.throws(() => readNodes(describeScreen(describeNode({ text })), APP), /private or truncated/);
+  }
+  assert.throws(() => readNodes(describeScreen(describeNode({ class: 'android.widget.ProgressBar' })), APP), /loading/);
+  const nodes = readNodes(describeScreen(describeNode(ADD), describeNode({ text: 'add' })), APP);
+  assert.throws(() => findTarget(nodes, 'add'), /Several/);
+});

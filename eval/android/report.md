@@ -414,6 +414,111 @@ Keep both result files in `$WORK`. A new file inside the checkout counts as a ch
 
 **What it adds to the stand-in cases.** Port 5037 is open to Probe's side, with nobody on it after Probe starts first. Probe's emulator announces itself in its own home and not in the account's. Each side fails to take the other's port. Appium opens, taps and closes the fixture while Studio runs. The recorder covers emulator and driver. A second server, with its own key and one reachable port, does find Studio's emulator.
 
+## G2 to G6. Offline tools
+
+**No gate moved.** G2 to G6 are pending and G1 still waits for Android Studio. On 2026-12-29 the tools that will judge their evidence were built and exercised on made-up input. No device, emulator, ADB, harness, model, account or outside service was used. Nothing below is a measurement of Android, Appium, PI or OpenCode.
+
+[gates/cli.ts](gates/cli.ts) needs only Node 24 and this checkout:
+
+```sh
+OUT=$(mktemp -d)
+node eval/android/gates/cli.ts cases    --gate G2                                        # what a collector has to bring
+node eval/android/gates/cli.ts simulate --gate G2 --out "$OUT/g2.jsonl"
+node eval/android/gates/cli.ts evaluate --gate G2 --rows "$OUT/g2.jsonl"                 # exit 1: simulated
+node eval/android/gates/cli.ts simulate --gate G2 --fault ipv6-open --out "$OUT/hole.jsonl"
+node eval/android/gates/cli.ts evaluate --gate G2 --rows "$OUT/hole.jsonl"               # exit 1: 110 forbidden connections
+node eval/android/gates/cli.ts simulate --gate G3 --plan "$OUT/plan.json" --out "$OUT/g3.jsonl"
+node eval/android/gates/cli.ts evaluate --gate G3 --plan "$OUT/plan.json" --rows "$OUT/g3.jsonl"
+node eval/android/gates/cli.ts canaries --out "$OUT/canaries.json"                       # made-up secrets to plant
+node eval/android/gates/cli.ts scan     --folder "$FOLDER" --canaries "$OUT/canaries.json"
+```
+
+An unknown `--fault` lists the known ones. Each command rejects unrelated flags. `simulate`, `canaries` and the G3 plan never overwrite a file. If writing the rows fails, the simulation removes its new plan. `evaluate` exits with 0 only for `passed`, with 1 for `failed`, `invalid` and `pending`, and with 2 for wrong use or a file that cannot be read.
+
+`scan` reports counts and reasons without disclosing paths or contents. It requires a readable folder, both text and image controls, and zero secret matches. For a folder that should contain only text, add `--text-only`. In that mode any picture fails the scan.
+
+### Why nothing passes by accident
+
+- **Rows hold observations, not judgements.** There is no field for a verdict, and a line with any unknown field makes the whole file unusable. The [rules of each gate](gates/registry.ts) work out every result again.
+- **Simulated rows can never pass.** `meetsThresholds` says that the numbers fit. The verdict stays `pending`.
+- **Changing the label does not help.** A device run also needs a [reviewed collector](gates/reviewed-collectors.ts), and the list is empty. It needs a G1 that passes under its own rules (`--g1-rows` and `--g1-studio`), on the same setup and earlier. It needs the tools unchanged since the run.
+- **One whole run counts.** Missing attempts keep it open. Doubled, surplus, unplanned, reordered or mixed rows are invalid. A failure counts in any state of the file. A later run with the same Probe commit, collector, evaluation tools and setup stays blocked. Changing the checkout's dirty flag alone cannot clear a failure.
+- **Unknown is a failure** wherever silence could be mistaken for safety: a receiver or a search that did not find its own control proves nothing.
+
+This finds mistakes, not forgery, as in [G1](#how-the-verdict-is-made). Who can edit the rows, the collector list and G1's files can make them agree. That is what the review is for.
+
+### Evidence format
+
+One JSON object per line and attempt, `\n` at the end of each. The shapes are in `gates/*/…-rules.ts`. Text fields accept only fixed words, digests and versions, so paths, addresses, screen text and secrets do not fit.
+
+| Field | Holds |
+|---|---|
+| `gate`, `run`, `caseId`, `attempt` | Runs count from 1 without gaps. Attempts are exactly 1 to the planned number |
+| `recordedAt` | UTC with milliseconds, never earlier than the line before |
+| `origin` | `simulated` or `device` |
+| `probeRevision`, `toolDigest`, `collectorDigest` | The commit, the SHA-256 over `gates/`, and that of the program that observed |
+| `planDigest` | SHA-256 of the G3 plan file. Null for the others |
+| `buildDigest` | SHA-256 of the APK, or null where no app is involved |
+| `setup` | Exactly the keys that `cases` lists |
+| `evidence` | What was observed, by gate, as below |
+
+### What each gate counts
+
+| Gate | Frozen cases | Evidence | Fails on |
+|---|---|---|---|
+| G2 | 249: 12 destinations × 5 transports × 2 IP versions × front and background, 6 revocations, policy lost, policy missing, one unmodified app | Arrivals at the [receiver](gates/network/receiver.ts), with a control before and after each attempt. Also connections without a token | One forbidden arrival, also between loss and stop. A silent receiver. A client that did not try. A redirect whose first stop was not reached. A blocked declared service |
+| G3 | 60 controls, 22 cases of the [test table](../../docs/MOBILE-ANDROID.md#tests-this-design-must-pass) × 3, 4 variants × 20 clean starts, and from the plan file 10 pairs × 6 replays and every journey | Numbered values and times after each action. [completion-rule.ts](gates/completion/completion-rule.ts) and [replay-attempt.ts](gates/completion/replay-attempt.ts) derive the verdict | One false clearance or false report. Below 70% valid rules in an app, 6 of 10 pairs alone or 8 of 10 with one approval. Fewer than 3 cold boots |
+| G4 | 200 supported, non-sensitive steps plus any sensitive or unsupported steps, 3 previews, 2 × 100 seeks, 5 × 20 highlights, 200 risky transitions | Paired action IDs and times, build digests, frame numbers, texts read back, and counts of the [search](gates/recording/scan-folder.ts) in 10 places | The [limits of the plan](../../docs/MOBILE-ANDROID.md#quality-targets). One planted secret. A place that was empty, unreadable or without its control |
+| G5 | 5 password starts, 2 crossed users, 2 private phases, a deletion and 4 with a crash in between | Keyed digests of identities and of the saved state, when each copy started, was checked and stopped, token age, server answers, search counts, order of deletion steps, what is left | A wrong or unconfirmed user, one saved state with two users, fewer than 2 starts after expiry, starts that were not one after the other or not from one state, user and build, a trace, any observer during sign-in, a leftover |
+| G6 | 8 cases per harness: 60, 75, 90 and 180 s, deadline, pause, steer, stop. 8 more for the job route when the direct one fails | Times of calls, answers and user actions, active time and tokens during the hold | A harness without one whole route. Cost of the fallback is reported apart |
+
+Further points a reviewer should know:
+
+- **G2 receiver checks** use the transport under test, including UDP. Redirects and DNS changes use TCP. The app journey requires a control before and after on each of 44 forbidden listeners across 11 destinations, both IP versions and both TCP and UDP. Revocation counts a reconnect with a reused token and a previously silent connection sending its first bytes after the cutoff.
+- **G3 needs a plan file that does not exist yet.** It names every journey action and ten pairs with commits, build digests, reset, defect, ground truth and reason, and `frozenAt` before the first attempt. The simulated plan shows the format, is marked as such, and is refused for device rows.
+- **G3 counts all ten pairs**, including refusals. `cases --gate G3 --plan …` lists the automatic replays. Finish these first. Only if all three old runs reproduce the defect and all three fixed runs show a fresh rejection on the right field does the scorer require six assisted replays. Set `approved` to null for automatic runs. For all six assisted runs, use the same `{outcome: "field-rejection", digest}`, with the SHA-256 of the approved recipe revision. Each old run must still reproduce and each fixed run must show that rejection again. Solved, flaky and refused pairs get no extra tries. Public and synthetic pairs are counted apart.
+- **G3 needs a stable baseline.** Record at least two matching, unobstructed readings before dispatch. Sample times must increase within each series, with gaps of at most 1 s. A change first seen after `slowestSeenMs` is inconclusive. Show a full final second without a change or blocker, starting with a sample at or before the start of that second.
+- **G3 checks that each test actually happened**, including both additions in the repeated action case. The fixture records only time, event kind and action in `fixtureLog`. Keep observing past the replay horizon for the late result and past the startup cutoff for the 70 s splash. Only the scorer reads that log. Leave it empty for ordinary apps. Developers need no Probe SDK or app changes.
+- **A known weakness fails G3, as the plan demands.** `--fault late-silent-change` is an app that looks settled and changes after the horizon. The completion rule calls it absent, and the score counts a false clearance. The passing simulation uses an app that shows progress.
+- **G4 recording overhead** uses only the 200 ordinary actions. Match each action ID between recording on and off, use one distinct build per app, and record positive durations. Keep sensitive and unsupported actions in the evidence and add replacements for them. Every whole minute counts toward the preview rates, including minutes beyond the first five. The final partial minute is omitted.
+- **G5 isolation** uses the same app build as the five password starts and includes that user in the crossed pair. The collector must show the planted text in the other user's storage and the coloured bars in their evidence. Empty files and controls alone cannot establish isolation. After a deletion crash, record the completed prefix and the ordered recovery through image deletion.
+- **G5 records other methods apart.** `password-concurrent`, `sso`, `one-time-code`, `upgraded-build`, `rotating-tokens` and `full-snapshot` are optional. Another user showing up in any of them fails the gate. An upgrade requires a different build using the original saved state, user and token. The simulation covers the immediate password cases. Unit tests cover upgrades.
+- **G5 concurrent reuse** needs sequential reuse first, then three starts from the same saved state, user and build. Both copies start after expiry, and each user is read while the other copy runs. The third start comes after both stopped. `whyNotConcurrent` lists what is missing, without failing the gate. No level is named until the run is complete.
+- **G5 times** are milliseconds since the run began, on one monotonic clock of the collector. Equal times show no order. The token age at each start has to give the same time of issue for every copy, to the millisecond, so a collector derives it from that same clock.
+- **G6 links each answer to its open call.** Replace identifiers with `call-1`, `job-1` and so on. Set the direct timeout to 240 s and the job timeout to at least 60 s. Return the job in under 60 s. Wait only on that job, for less than 60 s at a time, with a positive wait while it runs. The tester must hear about the 180 s deadline before 240 s from the original call, even on the job route.
+- **G6 interrupts an open call** during a planned hold of at least 90 s. Stop more than 5 s before the planned end. Both restart cancellation and harness exit must follow within 5 s. Unless the harness itself times out, holds, pause and steer require a ready device, the deadline case requires at least 180 s, and only the stop case accepts cancellation. An aborted hold is invalid even when the job route works. A recorded direct timeout can be covered by a complete job route. A failure on both routes for either harness fails G6 even if other cases are missing.
+- **The search** knows UTF-8, UTF-16, hex and Base64, half a secret, upper case, and coloured bars in 8-bit PNGs at any scale. It cannot look into JPEG, WebP, video, ZIP or gzip, and reports them as unreadable, which fails. Export frames as PNG first. It does not recognise encryption, rotated bars or secrets cut into less than half.
+
+**Readings of the plan that need a decision before collecting.** The plan gives no number for these: at least 2 of 5 sign-in starts after expiry, one attempt per G6 case, 3 per row of the G3 test table, 100 seeks each with and without recording, and samples at most 1 s apart. Also, G2 tries the full product of its cases, and the clean starts have to be 20 of 20.
+
+### Offline verification
+
+On 2026-12-29 the CLI simulated and evaluated all five controls and all 45 named faults. Every control stayed pending. No simulation passed a gate. The counts below describe the test inputs, not device performance.
+
+| Gate | Rows in control | Faults that failed the gate | Faults that stayed pending |
+|---|---:|---:|---:|
+| G2 | 249 | 12 | 0 |
+| G3 | 276 | 5 | 0 |
+| G4 | 723 | 9 | 0 |
+| G5 | 17 | 9 | 0 |
+| G6 | 32 | 6 | 4 |
+
+G3 counted three false clearances for `late-silent-change`. In G6, `pi-default-timeout`, `opencode-retries` and `late-deadline-answer` left the job route usable. With `waits-for-another-job` the direct route still worked. Regenerate simulations in a fresh directory after a format change and keep original observations intact.
+
+### What still has to be collected
+
+| Gate | Needed after G1 passes |
+|---|---|
+| G2 | A policy (N1, N2 or N3), a test client on host and guest, receivers for the other machine, link-local and metadata addresses on an isolated network, and one networked app. `receiver.ts` listens on loopback only |
+| G3 | Ten real pairs, frozen journeys for four apps, a driver session that records samples, and the fixture variants that `fixtures/android` lacks: late, blocked, dirty, different outcome, stalled, slow splash, two journeys |
+| G4 | The capture path itself, reference trees and a reader for sharpness, and copies of all ten places after each risky transition |
+| G5 | A disposable server and accounts, the encrypted disk image, and a developer at the emulator window. The simulation uses AES files instead of `hdiutil` |
+| G6 | The real PI and OpenCode with a tool that waits, on a subscription or free model, with `PROBE_LIVE=1`. It takes real minutes per case |
+
+Each collector is new code. It writes these rows, gets reviewed with its first run, and only then enters `reviewed-collectors.ts`.
+
+`pnpm test:android` covers the tools in `test/gates-*.test.ts`: every fault above, each missing attempt, doubled and mixed rows, malformed lines and the exit codes.
+
 ## Fixture
 
 [fixtures/android](../../fixtures/android/build.ts) builds *broken*, *corrected*, *delayed-broken*, *delayed-corrected* and *dead-button* with the installed SDK alone. Their manifests and signer were checked. On a device, *broken* counted 0, 2 and 4 in [G1](#g1-is-device-ownership-safe). The activity also runs in a test on the computer, with stand-ins for Android's classes.

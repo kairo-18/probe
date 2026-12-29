@@ -3,6 +3,7 @@ import type { SessionSummary } from '@probe/contract';
 import { TesterDetailsBar } from '../../components/TesterDetailsBar.tsx';
 import { useNow } from '../../components/useNow.ts';
 import { useTabs } from '../../components/useTabs.ts';
+import { isAndroidSession } from '../../lib/android.ts';
 import { canRun } from '../../lib/format.ts';
 import { indexById, isActive, isRunning, sessionClock } from '../../lib/select.ts';
 import { data } from '../../state/data-store.ts';
@@ -22,12 +23,13 @@ const SHORTEST_STRIP_MS = 150_000;
 
 /** What the testers do right now, or at a pinned step. */
 export function LiveView({ session }: { session: SessionSummary }) {
+  const isAndroid = isAndroidSession(session);
   const detail = useStore(data, (state) => state.details[session.id])!;
   const { testerIndex, pinnedStep, showAllTesters, showDock, showTimeline } = useStore(ui, (state) => ({
     testerIndex: Math.min(state.testerIndex, session.testers.length - 1),
     pinnedStep: state.pinnedStep,
-    showAllTesters: state.showAllTesters,
-    showDock: isDockOpen(state),
+    showAllTesters: state.showAllTesters && !isAndroid,
+    showDock: isDockOpen(state) && !isAndroid,
     showTimeline: isRightPanelOpen(state),
   }));
   const now = useNow(isRunning(session));
@@ -59,6 +61,7 @@ export function LiveView({ session }: { session: SessionSummary }) {
             <TesterTab
               key={candidate.id}
               tester={candidate}
+              isAndroid={isAndroid}
               stripMs={stripMs}
               steps={detail.events[candidate.id] ?? NONE}
               findings={findings}
@@ -70,7 +73,7 @@ export function LiveView({ session }: { session: SessionSummary }) {
         <LiveToolbar session={session} tester={tester} step={step} />
         <TesterDetailsBar tester={tester} />
         {canRun(tester) && !showAllTesters && pinnedStep === null && (
-          <ActivityLine tester={tester} lastStep={steps[lastStep]} />
+          <ActivityLine session={session} tester={tester} lastStep={steps[lastStep]} />
         )}
         <div {...tabs.panel} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <div

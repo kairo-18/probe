@@ -23,8 +23,13 @@ const LIMIT_KEYWORDS = new Set([
 const remark = z.string().max(240).optional().describe('First-person remark.');
 
 /** Answers one MCP request of a tester's harness. Probe's tools are all a tester gets. */
-export async function handleMcpRequest(request: IncomingMessage, response: ServerResponse, callTool: CallTool) {
-  const server = createToolServer(callTool);
+export async function handleMcpRequest(
+  request: IncomingMessage,
+  response: ServerResponse,
+  callTool: CallTool,
+  tools = TOOLS,
+) {
+  const server = createToolServer(callTool, tools);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   response.on('close', () => {
     void server.close();
@@ -33,10 +38,10 @@ export async function handleMcpRequest(request: IncomingMessage, response: Serve
   await transport.handleRequest(request, response);
 }
 
-function createToolServer(callTool: CallTool) {
+function createToolServer(callTool: CallTool, tools: typeof TOOLS) {
   const server = new McpServer({ name: 'probe', version: '1' });
   const listedTools: Tool[] = [];
-  for (const [name, { description, input, acceptsRemark = true }] of Object.entries(TOOLS)) {
+  for (const [name, { description, input, acceptsRemark = true }] of Object.entries(tools)) {
     const inputSchema = acceptsRemark ? input.extend({ saw: remark }) : input;
     server.registerTool(name, { description, inputSchema }, async (args) => ({
       content: [{ type: 'text', text: await callTool(name, args) }],

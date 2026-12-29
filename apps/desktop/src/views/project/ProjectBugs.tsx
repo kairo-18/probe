@@ -24,6 +24,7 @@ const FILTERS: Record<BugFilter, { name: string; matches: (bug: ProjectBug) => b
     emptyText: 'No bug was dismissed.',
   },
 };
+const ANDROID_GONE_TEXT = 'Nothing here. Replaying a bug on another build does not move it.';
 const FILTER_IDS = Object.keys(FILTERS) as BugFilter[];
 
 const STANDINGS: Record<BugStanding, { color: string; explanation: string }> = {
@@ -38,8 +39,9 @@ const STANDINGS: Record<BugStanding, { color: string; explanation: string }> = {
 };
 
 /** Every defect of the project once, however many runs reported it. */
-export function ProjectBugs({ bugs }: { bugs: ProjectBug[] }) {
+export function ProjectBugs({ bugs, isAndroid }: { bugs: ProjectBug[]; isAndroid: boolean }) {
   const [filter, setFilter] = useState<BugFilter>('current');
+  const emptyText = isAndroid && filter === 'gone' ? ANDROID_GONE_TEXT : FILTERS[filter].emptyText;
   const shownBugs = bugs.filter(FILTERS[filter].matches);
   return (
     <>
@@ -60,9 +62,7 @@ export function ProjectBugs({ bugs }: { bugs: ProjectBug[] }) {
         <ProjectBugRow key={bug.finding.id} bug={bug} />
       ))}
       {!shownBugs.length && (
-        <div style={{ padding: '14px 0', color: 'var(--tx2)', borderTop: '1px solid var(--line)' }}>
-          {FILTERS[filter].emptyText}
-        </div>
+        <div style={{ padding: '14px 0', color: 'var(--tx2)', borderTop: '1px solid var(--line)' }}>{emptyText}</div>
       )}
     </>
   );

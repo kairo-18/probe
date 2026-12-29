@@ -1,11 +1,11 @@
 import type { Locator as PageElement } from 'playwright-core';
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { SessionSummary, Tester } from '@probe/contract';
 import type { BrowserTab } from '../browser/browser-tab.ts';
 import { CARD_NUMBER_CANDIDATE, isSecretCardNumber } from '../safety/card-numbers.ts';
 import type { Store } from '../storage/store.ts';
-import { elapsedMs } from './tester-clock.ts';
+import { createFrameWriter } from './frame-writer.ts';
 
 const LIVE_FRAME_INTERVAL_MS = 450;
 
@@ -26,11 +26,11 @@ export class ScreenRecorder {
   private readonly options: ScreenRecorderOptions;
   private timer?: NodeJS.Timeout;
   private isCapturingLive = false;
-  /** Bytes written to the tester's .mjpeg file so far. */
-  private recordedBytes = 0;
+  private readonly publishAndRecord: (jpeg: Buffer) => void;
 
   constructor(options: ScreenRecorderOptions) {
     this.options = options;
+    this.publishAndRecord = createFrameWriter(options);
   }
 
   startLiveCapture() {
@@ -71,21 +71,6 @@ export class ScreenRecorder {
     const jpeg = await takeMaskedScreenshot(this.options.tab);
     if (this.options.isStopped() || !this.options.mayCaptureLive()) return;
     this.publishAndRecord(jpeg);
-  }
-
-  private publishAndRecord(jpeg: Buffer) {
-    const { session, tester, store, recordVideo, publishFrame } = this.options;
-    publishFrame(tester.id, jpeg);
-    if (!recordVideo) return;
-    appendFileSync(join(store.sessionFolder(session.id), tester.id + '.mjpeg'), jpeg);
-    store.saveFrame(session.id, {
-      testerId: tester.id,
-      t: elapsedMs(tester),
-      offset: this.recordedBytes,
-      length: jpeg.length,
-    });
-    this.recordedBytes += jpeg.length;
-    tester.hasFrames = true;
   }
 }
 

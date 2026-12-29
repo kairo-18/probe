@@ -1,0 +1,4 @@
+{
+  "actions": [{ "kind": "tap", "target": "id/add" }],
+  "check": { "target": "id/items", "expected": "Items: 1" }
+}

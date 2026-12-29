@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type {
@@ -26,10 +27,50 @@ export async function runSession(context: CommandContext, targetUrl?: string) {
   if (!modelRef) throw Error('Select a model explicitly with --model. See probe models.');
 
   const { id } = await rpc('session.launch', buildLaunchInput(context, target, modelRef, settings));
+  const session = await printSessionResult(context, id);
+  if (hasFailed(session)) process.exitCode = 1;
+}
+
+export async function runAndroid(context: CommandContext, apk: string) {
+  const { rpc, options } = context;
+  const allowed = new Set(['journey', 'local-port', 'model', 'max-minutes', 'instructions', 'json', 'verify']);
+  if (Object.keys(options).some((key) => !allowed.has(key))) throw Error('Unsupported option for Android.');
+  let journey;
+  if (options.journey !== undefined) {
+    try {
+      journey = JSON.parse(await readFile(options.journey, 'utf8'));
+    } catch {
+      throw Error('Choose a readable Android journey JSON file.');
+    }
+  }
+  const { id } = await rpc('android.launch', {
+    apk: resolve(apk),
+    localPorts: parsePorts(options['local-port']),
+    journey,
+    modelRef: options.model,
+    instructions: options.instructions ?? '',
+    maxMinutes: Number(options['max-minutes'] ?? 15),
+  });
+  const session = await printSessionResult(context, id);
+  if (session.endReason !== 'completed') process.exitCode = 2;
+  else if (session.findings.length)
+    process.exitCode = session.findings.some((finding) => finding.verification === 'Verified') ? 1 : 2;
+  else process.exitCode = session.review?.length ? 2 : 0;
+}
+
+/** `--local-port 3000,8081`, or the option twice. */
+export function parsePorts(values?: string[]) {
+  const ports = values?.flatMap((value) => value.split(','));
+  if (ports?.some((port) => !/^\d{4,5}$/.test(port))) throw Error('Write local ports as --local-port 3000,8081.');
+  return ports?.map(Number);
+}
+
+async function printSessionResult(context: CommandContext, id: string) {
+  const { options } = context;
   if (!options.json) console.error('Session ' + id);
   const session = await waitForResult(context, id);
   printOutput(context, session, describeResult(session));
-  if (hasFailed(session)) process.exitCode = 1;
+  return session;
 }
 
 function chooseTarget(

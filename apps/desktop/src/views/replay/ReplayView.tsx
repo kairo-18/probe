@@ -6,6 +6,7 @@ import { Screenshot } from '../../components/Screenshot.tsx';
 import { SidePanel } from '../../components/SidePanel.tsx';
 import { TesterDetailsBar } from '../../components/TesterDetailsBar.tsx';
 import { useNow } from '../../components/useNow.ts';
+import { isAndroidSession } from '../../lib/android.ts';
 import { stageTag, stepText } from '../../lib/format.ts';
 import { indexById, isRunning, stepIndexAt } from '../../lib/select.ts';
 import { data } from '../../state/data-store.ts';
@@ -123,6 +124,7 @@ export function ReplayView({ session }: { session: SessionSummary }) {
           />
           <StepInspector
             sessionId={session.id}
+            isAndroid={isAndroidSession(session)}
             tester={tester}
             steps={steps}
             stepIndex={stepIndex}

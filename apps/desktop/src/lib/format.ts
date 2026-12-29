@@ -101,10 +101,14 @@ const END_REASONS: Record<string, string> = {
 export const reasonText = (reason: string | null): string => (reason ? (END_REASONS[reason] ?? reason) : '');
 
 /** Second line of a tester tab. */
-export function testerLine(tester: Tester): string {
+export function testerLine(tester: Tester, isAndroid = false): string {
   if (tester.status === 'running') {
-    if (!tester.now) return 'Starting the browser';
-    return tester.now.startsWith('observe') ? 'Reading the page' : capitalize(tester.now);
+    if (!tester.now) return isAndroid ? 'Starting the emulator' : 'Starting the browser';
+    return tester.now.startsWith('observe')
+      ? isAndroid
+        ? 'Reading the screen'
+        : 'Reading the page'
+      : capitalize(tester.now);
   }
   if (tester.status === 'paused') return reasonText(tester.statusReason) || 'Waiting for you to resume';
   if (tester.status === 'queued') return reasonText(tester.statusReason) || 'Starts when another tester finishes';

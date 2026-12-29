@@ -52,6 +52,8 @@ export interface DataState {
   fixAgents: FixAgentInfo[];
   harnessState: 'loading' | 'ready' | 'failed';
   harnessProblem: string;
+  /** The engine offers Android testing, an internal preview. */
+  androidEnabled: boolean;
 }
 export const DEFAULT_SETTINGS: Settings = {
   harness: null,
@@ -87,6 +89,7 @@ export const emptyData = (): DataState => ({
   fixAgents: [],
   harnessState: 'loading',
   harnessProblem: '',
+  androidEnabled: false,
 });
 
 type Comparator<T> = (a: T, b: T) => number;

@@ -15,15 +15,15 @@ export function runOutcome(session: Pick<SessionSummary, 'endReason' | 'review'>
   return { title: 'Run complete', color: 'var(--success)' };
 }
 
-/** "6 bugs, 4 verified, 7 of 10 known pages reached" */
-export function runResultText(findings: readonly Finding[], map: ExplorationMap): string {
+/** "6 bugs, 4 verified, 7 of 10 known pages reached". Without a map, as for Android, the pages are left out. */
+export function runResultText(findings: readonly Finding[], map: ExplorationMap | null): string {
   const bugs = findings.filter((finding) => finding.triage !== 'dismissed');
   const verifiedCount = bugs.filter((finding) => finding.verification === 'Verified').length;
-  const pages = countReached(map, 'page');
+  const pages = map && countReached(map, 'page');
   return [
     plural(bugs.length, 'bug'),
     ...(bugs.length ? [verifiedCount + ' verified'] : []),
-    `${pages.reached} of ${pages.known} known pages reached`,
+    ...(pages ? [`${pages.reached} of ${pages.known} known pages reached`] : []),
   ].join(', ');
 }
 

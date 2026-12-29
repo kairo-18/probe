@@ -41,6 +41,7 @@ export function verifyFindingAgain(
     finding.verificationNote = null;
   };
   const stored = store.get('findings', findingId);
+  if (stored.android) throw Error('Verify Android findings with an APK. Use probe verify <id> --apk <file>.');
   const actions = fillMaskedValues(stored, maskedValues);
   // Evaluation variants deliberately replay in parallel without modifying the original.
   const finding = otherUrl ? stored : store.updateFinding(findingId, prepare);

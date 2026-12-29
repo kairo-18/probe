@@ -4,6 +4,7 @@ import { chrome, mod } from '../bridge.ts';
 import { Icon, MoreIcon, SearchIcon, SlidersIcon } from '../components/icons.tsx';
 import { Ticks } from '../components/Ticks.tsx';
 import { useNow } from '../components/useNow.ts';
+import { isAndroidUrl } from '../lib/android.ts';
 import { plural, portOf } from '../lib/format.ts';
 import { isRunning, sessionAge, sessionClock } from '../lib/select.ts';
 import { isSessionView } from '../lib/shortcuts.ts';
@@ -109,7 +110,7 @@ function ProjectGroup({
         </button>
         <MenuButton kind="project" id={project.id} name={project.name} />
       </div>
-      {isOpen && sessions.length > 0 && <ProjectLinks projectId={project.id} />}
+      {isOpen && sessions.length > 0 && <ProjectLinks projectId={project.id} hasChecks={!isAndroidUrl(project.url)} />}
       {isOpen &&
         sessions.map((session) => (
           <SessionRow key={session.id} session={session} isCurrent={session.id === currentSessionId} />
@@ -122,7 +123,7 @@ function ProjectGroup({
 }
 
 /** Leads to what all runs of the project add up to. A failing check shows here without opening anything. */
-function ProjectLinks({ projectId }: { projectId: string }) {
+function ProjectLinks({ projectId, hasChecks }: { projectId: string; hasChecks: boolean }) {
   const openTab = useStore(ui, (state) =>
     state.view === 'project' && state.projectId === projectId ? state.projectTab : null,
   );
@@ -143,15 +144,16 @@ function ProjectLinks({ projectId }: { projectId: string }) {
   return (
     <>
       {link('bugs', 'All bugs', bugCount > 0 && <span className="m">{bugCount}</span>)}
-      {link(
-        'checks',
-        'Regression checks',
-        failingCount > 0 ? (
-          <span style={{ color: 'var(--bug)', fontSize: 12 }}>{failingCount} failing</span>
-        ) : (
-          !!overview?.checks.length && <span className="m">{overview.checks.length}</span>
-        ),
-      )}
+      {hasChecks &&
+        link(
+          'checks',
+          'Regression checks',
+          failingCount > 0 ? (
+            <span style={{ color: 'var(--bug)', fontSize: 12 }}>{failingCount} failing</span>
+          ) : (
+            !!overview?.checks.length && <span className="m">{overview.checks.length}</span>
+          ),
+        )}
     </>
   );
 }
