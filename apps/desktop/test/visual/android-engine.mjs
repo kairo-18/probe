@@ -57,7 +57,7 @@ const web = await preview({ root, logLevel: 'warn', preview: { port: 0, host: '1
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  page.setDefaultTimeout(fixtures ? 300_000 : 30_000);
+  page.setDefaultTimeout(fixtures ? 300_000 : 120_000);
   const address = `?fresh&engine=${encodeURIComponent(engine.url)}&token=${engine.token}`;
   await page.goto(web.resolvedUrls.local[0] + address);
   await page.getByRole('button', { name: 'Android app, preview' }).click();

@@ -4,7 +4,7 @@ import type { AndroidDevice, AndroidScreen } from '../device.ts';
 import { asksForPresence, controlsNamed, controlsShowing, findControl, NOT_ON_SCREEN } from './find-control.ts';
 import { isSameScreen } from './screen-changes.ts';
 import { type Clock, type ScreenWatch, settleEffect, settleLaunch, systemClock, watchForLateChange } from './settle.ts';
-import { ChangedByItself } from './unsettled.ts';
+import { ChangedByItself, NoVisibleEffect } from './unsettled.ts';
 import { untilStopped } from './until-stopped.ts';
 
 type JourneyCheck = AndroidJourney['check'];
@@ -43,6 +43,14 @@ export class AndroidRunner {
 
   act(action: AndroidAction): Promise<AndroidScreen> {
     return this.oneAtATime(async () => this.photograph(await this.actNow(action)));
+  }
+
+  /** Throws when the settled screen is no longer the one that a person would see. */
+  confirmScreen(): Promise<void> {
+    return this.oneAtATime(async () => {
+      await this.passCheckpoint();
+      await this.confirmStillSettled();
+    });
   }
 
   /** Compares the last settled screen, not a new reading that may be half way through a change. */
@@ -102,7 +110,8 @@ export class AndroidRunner {
     const steps: Step[] = [];
     let before = await this.resetNow();
     for (const action of journey.actions) {
-      const after = await this.actNow(action);
+      const after = await this.replayAction(action, before);
+      if (!after) continue;
       steps.push({ action, before, after });
       before = after;
     }
@@ -117,6 +126,20 @@ export class AndroidRunner {
       isReproduced ? compare(screen, journey.check).actual === actual : isSameScreen(before, screen),
     );
     return isReproduced;
+  }
+
+  /**
+   * Null for a swipe that left the screen as it was. At the end of a list that is all it can do, and leaving it out
+   * of the journey would hide a swipe that was lost, or one that should have refreshed the screen.
+   */
+  private async replayAction(action: AndroidAction, before: AndroidScreen) {
+    try {
+      return await this.actNow(action);
+    } catch (error) {
+      if (action.kind !== 'swipe' || !(error instanceof NoVisibleEffect)) throw error;
+      this.settled = before;
+      return null;
+    }
   }
 
   private async resetNow() {
@@ -155,8 +178,7 @@ export class AndroidRunner {
     const before = this.settledScreen();
     this.settled = null;
     const now = await this.readBeforeAction();
-    if (!isSameScreen(before, now))
-      throw new ChangedByItself('The screen changed by itself since the last action. Reset the app first.');
+    if (!isSameScreen(before, now)) throw new ChangedByItself('The screen changed by itself since the last action.');
     this.settled = before;
     return before;
   }

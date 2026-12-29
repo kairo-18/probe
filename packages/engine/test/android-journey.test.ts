@@ -354,6 +354,32 @@ test('an app that is gone before an action leaves an unknown state', async () =>
   assert.equal(phone.performed.length, 0);
 });
 
+/** Row 20 shows after a swipe, unless swipes are dead. */
+function list(isSwipeDead: boolean) {
+  const phone = new FakePhone();
+  phone.onLaunch = () => {
+    phone.nodes = [control('open', 'Open list', { clickable: true })];
+  };
+  phone.onAct = (action) => {
+    if (action.kind === 'tap') phone.nodes = [control('row', 'Row 1')];
+    else if (!isSwipeDead) phone.nodes = [control('row', 'Row 20')];
+  };
+  return phone;
+}
+
+test('a swipe without effect stays in the journey, so a build where it works is told apart', async () => {
+  const journey: AndroidJourney = {
+    actions: [
+      { kind: 'tap', target: 'open' },
+      { kind: 'swipe', direction: 'up' },
+    ],
+    check: { target: 'Row 20', expected: 'Row 20' },
+  };
+  const replay = (isSwipeDead: boolean) => runnerFor(list(isSwipeDead)).replay(journey, NOT_ON_SCREEN, 2);
+  assert.deepEqual(await replay(true), { reproduced: 2, completed: 2, note: null });
+  assert.deepEqual(await replay(false), { reproduced: 0, completed: 2, note: null });
+});
+
 test('stopping ends a replay without a result, even while the device hangs', async () => {
   const phone = cart(1);
   const run = new AbortController();

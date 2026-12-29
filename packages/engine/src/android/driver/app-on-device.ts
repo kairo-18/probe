@@ -10,7 +10,7 @@ import { confineAdb } from '../../../../../eval/android/ownership/confinement.ts
 import { adbOf, environmentOf, serialOf } from '../../../../../eval/android/ownership/side.ts';
 import { work } from '../../../../../eval/android/ownership/work.ts';
 import type { AndroidNode, AndroidScreen } from '../device.ts';
-import { DeviceError, ScreenNotReady } from './device-error.ts';
+import { APP_ENDED, DeviceError, NOT_SENT, ScreenNotReady } from './device-error.ts';
 import { findTarget } from './find-target.ts';
 import type { PreparedDevice } from './prepare-device.ts';
 import { keepAppOnly, toJpeg } from './screen-picture.ts';
@@ -80,7 +80,7 @@ export class AppOnDevice {
       return;
     }
     const [start, end] = swipePath(front.focused.box, action.direction);
-    if (isCovered(front, start)) throw new DeviceError('Something covers the app, so Probe did not swipe');
+    if (isCovered(front, start)) throw new DeviceError(`Something covers the app, ${NOT_SENT}`);
     await this.input(['swipe', ...[start.x, start.y, end.x, end.y, SWIPE_MS].map(String)]);
   }
 
@@ -90,7 +90,7 @@ export class AppOnDevice {
     const { box, enabled } = findTarget(nodes, target);
     if (!enabled) throw new DeviceError('That control is disabled');
     const point = centreOf(box);
-    if (isCovered(front, point)) throw new DeviceError('Something covers that control, so Probe did not touch it');
+    if (isCovered(front, point)) throw new DeviceError(`Something covers that control, ${NOT_SENT}`);
     await this.input(['tap', String(point.x), String(point.y)]);
   }
 
@@ -154,7 +154,7 @@ export class AppOnDevice {
     // pidof fails when it finds nothing, so the answer is made of words instead.
     const command = `pidof ${this.device.build.packageName} >/dev/null && echo running || echo ended`;
     const state = await runOnDevice(this.device.side, ['shell', command]);
-    return state === 'ended' ? new DeviceError('The app closed or crashed') : error;
+    return state === 'ended' ? new DeviceError(APP_ENDED) : error;
   }
 
   private input(words: string[]) {

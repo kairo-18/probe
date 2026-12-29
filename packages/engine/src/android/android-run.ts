@@ -13,6 +13,7 @@ import type {
 import type { HarnessSession } from '../harness/harness-adapter.ts';
 import type { SessionManagerOptions } from '../sessions/session-manager.ts';
 import { elapsedMs, setTesterStatus } from '../tester/tester-clock.ts';
+import { APP_ENDED, NOT_SENT } from './driver/device-error.ts';
 import { describeScreen } from './describe-screen.ts';
 import type { AndroidDevice, AndroidNode, AndroidScreen } from './device.ts';
 import { asksForPresence, controlsNamed, findControl, namesOf } from './journey/find-control.ts';
@@ -51,6 +52,7 @@ export class AndroidRun {
   private readonly turn = Promise.withResolvers<void>();
   private harness?: HarnessSession;
   private paused?: ReturnType<typeof Promise.withResolvers<void>>;
+  private activityBeforePause = '';
   private screen?: AndroidScreen;
   private pending?: Promise<string>;
   private checked = false;
@@ -167,7 +169,7 @@ export class AndroidRun {
 
   private async check(check: AndroidJourney['check'], title?: string) {
     await this.checkpoint();
-    if (!this.actions.length) throw Error('Perform an action before checking its result.');
+    if (!this.actions.length && !this.ignoredAction) throw Error('Perform an action before checking its result.');
     const startedAt = Date.now();
     const { actual, matches, box } = this.runner.check(check);
     if (cleanText(actual) !== actual || actual.includes('[masked]')) throw Error('Cannot record a sensitive value.');
@@ -257,6 +259,7 @@ export class AndroidRun {
       await Promise.race([this.harness.prompt(prompt).then(() => turn.promise), turn.promise]);
       await this.pending;
       if (failed) throw Error('The Android tester harness failed.');
+      if (!this.reason) await this.noteLostApp();
       if (!this.checked && !this.reason) throw Error('The Android tester finished without checking an outcome.');
     } finally {
       this.finished = true;
@@ -296,6 +299,8 @@ export class AndroidRun {
       this.finished = true;
       return 'Finished.';
     }
+    // The app can have changed or ended while the tester was thinking.
+    if (['read_screen', 'check_text', 'check_visible'].includes(name)) await this.runner.confirmScreen();
     if (name === 'check_text' || name === 'check_visible') return this.checkWhileExploring(name, args);
     if (name === 'tap') await this.perform({ kind: 'tap', ...tap.parse(args) });
     else if (name === 'type') await this.perform({ kind: 'type', ...type.parse(args) });
@@ -314,11 +319,13 @@ export class AndroidRun {
     )
       return 'Nothing was checked. Name the control by its id or description, or use check_visible for a text.';
     const { matches } = this.runner.check(check);
+    const isOnlyNoted = !!this.ignoredAction;
     const answer = await this.check(check, title);
     if (matches) return answer;
-    if (this.findingIds.length >= MAX_FINDINGS) {
+    if (isOnlyNoted) this.restarts++;
+    if (this.findingIds.length >= MAX_FINDINGS || this.restarts > MAX_RESTARTS) {
       this.finished = true;
-      return answer + ' This run has enough bugs. Finish now.';
+      return answer + ' This run has enough results. Finish now.';
     }
     await this.openApp();
     return `${answer} The app was started again with cleared data. Test something else, or finish.\n${describeScreen(this.screen!)}`;
@@ -333,30 +340,49 @@ export class AndroidRun {
     if (this.runner.isSettled) return `Nothing was done. ${reason}`;
     if (await this.canGoOn(error, failedAction))
       return `${explainFailure(error, reason)}\n${describeScreen(this.screen!)}`;
-    // Going back on the first screen leaves the app, as it should.
-    if (failedAction?.kind !== 'back') this.note(`Probe had to start the app again. ${reason}`, event);
+    // Going back on the first screen leaves the app, as it should. A crash is another matter.
+    if (failedAction?.kind !== 'back' || reason.includes(APP_ENDED))
+      this.note(`Probe had to start the app again. ${reason}`, event);
     if (++this.restarts > MAX_RESTARTS) throw error;
     await this.openApp();
-    return `${reason} The app was started again with cleared data, so earlier steps are gone.\n${describeScreen(this.screen!)}`;
+    return `${explainFailure(error, reason)} The app was started again with cleared data, so earlier steps are gone.\n${describeScreen(this.screen!)}`;
   }
 
   /** True once the screen is known again, and so is how it came about. */
   private async canGoOn(error: unknown, failedAction?: AndroidAction) {
-    const isKnownKind = [NoVisibleEffect, ChangedByItself, StillChanging].some((kind) => error instanceof kind);
+    const isKnownKind =
+      describeFailure(error).includes(NOT_SENT) ||
+      [NoVisibleEffect, ChangedByItself, StillChanging].some((kind) => error instanceof kind);
     const screen = isKnownKind && (await this.readSettledScreen());
     if (!screen) return false;
     // A late effect belongs to an action that is not in the journey, so only an unchanged screen can go on.
     if (error instanceof NoVisibleEffect && !isSameScreen(this.screen!, screen)) return false;
     if (error instanceof StillChanging && failedAction) this.actions.push(failedAction);
-    // A list that is at its end cannot be swiped further, and the screen is the same without that swipe.
-    if (error instanceof NoVisibleEffect && failedAction?.kind !== 'swipe') this.ignoredAction = failedAction;
+    if (error instanceof NoVisibleEffect) {
+      // Only a swipe can be replayed without an effect: that is what it does at the end of a list.
+      if (failedAction?.kind === 'swipe') this.actions.push(failedAction);
+      else this.ignoredAction = failedAction;
+    }
     this.screen = screen;
     return true;
   }
 
+  /** The last thing a tester did can also have ended the app. */
+  private async noteLostApp() {
+    if (!this.runner.isSettled) return;
+    try {
+      await this.runner.confirmScreen();
+    } catch (error) {
+      this.signal.throwIfAborted();
+      if (!(await this.readSettledScreen())) this.note(`The app was gone at the end. ${describeFailure(error)}`);
+    }
+  }
+
   private note(text: string, event?: ProbeEvent) {
     const step = event ? { testerId: this.tester.id, k: event.k, t: event.t } : null;
-    this.notes.push({ kind: 'blocked', text: cleanText(text), at: step });
+    const cleaned = cleanText(text);
+    if (this.notes.some((other) => other.text === cleaned)) return;
+    this.notes.push({ kind: 'blocked', text: cleaned, at: step });
   }
 
   private recordFailure(reason: string) {
@@ -390,6 +416,7 @@ export class AndroidRun {
   async pause() {
     if (this.paused || this.signal.aborted) return;
     this.paused = Promise.withResolvers<void>();
+    this.activityBeforePause = this.tester.now;
     setTesterStatus(this.tester, 'paused', 'Paused');
     this.services.store.saveSession(this.session);
   }
@@ -398,7 +425,7 @@ export class AndroidRun {
     if (!this.paused || this.signal.aborted) return;
     this.paused.resolve();
     this.paused = undefined;
-    setTesterStatus(this.tester, 'running', 'Testing Android');
+    setTesterStatus(this.tester, 'running', this.activityBeforePause || 'Testing Android');
     this.services.store.saveSession(this.session);
   }
 

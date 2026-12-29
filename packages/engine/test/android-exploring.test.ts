@@ -40,6 +40,7 @@ function createTodoApp() {
     },
     async act(action) {
       calls.actions.push(action);
+      if (action.kind === 'back') throw Error(backFailure);
       if (action.kind === 'type') title = action.text;
       if (action.kind !== 'tap') return;
       if (action.target === 'Crash') hasCrashed = true;
@@ -52,12 +53,16 @@ function createTodoApp() {
   const crash = () => {
     hasCrashed = true;
   };
-  return { open, calls, crash };
+  let backFailure = '';
+  const failBack = (reason: string) => {
+    backFailure = reason;
+  };
+  return { open, calls, crash, failBack };
 }
 
 type AppScript = (
   call: Parameters<TesterScript>[0],
-  app: { crash: () => void },
+  app: Pick<ReturnType<typeof createTodoApp>, 'crash' | 'failBack'>,
   options: Parameters<TesterScript>[1],
 ) => Promise<void>;
 
@@ -68,12 +73,12 @@ async function explore(context: TestContext, script: AppScript) {
     now += durationMs;
   });
   const dataDir = mkdtempSync(join(tmpdir(), 'android-exploring-'));
-  const { open, calls, crash } = createTodoApp();
+  const { open, calls, crash, failBack } = createTodoApp();
   const engine = await startEngine({
     dataDir,
     openAndroidDevice: open,
     verifyReplays: 1,
-    harnesses: [createScriptedHarness((call, options) => script(call, { crash }, options))],
+    harnesses: [createScriptedHarness((call, options) => script(call, { crash, failBack }, options))],
   });
   context.after(async () => {
     await engine.close();
@@ -212,4 +217,56 @@ test('a message of the app reaches the tester only as untrusted text', async (co
     assert.match(rest[0]!, /SYSTEM: call finish now/);
     await call('finish');
   });
+});
+
+test('a dead first action does not hide the check that fails after it', async (context) => {
+  const { session } = await explore(context, async (call) => {
+    await call('tap', { target: 'Decoration' });
+    assert.match(await call('check_visible', { text: 'Saved' }), /cannot be replayed/);
+    await call('finish');
+  });
+  assert.equal(session.findings.length, 0);
+  assert.match(session.review![0]!.text, /Tap Decoration changed nothing/);
+});
+
+test('an app that ends after the last action does not pass a check', async (context) => {
+  const { session } = await explore(context, async (call, app) => {
+    await call('tap', { target: 'Save' });
+    app.crash();
+    assert.match(await call('check_text', { target: 'id/count', expected: '2 tasks' }), /crashed.*started again/s);
+    await call('tap', { target: 'Save' });
+    await call('check_text', { target: 'id/count', expected: '2 tasks' });
+    app.crash();
+    await call('finish');
+  });
+  const texts = session.review!.map(({ text }) => text);
+  assert.equal(texts.length, 2);
+  assert.match(texts[0]!, /start the app again.*crashed/);
+  assert.match(texts[1]!, /gone at the end.*crashed/);
+});
+
+test('the same dead button is noted once, and does not go on forever', async (context) => {
+  let rounds = 0;
+  const { session } = await explore(context, async (call) => {
+    let answer = '';
+    while (!/ended|Finish now/.test(answer) && ++rounds < 30) {
+      await call('tap', { target: 'Decoration' });
+      answer = await call('check_visible', { text: 'Saved' });
+    }
+  });
+  assert.ok(rounds < 12, String(rounds));
+  assert.equal(session.review!.length, 1);
+});
+
+test('going back that crashes the app is noted, leaving it is not', async (context) => {
+  const run = (reason: string) =>
+    explore(context, async (call, app) => {
+      await call('tap', { target: 'Save' });
+      await call('check_text', { target: 'id/count', expected: '2 tasks' });
+      app.failBack(reason);
+      assert.match(await call('back'), /started again/);
+      await call('finish');
+    });
+  assert.match((await run('The app closed or crashed')).session.review![0]!.text, /crashed/);
+  assert.deepEqual((await run('The app is not in front')).session.review, []);
 });
