@@ -207,6 +207,42 @@ const checks: Record<string, () => Promise<void>> = {
     await page.keyboard.press('Escape');
     await action.waitFor({ state: 'hidden' });
   },
+  async 'session controls fit beside the sidebar and across compact windows'() {
+    const page = await open('&late', 1024);
+    const handle = page.getByRole('separator', { name: 'Resize timeline' });
+    const timeline = page.getByLabel('Action timeline');
+    const initial = (await timeline.boundingBox())!.width;
+    assert.equal(await handle.getAttribute('aria-valuemax'), String(initial));
+    await handle.press('ArrowRight');
+    assert.equal((await timeline.boundingBox())!.width, initial - 16);
+    const header = page.locator('main header');
+    const fits = () => header.evaluate((element) => element.scrollWidth <= element.clientWidth);
+    for (const width of [1024, 820, 480]) {
+      await page.setViewportSize({ width, height: 560 });
+      if (width < 1024) await page.getByRole('navigation').waitFor({ state: 'detached' });
+      assert.ok(await fits(), 'header at ' + width);
+      await page.getByRole('button', { name: 'Toggle timeline panel' }).click();
+      if (width === 1024) continue;
+      await page.getByRole('button', { name: /0:36/ }).first().click();
+      await page.keyboard.press('Escape');
+      const back = page.getByRole('button', { name: /Back to live/ });
+      assert.ok(await back.evaluate((button) => button.getBoundingClientRect().right <= innerWidth));
+      await back.click();
+    }
+    await mock(page, "open('probe://s1?t=91')");
+    await page.getByRole('button', { name: 'Toggle inspector panel' }).click();
+    await page.getByRole('button', { name: 'Compare before / after' }).click();
+    const inspector = page.getByLabel('Events and inspector');
+    assert.ok(
+      await inspector.evaluate((panel) => {
+        const recording = panel.previousElementSibling!;
+        return recording.scrollHeight <= recording.clientHeight;
+      }),
+    );
+    await page.getByRole('button', { name: 'Next bug' }).click();
+    await page.getByRole('button', { name: 'Close inspector' }).click();
+    await page.getByRole('button', { name: 'Compare before / after' }).waitFor();
+  },
   async 'compact map inspector closes and title remains accessible'() {
     const page = await open('&late', 480);
     await page.keyboard.press('4');
@@ -292,7 +328,14 @@ const checks: Record<string, () => Promise<void>> = {
     await page.getByRole('button', { name: 'Sign in…' }).waitFor();
     await page.keyboard.press('1');
     await setUpRerun();
-    await page.getByRole('alert').getByText('that sign-in is gone').waitFor();
+    await page
+      .getByRole('group', { name: 'Sign-in', exact: true })
+      .getByRole('alert')
+      .getByText('that sign-in is gone')
+      .waitFor();
+    await page.getByRole('button', { name: 'Sign in…' }).click();
+    await page.getByRole('button', { name: 'Save sign-in' }).click();
+    await page.getByRole('alert').waitFor({ state: 'detached' });
   },
   async 'testers are different users at the same time, and a rerun keeps who'() {
     const page = await open('&late');
@@ -328,6 +371,21 @@ const checks: Record<string, () => Promise<void>> = {
       'false',
       'false',
     ]);
+  },
+  async 'the dock fits a short window and recovers its saved height when space returns'() {
+    const page = await open('&late', 1024);
+    await page.getByRole('button', { name: 'Toggle console and network panel' }).click();
+    const divider = page.getByRole('separator', { name: 'Resize bottom panel' });
+    await divider.press('End');
+    await page.setViewportSize({ width: 1024, height: 560 });
+    await page.waitForFunction(() => {
+      const dock = document.querySelector('[aria-label="Resize bottom panel"]')?.nextElementSibling;
+      return dock && dock.getBoundingClientRect().bottom <= innerHeight + 1;
+    });
+    const compact = Number(await divider.getAttribute('aria-valuenow'));
+    assert.ok(compact >= 90 && compact < 420);
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await page.locator('[aria-label="Resize bottom panel"][aria-valuenow="420"]').waitFor();
   },
   async 'panel sizes persist, narrow windows keep the choice'() {
     const p = await open();
@@ -441,6 +499,28 @@ const checks: Record<string, () => Promise<void>> = {
     await row.getByText('Still there').waitFor();
     assert.equal(await row.count(), 1);
     assert.match((await row.textContent())!, /2 runs/);
+  },
+  async 'launch errors stay visible with the invalid input when the plan stacks below the form'() {
+    const page = await open('&late', 820);
+    await page.setViewportSize({ width: 820, height: 560 });
+    await page.keyboard.press('n');
+    await page.getByRole('button', { name: 'URL only' }).click();
+    await page.getByLabel('Application URL').fill('invalid');
+    const launch = page.getByRole('button', { name: /^Launch/ });
+    const alert = page.getByRole('alert');
+    await launch.click();
+    await alert.getByText('Enter a full URL', { exact: false }).waitFor();
+    await page.waitForFunction(() => document.activeElement?.matches('input[aria-invalid=true]'));
+    assert.ok(await alert.evaluate((node) => node.getBoundingClientRect().bottom <= innerHeight));
+    await page.getByRole('button', { name: 'New project' }).click();
+    await launch.click();
+    await alert.getByText('Name the new project.').waitFor();
+    assert.ok(await page.getByLabel('Project name').evaluate((node) => node === document.activeElement));
+    await page.keyboard.type('Ferry');
+    assert.equal(await alert.count(), 0);
+    await page.getByRole('button', { name: 'Sign in…' }).click();
+    await alert.getByText('Enter a full URL', { exact: false }).waitFor();
+    assert.ok(await page.getByLabel('App URL').evaluate((node) => node === document.activeElement));
   },
   async 'a problem in the hidden settings opens them and takes the focus'() {
     const page = await open('&late');

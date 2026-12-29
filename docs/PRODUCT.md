@@ -10,7 +10,7 @@ Probe is a local-first desktop app (macOS first) where developers launch autonom
 |---|---|
 | Everything in [FEATURES.md](FEATURES.md) | Cloud sync, accounts, team features |
 | OpenCode and PI harnesses | Codex, Claude Code, Antigravity, direct APIs as *testers* (the adapter allows them later) |
-| Chromium, viewport emulation for tablet and phone | Real devices, Firefox, WebKit, native apps |
+| Chromium, viewport emulation for tablet and phone. Offline Android builds as a [preview](#android-preview) | Real devices, Firefox, WebKit, iOS apps |
 | Apps reachable without login, with a sign-in the user saves once for each user of the app, or via pages a tester can sign in to with details in the instructions | Stored passwords, replays in which several users act, apps that keep the sign-in only in session storage |
 | macOS packaging (unsigned) | Signing, notarization, auto update |
 
@@ -25,7 +25,7 @@ Probe is a local-first desktop app (macOS first) where developers launch autonom
 | Findings shows bugs only | Above the bugs, "What limited this run" lists where testers got stuck or did not look | "0 bugs" looked the same for a clean app and a stuck run |
 | New session has no sign-in | A Sign-in section below Target, with a row for each saved user. The user comes before the role of a tester in the plan and the live tabs | Without it, bugs behind a login fail to replay and SSO is out of reach. Apps with roles need testers that are different users at the same time |
 | Verification verdict | Interrupted and Verification error appear alongside the existing verdicts, with retry available | An incomplete replay cannot establish whether a bug still occurs |
-| New session | Order: target, sign-in, instructions, model. The model is one line until **Change model**. Empty instructions offer starters. Advanced settings hold strategies, viewports and limits, and open by themselves when something in them must be corrected. The terminal command has its own disclosure. | Most sessions keep their model, and a problem in a closed section could not be found |
+| New session | Show target, sign-in, instructions and model in that order. The model is one line until **Change model**. Empty instructions offer starters. Advanced settings hold strategies, viewports and limits. Validation opens the relevant section and shows the error beside the field that receives focus. The terminal command has its own disclosure. | Most sessions keep their model. A warning beside Launch could scroll out of view when the form focused a field. |
 | Live | Start with the dock closed unless saved. Reveal new console errors for the selected tester. Name tester controls and show step counts. | Keep the recording visible and distinguish local actions from session controls |
 | Live after the run | A line on top sums up the run and leads to findings and recording. The message field is gone. Elsewhere in the app a message tells it, and in the background a system notification | A run ended without a word |
 | Stop | Asks first, for one tester and for all | It cannot be undone, and it is next to Pause |
@@ -39,7 +39,7 @@ Probe is a local-first desktop app (macOS first) where developers launch autonom
 | Findings | Filter verdicts separately from triage, highlight verified findings, and put individual export under More. Show run outcome with coverage, recording and rerun actions. | Separate confidence from severity and support recovery without launching automatically. A rerun keeps the sign-in choice, and asks for passwords again because they were never stored |
 | Replay | Show the current action, compare adjacent screenshots, solo a tester track and preview steps on hover. Diamonds mark bugs. | Connect actions with visible consequences |
 | Map | Count reached pages and scenarios apart, show the number of bugs on a page, and highlight unexplored targets. | Avoid suggesting that discovery is exhaustive |
-| Layout | Use drawers below 1024px, separate the findings list and detail when space is limited, and wrap compact session controls. Increase secondary contrast and log size in both themes. | Keep controls reachable in split windows |
+| Layout | Below 1024px, Live and Map use drawers. Replay places its inspector beside or below the recording. Separate the findings list and detail when space is limited, and wrap compact session controls. Increase secondary contrast and log size in both themes. | Keep playback and session controls reachable in split windows |
 
 ## Regression checks
 
@@ -64,3 +64,20 @@ Every run reports its own findings. The project page lists each defect once: the
 | Not in last run | The last run did not report it. It may not have looked there |
 | Gone | The latest replay, by Check fix or a regression check, no longer shows it |
 | Returned | It was gone and was seen again |
+
+## Android preview
+
+Off unless Probe starts with `PROBE_ANDROID=1`, from a source checkout. It keeps its own data folder, so recordings of web apps stay apart. Web sessions work as before.
+
+| Part | What it does |
+|---|---|
+| New session | **Platform** chooses the Android app. Give the APK, then either written steps with one check, or an AI tester with instructions. Models that are billed per use are refused, because Android runs have no budget |
+| Steps | Tap, type, swipe and back. Typing replaces what the field holds |
+| Checks | The whole text of one control, or whether a text is on the screen. Nothing else is judged |
+| AI tester | Goes on after a mistake or a bug. The app starts again with cleared data after a bug, or when its state is unknown. Up to 5 bugs in a run |
+| Live, Replay, Findings | As for the web, with frames of the app alone. No map, console or requests |
+| Verification | Each bug is replayed from cleared data, without a model. A replay that gets stuck gives no verdict |
+| **Compare another build** | Replays a bug on a rebuilt APK with the same package and signer. The recorded bug does not change |
+| Saved check | Keeps what the bug expected, and the last verdict with the digest of its build |
+
+Not there yet: apps that use the network, sign-in, several testers, physical devices, landscape and tablets, accented letters, and the packaged app. Screens with password fields, or with text that looks like an email address, card number or token, are not read or recorded.

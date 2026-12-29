@@ -21,7 +21,8 @@ export async function openSignInWindow(userName: string): Promise<void> {
   const formState = { ...form.get(), mode: effectiveTargetMode(form.get(), projects) };
   const error = targetError(formState, !!selectedProject(formState, projects));
   if (error) {
-    signIn.set({ error });
+    signIn.set({ error: '' });
+    form.set({ problem: { field: 'target', message: error } });
     return;
   }
   signIn.set({ window: 'opening', userName, error: '' });
@@ -58,7 +59,10 @@ export async function saveSignIn(): Promise<void> {
     const project = await client().call('signIn.save', {});
     rememberProject(project);
     const saved = project.signIns.toSorted((a, b) => b.savedAt - a.savedAt)[0];
-    form.set(({ unusedUserIds }) => ({ unusedUserIds: unusedUserIds.filter((id) => id !== saved?.id) }));
+    form.set(({ unusedUserIds, problem }) => ({
+      unusedUserIds: unusedUserIds.filter((id) => id !== saved?.id),
+      problem: problem?.field === 'signIn' ? null : problem,
+    }));
     signIn.set({ window: 'closed' });
   } catch (failure) {
     // The window stays open while there is something left to do in it.

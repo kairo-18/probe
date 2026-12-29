@@ -1,3 +1,4 @@
+import type { OpenAndroidDevice } from '../android/device.ts';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { Settings } from '@probe/contract';
@@ -18,6 +19,7 @@ import { createRpc } from './rpc-handlers.ts';
 
 export interface EngineOptions {
   dataDir: string;
+  openAndroidDevice?: OpenAndroidDevice;
   port?: number;
   /** Clients authenticate with this. Random when left out. */
   token?: string;
@@ -29,7 +31,8 @@ export interface EngineOptions {
 }
 
 export function defaultDataDir() {
-  return process.env.PROBE_DATA_DIR || join(homedir(), 'Library/Application Support/Probe');
+  const folder = process.env.PROBE_ANDROID === '1' ? 'Probe Android Preview' : 'Probe';
+  return process.env.PROBE_DATA_DIR || join(homedir(), 'Library/Application Support', folder);
 }
 
 /** Creates the engine's parts, connects them and starts serving. */
@@ -60,6 +63,7 @@ export async function startEngine(options: EngineOptions) {
     isSessionActive: (sessionId) => sessions.isActive(sessionId),
   });
   const sessions = new SessionManager({
+    openAndroidDevice: options.openAndroidDevice,
     store,
     harnesses,
     projectServers,

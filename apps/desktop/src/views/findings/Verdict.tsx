@@ -8,7 +8,7 @@ export function VerdictNote({ finding }: { finding: Finding }) {
     return (
       <div className="callout" style={{ borderColor: 'var(--success)' }}>
         <b className="verified">No longer reproduces.</b> Every replay ran the original steps to the end, and the bug
-        did not show. Save a regression check under More to notice if it returns.
+        did not show.{!finding.android && ' Save a regression check under More to notice if it returns.'}
       </div>
     );
   if (verification === 'Not verified' && wasVerified)

@@ -3,6 +3,7 @@ import type { Finding } from '@probe/contract';
 import { FindingScreenshot } from '../../components/FindingScreenshot.tsx';
 import { formatClock, sentToText, SEVERITY_COLOR } from '../../lib/format.ts';
 import { ui } from '../../state/ui.ts';
+import { AndroidComparison } from './AndroidComparison.tsx';
 import { FindingActions } from './FindingActions.tsx';
 import { FindingEvidence } from './FindingEvidence.tsx';
 import { isGoodNews, VerdictNote } from './Verdict.tsx';
@@ -64,6 +65,7 @@ export function FindingDetail({ finding }: { finding: Finding }) {
         </h2>
         <VerdictNote finding={finding} />
         <FindingActions finding={finding} />
+        <AndroidComparison finding={finding} />
         {finding.regression && (
           <span style={{ overflowWrap: 'anywhere', color: 'var(--tx2)' }}>
             Regression check: {finding.regression.lastRun?.status ?? 'Not run'} · Expect “

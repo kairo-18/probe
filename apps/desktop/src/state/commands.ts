@@ -1,9 +1,10 @@
 import type { Finding, MapNode, Project, SessionSummary } from '@probe/contract';
+import { isAndroidSession, isAndroidUrl } from '../lib/android.ts';
 import type { Command } from '../lib/commands.ts';
 import { bySeverity, isActive } from '../lib/select.ts';
 import { exportAll } from './finding-dialogs.ts';
 import { openFinding, openProject, selectSession, showView } from './navigation.ts';
-import { prepareRetry } from './form.ts';
+import { prepareRetry } from './new-session.ts';
 import { switchTheme } from './settings.ts';
 import { askToStop, togglePauseAll } from './testers.ts';
 import { ui } from './ui.ts';
@@ -30,7 +31,7 @@ export function listCommands({ session, findings, pages, sessions, projects }: C
       name: 'Bug: ' + title,
       run: () => void openFinding(id, sessionId),
     })),
-    ...pages.map(({ id, name, path }) => ({
+    ...(session && isAndroidSession(session) ? [] : pages).map(({ id, name, path }) => ({
       id: 'page-' + id,
       name: `Page: ${name} ${path}`,
       run: () => showView('map', { selectedNodeId: id, showRightPanelWhenNarrow: true }),
@@ -43,23 +44,28 @@ export function listCommands({ session, findings, pages, sessions, projects }: C
 function sessionCommands(session: SessionSummary): Command[] {
   const { id } = session;
   const isInProgress = isActive(session);
+  const isWeb = !isAndroidSession(session);
   return [
     { id: 'live', name: 'Go to Live', shortcut: '1', run: () => showView('live') },
     { id: 'replay', name: 'Go to Replay', shortcut: '2', run: () => showView('replay') },
     { id: 'findings', name: 'Go to Findings', shortcut: '3', run: () => showView('findings') },
-    { id: 'map', name: 'Go to Map', shortcut: '4', run: () => showView('map') },
+    ...(isWeb ? [{ id: 'map', name: 'Go to Map', shortcut: '4', run: () => showView('map') }] : []),
     ...(isInProgress
       ? [
           { id: 'pause', name: 'Pause or resume all testers', shortcut: 'Space', run: togglePauseAll },
           { id: 'stop', name: 'Stop all testers', run: () => askToStop() },
         ]
       : []),
-    {
-      id: 'grid',
-      name: 'Show all testers side by side',
-      shortcut: 'G',
-      run: () => showView('live', { showAllTesters: true }),
-    },
+    ...(isWeb
+      ? [
+          {
+            id: 'grid',
+            name: 'Show all testers side by side',
+            shortcut: 'G',
+            run: () => showView('live', { showAllTesters: true }),
+          },
+        ]
+      : []),
     { id: 'export', name: 'Export all bugs', run: exportAll },
     { id: 'rerun', name: 'Set up rerun of this session', run: () => prepareRetry(session) },
     { id: 'rename', name: 'Rename this session', run: () => ui.set({ dialog: { mode: 'rename', id } }) },
@@ -69,8 +75,10 @@ function sessionCommands(session: SessionSummary): Command[] {
   ];
 }
 
-const projectCommands = ({ id, name }: Project): Command[] => [
+const projectCommands = ({ id, name, url }: Project): Command[] => [
   { id: 'bugs-' + id, name: 'All bugs in ' + name, run: () => openProject(id, 'bugs') },
-  { id: 'checks-' + id, name: 'Regression checks in ' + name, run: () => openProject(id, 'checks') },
+  ...(isAndroidUrl(url)
+    ? []
+    : [{ id: 'checks-' + id, name: 'Regression checks in ' + name, run: () => openProject(id, 'checks') }]),
   { id: 'edit-' + id, name: 'Edit project ' + name, run: () => ui.set({ dialog: { mode: 'project', id } }) },
 ];

@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ConsoleEntry, NetworkEntry, Tester } from '@probe/contract';
 import { Resizer } from '../../components/Resizer.tsx';
 import { useTabs } from '../../components/useTabs.ts';
@@ -6,9 +6,10 @@ import { useVirtualRows } from '../../components/useVirtualRows.ts';
 import { VirtualList } from '../../components/VirtualList.tsx';
 import { consoleLevelColor, formatClock, requestStatusColor, requestStatusText } from '../../lib/format.ts';
 import { useStore } from '../../state/store.ts';
-import { ui } from '../../state/ui.ts';
+import { PANEL_LIMITS, ui } from '../../state/ui.ts';
 
 const ROW_HEIGHT = 26;
+const MIN_STAGE_HEIGHT = 160;
 const TAB_IDS = ['console', 'network'] as const;
 const NETWORK_COLUMNS = [
   { name: 'Time', width: '8%' },
@@ -29,6 +30,20 @@ interface ActivityDockProps {
 
 /** Console and network of the selected tester's browser, below the stage. */
 export function ActivityDock({ tester, consoleEntries, requests, upToStep }: ActivityDockProps) {
+  const dock = useRef<HTMLDivElement>(null);
+  const [maxHeight, setMaxHeight] = useState(PANEL_LIMITS.dockHeight.max);
+  // The toolbar and run summary wrap independently of the window height.
+  useLayoutEffect(() => {
+    const area = dock.current!.parentElement!;
+    const measure = () => {
+      const available = area.clientHeight - MIN_STAGE_HEIGHT - 1;
+      setMaxHeight(Math.max(PANEL_LIMITS.dockHeight.min, available));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(area);
+    return () => observer.disconnect();
+  }, []);
   const height = useStore(ui, (state) => state.dockHeight);
   const selectedTab = useStore(ui, (state) => state.dockTab);
   const tabs = useTabs(TAB_IDS, selectedTab, (dockTab) => ui.set({ dockTab }), 'dock');
@@ -44,10 +59,12 @@ export function ActivityDock({ tester, consoleEntries, requests, upToStep }: Act
   };
   return (
     <>
-      <Resizer size="dockHeight" label="Resize bottom panel" />
+      <Resizer size="dockHeight" label="Resize bottom panel" maxSize={maxHeight} />
       <div
+        ref={dock}
         style={{
           height,
+          maxHeight,
           flex: 'none',
           borderTop: '1px solid var(--line)',
           display: 'flex',

@@ -2,7 +2,7 @@ import { type KeyboardEvent, useEffect, useRef } from 'react';
 import type { Project, SessionSummary } from '@probe/contract';
 import { isActive } from '../lib/select.ts';
 import { data } from '../state/data-store.ts';
-import { prepareRetry, startSessionFor } from '../state/form.ts';
+import { prepareRetry, startSessionFor } from '../state/new-session.ts';
 import { useStore } from '../state/store.ts';
 import { type SidebarMenu as Menu, ui } from '../state/ui.ts';
 

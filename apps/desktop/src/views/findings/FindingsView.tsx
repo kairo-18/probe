@@ -1,9 +1,10 @@
 import type { SessionSummary } from '@probe/contract';
 import { SegmentedControl } from '../../components/controls.tsx';
+import { followsWrittenSteps, isAndroidSession } from '../../lib/android.ts';
 import { plural } from '../../lib/format.ts';
 import { runOutcome } from '../../lib/run-outcome.ts';
 import { countFindings, type FindingFilter, isActive } from '../../lib/select.ts';
-import { prepareRetry } from '../../state/form.ts';
+import { prepareRetry } from '../../state/new-session.ts';
 import { showView } from '../../state/navigation.ts';
 import { isCompactFindings, visibleFindings } from '../../state/selection.ts';
 import { data } from '../../state/data-store.ts';
@@ -20,7 +21,16 @@ const FILTERS: { id: FindingFilter; name: string }[] = [
   { id: 'dismissed', name: 'Dismissed' },
 ];
 
+/** A run that did not get to its check says nothing about the app. */
+function noAndroidBugsText(session: SessionSummary): string {
+  if (session.endReason !== 'completed') return 'This run ended early, so it does not show whether the app works.';
+  return followsWrittenSteps(session)
+    ? 'The check passed: the screen showed the expected text.'
+    : 'No bugs found. The recording shows what was tested.';
+}
+
 export function FindingsView({ session }: { session: SessionSummary }) {
+  const isAndroid = isAndroidSession(session);
   const allFindings = useStore(data, (state) => state.details[session.id]!.findings);
   const filter = useStore(ui, (state) => state.findingFilter);
   const selectedId = useStore(ui, (state) => state.selectedFindingId);
@@ -39,6 +49,7 @@ export function FindingsView({ session }: { session: SessionSummary }) {
     if (allFindings.length) return filter === 'open' ? 'Every bug has been reviewed.' : 'Nothing here yet.';
     if (isActive(session)) return 'No bugs found yet. They appear here as soon as testers report them.';
     if (reviewNotes.length) return 'No bugs found, but this run had gaps.';
+    if (isAndroid) return noAndroidBugsText(session);
     return 'No bugs found. The recording and the map show what was tested.';
   };
   return (
@@ -125,9 +136,11 @@ export function FindingsView({ session }: { session: SessionSummary }) {
                 </strong>
                 {reviewNotes.length > 0 && <SessionReview notes={reviewNotes} />}
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  <button className="b" onClick={() => showView('map')}>
-                    View coverage
-                  </button>
+                  {!isAndroid && (
+                    <button className="b" onClick={() => showView('map')}>
+                      View coverage
+                    </button>
+                  )}
                   <button className="b" onClick={() => showView('replay')}>
                     Watch recording
                   </button>

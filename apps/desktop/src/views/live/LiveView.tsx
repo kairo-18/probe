@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type { SessionSummary } from '@probe/contract';
 import { useNow } from '../../components/useNow.ts';
 import { useTabs } from '../../components/useTabs.ts';
+import { isAndroidSession } from '../../lib/android.ts';
 import { canRun } from '../../lib/format.ts';
 import { indexById, isActive, isRunning, sessionClock } from '../../lib/select.ts';
 import { data } from '../../state/data-store.ts';
@@ -21,12 +22,13 @@ const SHORTEST_STRIP_MS = 150_000;
 
 /** What the testers do right now, or at a pinned step. */
 export function LiveView({ session }: { session: SessionSummary }) {
+  const isAndroid = isAndroidSession(session);
   const detail = useStore(data, (state) => state.details[session.id])!;
   const { testerIndex, pinnedStep, showAllTesters, showDock, showTimeline } = useStore(ui, (state) => ({
     testerIndex: Math.min(state.testerIndex, session.testers.length - 1),
     pinnedStep: state.pinnedStep,
-    showAllTesters: state.showAllTesters,
-    showDock: isDockOpen(state),
+    showAllTesters: state.showAllTesters && !isAndroid,
+    showDock: isDockOpen(state) && !isAndroid,
     showTimeline: isRightPanelOpen(state),
   }));
   const now = useNow(isRunning(session));
@@ -58,6 +60,7 @@ export function LiveView({ session }: { session: SessionSummary }) {
             <TesterTab
               key={candidate.id}
               tester={candidate}
+              isAndroid={isAndroid}
               stripMs={stripMs}
               steps={detail.events[candidate.id] ?? NONE}
               findings={findings}
@@ -68,49 +71,50 @@ export function LiveView({ session }: { session: SessionSummary }) {
         </div>
         <LiveToolbar session={session} tester={tester} step={step} />
         {canRun(tester) && !showAllTesters && pinnedStep === null && (
-          <ActivityLine tester={tester} lastStep={steps[lastStep]} />
+          <ActivityLine session={session} tester={tester} lastStep={steps[lastStep]} />
         )}
-        <div
-          {...tabs.panel}
-          style={{
-            flex: 1,
-            minHeight: 160,
-            background: 'var(--well)',
-            padding: 14,
-            display: 'flex',
-            gap: 12,
-            position: 'relative',
-          }}
-        >
-          {showAllTesters ? (
-            <AllTestersStage
-              session={session}
-              selectedIndex={testerIndex}
-              stepsByTester={detail.events}
-              findings={findings}
-            />
-          ) : (
-            <div key={tester.id} style={{ flex: 1, minWidth: 0 }}>
-              <TesterStage
+        <div {...tabs.panel} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+          <div
+            style={{
+              flex: 1,
+              minHeight: 0,
+              background: 'var(--well)',
+              padding: 14,
+              display: 'flex',
+              gap: 12,
+              position: 'relative',
+            }}
+          >
+            {showAllTesters ? (
+              <AllTestersStage
                 session={session}
-                tester={tester}
-                step={step}
-                finding={findings.get(step?.findingId ?? '')}
-                lastPointed={steps.findLast((candidate) => candidate.pointer)}
-                isPinned={pinnedStep !== null}
-                showTag
+                selectedIndex={testerIndex}
+                stepsByTester={detail.events}
+                findings={findings}
               />
-            </div>
+            ) : (
+              <div key={tester.id} style={{ flex: 1, minWidth: 0 }}>
+                <TesterStage
+                  session={session}
+                  tester={tester}
+                  step={step}
+                  finding={findings.get(step?.findingId ?? '')}
+                  lastPointed={steps.findLast((candidate) => candidate.pointer)}
+                  isPinned={pinnedStep !== null}
+                  showTag
+                />
+              </div>
+            )}
+          </div>
+          {showDock && (
+            <ActivityDock
+              tester={tester}
+              consoleEntries={detail.console[tester.id] ?? NONE}
+              requests={detail.network[tester.id] ?? NONE}
+              upToStep={shownStepNumber}
+            />
           )}
         </div>
-        {showDock && (
-          <ActivityDock
-            tester={tester}
-            consoleEntries={detail.console[tester.id] ?? NONE}
-            requests={detail.network[tester.id] ?? NONE}
-            upToStep={shownStepNumber}
-          />
-        )}
       </div>
       {showTimeline && (
         <TimelinePanel session={session} tester={tester} steps={steps} findings={findings} steers={steers} />

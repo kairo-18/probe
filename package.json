@@ -14,7 +14,8 @@
     "lint": "oxlint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "pnpm -r test",
+    "test": "pnpm -r test && pnpm test:android",
+    "test:android": "node --test 'eval/android/test/*.test.ts'",
     "skerry": "node fixtures/skerry/server.mjs",
     "probe": "node packages/engine/src/cli.ts",
     "eval": "node eval/run.ts"

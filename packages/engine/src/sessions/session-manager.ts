@@ -1,3 +1,5 @@
+import { AndroidSessions } from '../android/android-sessions.ts';
+import type { OpenAndroidDevice } from '../android/device.ts';
 import type { Browser } from 'playwright-core';
 import type {
   Finding,
@@ -25,6 +27,7 @@ import { TesterStartQueue } from './tester-start-queue.ts';
 
 export interface SessionManagerOptions {
   store: Store;
+  openAndroidDevice?: OpenAndroidDevice;
   harnesses: HarnessRegistry;
   projectServers: ProjectServers;
   signIns: SavedSignIns;
@@ -40,12 +43,14 @@ export interface SessionManagerOptions {
 
 /** Plans and launches sessions, and finds the testers that are active in this engine. */
 export class SessionManager {
+  readonly android: AndroidSessions;
   private readonly options: SessionManagerOptions;
   private readonly activeSessions = new Map<string, ActiveSession>();
   private readonly startQueue: TesterStartQueue;
 
   constructor(options: SessionManagerOptions) {
     this.options = options;
+    this.android = new AndroidSessions(options);
     this.startQueue = new TesterStartQueue(options.shutdown);
   }
 
@@ -95,15 +100,19 @@ export class SessionManager {
   }
 
   isActive(sessionId: string) {
-    return this.activeSessions.has(sessionId);
+    return this.android.active?.session.id === sessionId || this.activeSessions.has(sessionId);
   }
 
   usesProject(projectId: string) {
-    return [...this.activeSessions.values()].some(({ session }) => session.projectId === projectId);
+    return (
+      this.android.active?.session.projectId === projectId ||
+      [...this.activeSessions.values()].some(({ session }) => session.projectId === projectId)
+    );
   }
 
   /** The live session while its testers run, otherwise the stored copy. */
   getSession(sessionId: string) {
+    if (this.android.active?.session.id === sessionId) return this.android.active.session;
     return this.activeSessions.get(sessionId)?.session ?? this.options.store.get('sessions', sessionId);
   }
 
@@ -117,18 +126,25 @@ export class SessionManager {
 
   /** The testers of an active session, or the one with this id. Throws when there are none. */
   selectRuns(sessionId: string, testerId?: string) {
-    const runs = this.activeSessions.get(sessionId)?.runs ?? [];
+    const android = this.android.active;
+    const runs = android?.session.id === sessionId ? [android] : (this.activeSessions.get(sessionId)?.runs ?? []);
     const selected = runs.filter((run) => !testerId || run.tester.id === testerId);
     if (!selected.length) throw Error('Tester not active in this engine');
     return selected;
   }
 
   findRunByMcpPath(path: string) {
+    const active = this.android.active;
+    if (active && path === '/mcp/' + active.mcpToken) return active;
     return this.allRuns().find((run) => path === '/mcp/' + run.mcpToken);
   }
 
   async stopAll() {
-    await Promise.allSettled(this.allRuns().map((run) => run.stop('user-stopped')));
+    await Promise.allSettled([
+      this.android.active?.stop('user-stopped'),
+      this.android.settled(),
+      ...this.allRuns().map((run) => run.stop('user-stopped')),
+    ]);
   }
 
   /** Waits for testers that were still starting when they were stopped. */

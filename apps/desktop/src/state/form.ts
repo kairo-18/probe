@@ -17,6 +17,7 @@ import {
   maskedTextError,
   usersProblem,
 } from '../lib/plan.ts';
+import { isAndroidUrl, packageOf } from '../lib/android.ts';
 import { defaultModel, findModel } from '../lib/models.ts';
 import { data } from './data-store.ts';
 import { selectSession, showView } from './navigation.ts';
@@ -24,6 +25,8 @@ import { createStore } from './store.ts';
 import { showToast, ui } from './ui.ts';
 
 export interface FormState extends FormValues {
+  /** Offered only when the engine has Android testing. */
+  platform: 'web' | 'android';
   /** null = follow the saved default until the user moves the slider. */
   testerCount: number | null;
   budgetUsd: number | null;
@@ -43,6 +46,7 @@ export interface FormState extends FormValues {
 
 /** Lives outside the view: the form keeps its values after launch. */
 export const form = createStore<FormState>({
+  platform: 'web',
   mode: 'project',
   projectId: '',
   url: 'http://localhost:3000',
@@ -83,7 +87,9 @@ export function signInProject(formState: FormState, projects: readonly Project[]
   if (mode === 'project') return selectedProject(formState, projects);
   if (mode === 'create') return undefined;
   const origin = originOf(formState.url);
-  return projects.find((project) => project.kind === 'url' && origin && originOf(project.url) === origin);
+  return projects.find(
+    (project) => project.kind === 'url' && !isAndroidUrl(project.url) && origin && originOf(project.url) === origin,
+  );
 }
 
 /** The saved users that testers will be. */
@@ -131,31 +137,42 @@ export function toLaunchInput(formState: FormState): LaunchInput {
 }
 
 /** Opens the form on a project. A bare address is not in the project list: its URL is filled in. */
-export function startSessionFor({ id, kind, url }: Project): void {
-  editForm(kind === 'project' ? { mode: 'project', projectId: id } : { mode: 'url', url });
+export function startWebSession({ id, kind, url }: Project): void {
+  editForm({ platform: 'web', ...(kind === 'project' ? { mode: 'project', projectId: id } : { mode: 'url', url }) });
   showView('new');
 }
 
-export function prepareRetry(session: SessionSummary): void {
-  const { projects, harnesses, harnessState } = data.get();
-  if (harnessState === 'loading') return showToast('Still checking models. Try again when detection finishes.');
+/** Picks the model of an earlier run, or says why it cannot be used. */
+export function chooseModelOf(session: SessionSummary): boolean {
+  const { harnesses, harnessState } = data.get();
+  if (harnessState === 'loading') {
+    showToast('Still checking models. Try again when detection finishes.');
+    return false;
+  }
   const model = findModel(harnesses, session.modelRef);
-  if (model?.policy === 'blocked')
-    return showToast('The original model is blocked by policy. This run cannot be repeated.');
+  if (model?.policy === 'blocked') {
+    showToast('The original model is blocked by policy. This run cannot be repeated.');
+    return false;
+  }
   if (!model || !harnesses.some((harness) => harness.id === model.harness && harness.status === 'ready')) {
     showToast('Reconnect the original model in Settings before rerunning.');
     showView('settings', { settingsTab: 'agentClis' });
-    return;
+    return false;
   }
+  editForm({ modelRef: model.ref, harness: model.harness, modelFilter: '' });
+  return true;
+}
+
+export function prepareWebRetry(session: SessionSummary): void {
+  if (!chooseModelOf(session)) return;
+  const { projects } = data.get();
   editForm({
+    platform: 'web',
     mode: selectableProjects(projects).some((project) => project.id === session.projectId) ? 'project' : 'url',
     projectId: session.projectId,
     url: session.targetUrl,
     instructions: session.instructions,
     unusedUserIds: [],
-    modelRef: model.ref,
-    harness: model.harness,
-    modelFilter: '',
     strategies: session.strategies,
     viewports: session.viewports,
     testerCount: Math.max(1, Math.min(6, session.testers.length)),
@@ -179,7 +196,7 @@ function retryProblem(formState: FormState, usersOfRun: Set<string>): FormProble
   const missing = [...usersOfRun].filter((name) => !savedUsers.includes(name));
   if (missing.length)
     return {
-      field: null,
+      field: 'signIn',
       message: `The original run was signed in as ${missing.join(', ')}, but that sign-in is gone. Sign in again, or launch without it.`,
     };
   const message = maskedTextError(formState.instructions);
@@ -214,7 +231,7 @@ export async function launchSession(): Promise<void> {
 }
 
 /** The engine's push can arrive before the answer: the session is then in the list already. */
-function showLaunchedSession(session: SessionSummary): void {
+export function showLaunchedSession(session: SessionSummary): void {
   data.set(({ sessions }) =>
     sessions.some((known) => known.id === session.id)
       ? {}
@@ -222,5 +239,6 @@ function showLaunchedSession(session: SessionSummary): void {
   );
   ui.set((state) => ({ expandedProjects: { ...state.expandedProjects, [session.projectId]: true } }));
   selectSession(session.id, 'live', { showAllTesters: false, selectedFindingId: null, findingFilter: 'open' });
-  showToast(launchedText(session.testers.length, session.targetUrl));
+  const target = isAndroidUrl(session.targetUrl) ? packageOf(session.targetUrl) : session.targetUrl;
+  showToast(launchedText(session.testers.length, target));
 }

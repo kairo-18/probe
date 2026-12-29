@@ -6,6 +6,7 @@ export interface ProbeBridge {
   onEngine(listener: (address: { url: string; token: string }) => void): void;
   chooseFolder(): Promise<string | null>;
   chooseFile(): Promise<string | null>;
+  chooseApk(): Promise<string | null>;
   copy(text: string): Promise<void>;
   reveal(path: string): Promise<void>;
   notify(notification: { title: string; body: string; findingId?: string; sessionId?: string }): void;

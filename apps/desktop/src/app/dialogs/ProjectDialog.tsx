@@ -3,6 +3,7 @@ import type { Project } from '@probe/contract';
 import { client, messageOf } from '../../api/client.ts';
 import { FolderField } from '../../components/FolderField.tsx';
 import { ModalOverlay } from '../../components/ModalOverlay.tsx';
+import { isAndroidUrl } from '../../lib/android.ts';
 import { data } from '../../state/data-store.ts';
 import { closeDialog } from '../../state/finding-dialogs.ts';
 import { useStore } from '../../state/store.ts';
@@ -23,6 +24,8 @@ export function ProjectDialog({ id }: { id: string }) {
 
 function ProjectForm({ project }: { project: Project }) {
   const { id } = project;
+  /** The app is known by its package and signer, so only the name can change. */
+  const isAndroid = isAndroidUrl(project.url);
   const [values, setValues] = useState<ProjectValues>({
     name: project.name,
     path: project.path ?? '',
@@ -44,10 +47,10 @@ function ProjectForm({ project }: { project: Project }) {
 
   const save = (event: FormEvent) => {
     event.preventDefault();
-    const problem = findProblem(values);
+    const problem = findProblem(values, isAndroid);
     if (problem) return setError(problem);
     client()
-      .call('project.update', { id, patch: toPatch(values) })
+      .call('project.update', { id, patch: isAndroid ? { name: values.name.trim() } : toPatch(values) })
       .then((saved) => {
         data.set(({ projects }) => ({
           projects: projects.map((candidate) => (candidate.id === id ? saved : candidate)),
@@ -77,15 +80,19 @@ function ProjectForm({ project }: { project: Project }) {
             Project name
             <input data-focus className="in" {...inputProps('name')} />
           </label>
-          <FolderField value={values.path} onChange={(path) => setValues({ ...values, path })} />
-          <label className="lb">
-            Start command
-            <input className="in m" {...inputProps('startCommand')} />
-          </label>
-          <label className="lb">
-            App URL
-            <input className="in m" {...inputProps('url')} />
-          </label>
+          {!isAndroid && (
+            <>
+              <FolderField value={values.path} onChange={(path) => setValues({ ...values, path })} />
+              <label className="lb">
+                Start command
+                <input className="in m" {...inputProps('startCommand')} />
+              </label>
+              <label className="lb">
+                App URL
+                <input className="in m" {...inputProps('url')} />
+              </label>
+            </>
+          )}
         </div>
         {error && (
           <div role="alert" style={{ color: 'var(--warn)' }}>
@@ -116,9 +123,9 @@ function ProjectForm({ project }: { project: Project }) {
   );
 }
 
-function findProblem({ name, url }: ProjectValues): string {
+function findProblem({ name, url }: ProjectValues, isAndroid: boolean): string {
   if (!name.trim()) return 'Name the project.';
-  if (!/^https?:\/\/[^\s/]+/.test(url.trim())) return 'Enter a full URL, such as http://localhost:3000.';
+  if (!isAndroid && !/^https?:\/\/[^\s/]+/.test(url.trim())) return 'Enter a full URL, such as http://localhost:3000.';
   return '';
 }
 

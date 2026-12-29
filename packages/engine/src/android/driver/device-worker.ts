@@ -1,0 +1,118 @@
+// The only process that touches Android. Started by worker-link.ts, and does one thing at a time.
+// `work` of the G1 tools is shared by a whole process, which is one reason why each device has a process of its own.
+import type { Writable } from 'node:stream';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { findStranger } from '../../../../../eval/android/ownership/preflight.ts';
+import { createServer } from 'node:net';
+import { once } from 'node:events';
+import { createRunFolder } from '../../../../../eval/android/ownership/run-folder.ts';
+import { startWatchdog, waitForCleanup } from '../../../../../eval/android/ownership/watchdog.ts';
+import { work } from '../../../../../eval/android/ownership/work.ts';
+import { SetupError } from '../../../../../eval/android/setup-error.ts';
+import { AppOnDevice } from './app-on-device.ts';
+import { DeviceError } from './device-error.ts';
+import type { FromWorker, ToWorker, WorkerRequest } from './messages.ts';
+import { prepareDevice } from './prepare-device.ts';
+
+const LOOK_AROUND_MS = 3000;
+const SETTLE_MS = 5000;
+
+const isDebugging = process.env.PROBE_ANDROID_DEBUG === '1';
+let step = 'starting';
+let app: AppOnDevice | null = null;
+let watchdog: { pipe: Writable; reportFile: string } | null = null;
+let queue: Promise<void> = Promise.resolve();
+let isStopping = false;
+
+process.on('message', (message: ToWorker) => {
+  if (message === 'stop') void stop();
+  else queue = queue.then(() => answer(message));
+});
+// The engine is gone. Without it nobody would ask for a stop.
+process.on('disconnect', () => void stop());
+// Ctrl-C reaches the whole group of the terminal. The engine decides, and its end is noticed above.
+process.on('SIGINT', () => {});
+
+async function answer(request: WorkerRequest) {
+  try {
+    work.signal.throwIfAborted();
+    send({ id: request.id, value: await perform(request) });
+  } catch (error) {
+    if (isDebugging) console.error(`[android] failed while ${step}:`, error);
+    send({ id: request.id, error: explain(error) });
+  }
+}
+
+async function perform(request: WorkerRequest) {
+  if (request.method === 'open') return open(request.input.apk);
+  if (!app) throw new DeviceError('The Android device is not open');
+  enterStep(`doing "${request.method}"`);
+  if (request.method === 'act') {
+    await app.act(request.input);
+    return null;
+  }
+  const { nodes, jpeg } = await (request.method === 'reset' ? app.reset() : app.read(request.input));
+  return { nodes, ...(jpeg ? { jpegBase64: jpeg.toString('base64') } : {}) };
+}
+
+async function open(apk: string) {
+  if (watchdog) throw new DeviceError('The Android device was opened before');
+  // The OS releases the lease on worker exit, including crashes. Never connect to the previous owner.
+  const lease = createServer((socket) => socket.destroy());
+  lease.listen({ host: '127.0.0.1', port: 16119, exclusive: true });
+  await once(lease, 'listening').catch(() => {
+    throw new DeviceError('Android is busy. Close any other Probe Android run first.');
+  });
+  const runFolder = await createRunFolder();
+  const reportFile = `${runFolder}.cleanup.json`;
+  watchdog = { ...startWatchdog(runFolder, reportFile), reportFile };
+  send({ reportFile });
+  const { ANDROID_HOME: sdk = '', JAVA_HOME: javaHome = '' } = process.env;
+  const watchForStrangers = () => void giveUpBesideStrangers(runFolder);
+  const prepared = await prepareDevice({ runFolder, apk, sdk, javaHome }, { enterStep, giveUp, watchForStrangers });
+  app = new AppOnDevice(prepared);
+  return prepared.build;
+}
+
+/** Someone may start Android Studio or an emulator meanwhile. A look that fails counts as one. */
+async function giveUpBesideStrangers(runFolder: string) {
+  while (!work.signal.aborted) {
+    if (await findStranger(runFolder).catch(() => true)) {
+      giveUp(new DeviceError('Android Studio or another Android tool was started, so Probe closed its emulator'));
+    }
+    await sleep(LOOK_AROUND_MS);
+  }
+}
+
+/** Ends whatever is running and refuses everything after it. The first reason counts. */
+function giveUp(reason: DeviceError) {
+  work.abort(reason);
+}
+
+/** Nothing new may start once the watchdog looks for what is left. */
+async function stop() {
+  if (isStopping) return;
+  isStopping = true;
+  giveUp(new DeviceError('The Android device was closed'));
+  await Promise.race([queue, sleep(SETTLE_MS)]);
+  watchdog?.pipe.end();
+  // Otherwise the engine waits for the report and removes it.
+  if (watchdog && !process.connected) await waitForCleanup(watchdog.reportFile);
+  process.exit();
+}
+
+/** Tool output can hold paths and app text, so anything unexpected is reduced to the step it happened in. */
+function explain(error: unknown) {
+  const cause = work.signal.aborted ? work.signal.reason : error;
+  if (cause instanceof DeviceError || cause instanceof SetupError) return cause.message;
+  return `Android failed while ${step}`;
+}
+
+function enterStep(name: string) {
+  step = name;
+  if (isDebugging) console.error(`[android] ${new Date().toISOString()} ${name}`);
+}
+
+function send(message: FromWorker) {
+  if (process.connected) process.send?.(message, () => {});
+}

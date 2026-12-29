@@ -1,0 +1,17 @@
+// Compiles native code with an NDK that is already installed, for hosts without the one a project names.
+// It changes the toolchain only: no file of the app is edited. Used with PROBE_INSTALLED_NDK=<version>.
+def installedNdk = System.getenv('PROBE_INSTALLED_NDK')
+if (!installedNdk) return
+
+gradle.beforeProject { project ->
+    ['com.android.application', 'com.android.library'].each { pluginId ->
+        project.plugins.withId(pluginId) {
+            project.extensions.getByName('androidComponents').finalizeDsl { android -> android.ndkVersion = installedNdk }
+        }
+    }
+}
+
+// React Native and Expo modules read the version from the root project while they are being configured.
+gradle.afterProject { project ->
+    if (project == project.rootProject && project.ext.has('ndkVersion')) project.ext.ndkVersion = installedNdk
+}

@@ -51,6 +51,7 @@ The contract is `packages/contract/src/index.ts`. UI, CLI and engine depend on i
 | `storage/` | SQLite, retention, recovery after a crash |
 | `exploration/`, `review/` | The map of visited pages; what limited a run |
 | `browser/` | Playwright: tabs, elements, actions, bug checks, staying in scope |
+| `android/` | The [Android preview](PRODUCT.md#android-preview). `driver/` runs the emulator in a process of its own, `journey/` waits for effects and replays, `android-run.ts` is one tester. Shares recording, harnesses and storage with the web, and nothing with `browser/` |
 | `harness/` | OpenCode and PI behind one interface; models and billing |
 | `safety/` | Allowed addresses, masking, destructive controls, untrusted text |
 | `shared/`, `testing/` | Small helpers; the scripted harness that stands in for a model |

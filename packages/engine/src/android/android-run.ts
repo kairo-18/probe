@@ -1,0 +1,408 @@
+import { ZodError } from 'zod';
+import type { AndroidAction, AndroidJourney, ModelInfo, SessionSummary, SteerNote, Tester } from '@probe/contract';
+import type { HarnessSession } from '../harness/harness-adapter.ts';
+import type { SessionManagerOptions } from '../sessions/session-manager.ts';
+import { elapsedMs, setTesterStatus } from '../tester/tester-clock.ts';
+import { describeScreen } from './describe-screen.ts';
+import type { AndroidDevice, AndroidNode, AndroidScreen } from './device.ts';
+import { asksForPresence, controlsNamed, findControl, namesOf } from './journey/find-control.ts';
+import { AndroidRunner } from './journey/run.ts';
+import { isSameScreen } from './journey/screen-changes.ts';
+import { ChangedByItself, NoVisibleEffect, StillChanging } from './journey/unsettled.ts';
+import { checkTextTool, checkVisibleTool, cleanText, MAX_ACTIONS, swipe, tap, type } from './inputs.ts';
+import { createRecording, describeAction } from './recording.ts';
+import { androidPrompt, androidTools } from './tools.ts';
+import { makeAndroidFinding, verifyAndroid } from './verification.ts';
+
+/** Each one is replayed from a clean start, which takes minutes. */
+const MAX_FINDINGS = 5;
+const MAX_RESTARTS = 8;
+
+export class AndroidRun {
+  readonly tester: Tester;
+  readonly session: SessionSummary;
+  readonly mcpToken = crypto.randomUUID();
+  readonly tools = androidTools;
+  private readonly services: SessionManagerOptions;
+  private readonly controller: AbortController;
+  private readonly signal: AbortSignal;
+  private readonly recording: ReturnType<typeof createRecording>;
+  private readonly runner: AndroidRunner;
+  /** Since the last clean start, so they lead to the current screen. */
+  private actions: AndroidAction[] = [];
+  private readonly findingIds: string[] = [];
+  private restarts = 0;
+  /** What the tester is trying, until it is recorded. */
+  private attempt?: { action: AndroidAction; startedAt: number };
+  private readonly turn = Promise.withResolvers<void>();
+  private harness?: HarnessSession;
+  private paused?: ReturnType<typeof Promise.withResolvers<void>>;
+  private screen?: AndroidScreen;
+  private pending?: Promise<string>;
+  private checked = false;
+  private finished = false;
+  private reason: SessionSummary['endReason'] = null;
+  private done = Promise.resolve();
+
+  constructor(
+    services: SessionManagerOptions,
+    session: SessionSummary,
+    device: AndroidDevice,
+    controller: AbortController,
+  ) {
+    this.session = session;
+    this.services = services;
+    this.controller = controller;
+    this.tester = session.testers[0]!;
+    this.signal = AbortSignal.any([controller.signal, services.shutdown]);
+    this.recording = createRecording(session, this.tester, services);
+    this.runner = new AndroidRunner(device, this.signal, () => this.checkpoint());
+  }
+
+  start(device: AndroidDevice, journey?: AndroidJourney, model?: ModelInfo) {
+    this.done = this.run(device, journey, model);
+    return this.done;
+  }
+
+  private async run(device: AndroidDevice, journey?: AndroidJourney, model?: ModelInfo) {
+    const { session, signal, tester } = this;
+    const { store } = this.services;
+    const limit = setInterval(() => {
+      if (elapsedMs(tester) >= session.maxMinutes * 60_000) this.endAtLimit('time-limit', !!journey);
+    }, 500);
+    signal.addEventListener(
+      'abort',
+      () => {
+        this.turn.resolve();
+        this.paused?.resolve();
+      },
+      { once: true },
+    );
+    try {
+      setTesterStatus(tester, 'running', 'Opening Android app');
+      store.saveSession(session);
+      await this.openApp();
+      if (journey) {
+        for (const action of journey.actions) await this.perform(action);
+        await this.check(journey.check);
+      } else if (model) await this.explore(model);
+      clearInterval(limit);
+      await this.checkpoint();
+      for (const id of this.findingIds) await this.replay(id);
+    } catch (error) {
+      if (!signal.aborted) {
+        this.reason = 'error';
+        tester.statusReason =
+          error instanceof Error ? cleanText(error.message).split('\n')[0]!.slice(0, 250) : 'Android test failed.';
+      }
+    } finally {
+      clearInterval(limit);
+      this.finished = true;
+      this.reason ??= signal.aborted ? 'user-stopped' : 'completed';
+      this.controller.abort();
+      await this.pending?.catch(() => {});
+      await device.close().catch(() => {
+        this.reason = 'error';
+        tester.statusReason = 'Unable to clean up the Android emulator.';
+      });
+      session.endedAt = Date.now();
+      session.endReason = this.reason;
+      this.markUnfinishedReplays();
+      const status = this.reason === 'completed' ? 'done' : this.reason === 'error' ? 'failed' : 'stopped';
+      setTesterStatus(tester, status, status === 'done' ? 'Finished' : tester.statusReason || 'Stopped');
+      session.bugCount = store.countOpenBugs(session.id);
+      session.review = [];
+      store.saveSession(session);
+    }
+  }
+
+  private markUnfinishedReplays() {
+    const { store } = this.services;
+    for (const id of this.findingIds) {
+      if (store.get('findings', id).verification !== 'Verifying') continue;
+      store.updateFinding(id, (current) => {
+        current.verification = 'Interrupted';
+        current.runsText = 'Replay interrupted';
+      });
+    }
+  }
+
+  /** Every journey starts here, with the data of the app cleared. */
+  private async openApp() {
+    const startedAt = Date.now();
+    this.actions = [];
+    this.screen = await this.runner.reset();
+    await this.checkpoint();
+    this.recording.save({ verb: 'open', target: this.session.android!.packageName, startedAt }, this.screen);
+  }
+
+  private async perform(action: AndroidAction) {
+    await this.checkpoint();
+    if (this.actions.length >= MAX_ACTIONS) throw Error('Android action limit reached.');
+    const startedAt = Date.now();
+    this.attempt = { action, startedAt };
+    const box = 'target' in action ? findControl(this.screen!, action.target).box : null;
+    this.recording.announce(action, box ?? null);
+    this.screen = await this.runner.act(action);
+    await this.checkpoint();
+    this.actions.push(action);
+    this.attempt = undefined;
+    this.recording.save({ ...describeAction(action), box, startedAt }, this.screen);
+  }
+
+  private async check(check: AndroidJourney['check'], title?: string) {
+    await this.checkpoint();
+    if (!this.actions.length) throw Error('Perform an action before checking its result.');
+    const startedAt = Date.now();
+    const { actual, matches, box } = this.runner.check(check);
+    if (cleanText(actual) !== actual || actual.includes('[masked]')) throw Error('Cannot record a sensitive value.');
+    const event = this.recording.save(
+      { verb: 'check', target: check.target, detail: actual, box, mismatch: !matches, startedAt },
+      this.screen!,
+    );
+    this.checked = true;
+    if (matches) return 'Expected text matched.';
+    const { store, verifyReplays } = this.services;
+    const journey = { actions: this.actions.slice(), check };
+    const index = this.findingIds.length + 1;
+    const finding = makeAndroidFinding(
+      this.session,
+      event,
+      journey,
+      actual,
+      verifyReplays ?? store.settings.verifyReplays,
+      { index, title: title && cleanText(title) },
+    );
+    store.saveNewFinding(finding);
+    this.findingIds.push(finding.id);
+    this.session.bugCount = index;
+    return 'Mismatch recorded. Probe will replay it independently.';
+  }
+
+  private async replay(id: string) {
+    const { store } = this.services;
+    this.tester.now = 'Replaying the Android journey';
+    store.saveSession(this.session);
+    const finding = store.get('findings', id);
+    const result = await verifyAndroid(this.runner, finding, finding.replays.planned);
+    this.signal.throwIfAborted();
+    store.updateFinding(id, (current) => Object.assign(current, result));
+  }
+
+  private async explore(model: ModelInfo) {
+    const { harnesses, getEngineUrl, store } = this.services;
+    const { signal, session, tester, turn } = this;
+    let failed = false;
+    this.harness = await harnesses.adapterFor(model.harness).start({
+      model,
+      systemPrompt: androidPrompt,
+      title: 'Probe ' + tester.name,
+      signal,
+      mcpUrl: getEngineUrl() + '/mcp/' + this.mcpToken,
+      mcpToken: this.mcpToken,
+      onUsage: (usage) => {
+        if (!signal.aborted) {
+          tester.usage = usage;
+          if (usage.inputTokens + usage.outputTokens + usage.cacheReadTokens >= session.maxTokens!)
+            this.endAtLimit('token-limit');
+          store.saveSession(session);
+        }
+      },
+      onIdle: () => turn.resolve(),
+      onFailure: () => {
+        failed = true;
+        turn.resolve();
+      },
+    });
+    try {
+      await this.checkpoint();
+      const prompt = session.instructions || 'Explore the Android app and check user-visible outcomes.';
+      // A limit can end the turn before the harness has answered.
+      await Promise.race([this.harness.prompt(prompt).then(() => turn.promise), turn.promise]);
+      await this.pending;
+      if (failed) throw Error('The Android tester harness failed.');
+      if (!this.checked && !this.reason) throw Error('The Android tester finished without checking an outcome.');
+    } finally {
+      this.finished = true;
+      await this.harness.dispose();
+      this.harness = undefined;
+    }
+  }
+
+  async callTool(name: string, args: Record<string, unknown>) {
+    if (this.pending) return 'Wait for the previous action.';
+    if (this.finished || this.signal.aborted) return 'This journey has ended.';
+    this.pending = this.useToolOrRecover(name, args);
+    try {
+      return await this.pending;
+    } catch {
+      if (this.signal.aborted) return 'This journey has ended.';
+      this.cancel('error');
+      this.tester.statusReason = 'The Android app could not be brought back to a known state.';
+      return 'Unable to go on safely.';
+    } finally {
+      this.pending = undefined;
+    }
+  }
+
+  private async useToolOrRecover(name: string, args: Record<string, unknown>) {
+    try {
+      return await this.useTool(name, args);
+    } catch (error) {
+      return this.recover(error);
+    }
+  }
+
+  private async useTool(name: string, args: Record<string, unknown>) {
+    await this.checkpoint();
+    if (name === 'finish') {
+      this.finished = true;
+      return 'Finished.';
+    }
+    if (name === 'check_text' || name === 'check_visible') return this.checkWhileExploring(name, args);
+    if (name === 'tap') await this.perform({ kind: 'tap', ...tap.parse(args) });
+    else if (name === 'type') await this.perform({ kind: 'type', ...type.parse(args) });
+    else if (name === 'swipe') await this.perform({ kind: 'swipe', ...swipe.parse(args) });
+    else if (name === 'back') await this.perform({ kind: 'back' });
+    else if (name !== 'read_screen') throw Error('Unknown Android tool.');
+    return describeScreen(this.screen!);
+  }
+
+  private async checkWhileExploring(name: string, args: Record<string, unknown>) {
+    const { title, ...check } = name === 'check_text' ? checkTextTool.parse(args) : toPresenceCheck(args);
+    // A control known only by the text that is wrong could not be found again once that text is corrected.
+    if (
+      !asksForPresence(check) &&
+      controlsNamed(this.screen!, check.target).some((node) => !isNamedApartFromText(node, check.target))
+    )
+      return 'Nothing was checked. Name the control by its id or description, or use check_visible for a text.';
+    const findingsBefore = this.findingIds.length;
+    const answer = await this.check(check, title);
+    if (this.findingIds.length === findingsBefore) return answer;
+    if (this.findingIds.length >= MAX_FINDINGS) {
+      this.finished = true;
+      return answer + ' This run has enough bugs. Finish now.';
+    }
+    await this.openApp();
+    return `${answer} The app was started again with cleared data. Test something else, or finish.\n${describeScreen(this.screen!)}`;
+  }
+
+  /** Tells the tester what went wrong. The app is only started again when nobody can say what state it is in. */
+  private async recover(error: unknown): Promise<string> {
+    this.signal.throwIfAborted();
+    const reason = describeFailure(error);
+    const failedAction = this.attempt?.action;
+    this.recordFailure(reason);
+    if (this.runner.isSettled) return `Nothing was done. ${reason}`;
+    if (await this.canGoOn(error, failedAction)) return `${reason}\n${describeScreen(this.screen!)}`;
+    if (++this.restarts > MAX_RESTARTS) throw error;
+    await this.openApp();
+    return `${reason} The app was started again with cleared data, so earlier steps are gone.\n${describeScreen(this.screen!)}`;
+  }
+
+  /** True once the screen is known again, and so is how it came about. */
+  private async canGoOn(error: unknown, failedAction?: AndroidAction) {
+    const isKnownKind = [NoVisibleEffect, ChangedByItself, StillChanging].some((kind) => error instanceof kind);
+    const screen = isKnownKind && (await this.readSettledScreen());
+    if (!screen) return false;
+    // A late effect belongs to an action that is not in the journey, so only an unchanged screen can go on.
+    if (error instanceof NoVisibleEffect && !isSameScreen(this.screen!, screen)) return false;
+    if (error instanceof StillChanging && failedAction) this.actions.push(failedAction);
+    this.screen = screen;
+    return true;
+  }
+
+  private recordFailure(reason: string) {
+    if (!this.attempt) return;
+    const { action, startedAt } = this.attempt;
+    this.attempt = undefined;
+    // The picture would be the one of the step before.
+    this.recording.save({ ...describeAction(action), detail: reason, hasFailed: true, startedAt }, { nodes: [] });
+  }
+
+  private async readSettledScreen() {
+    try {
+      return await this.runner.acceptCurrentScreen();
+    } catch {
+      this.signal.throwIfAborted();
+      return null;
+    }
+  }
+
+  private async checkpoint() {
+    this.signal.throwIfAborted();
+    while (this.paused) {
+      await this.paused.promise;
+      this.signal.throwIfAborted();
+    }
+  }
+
+  async pause() {
+    if (this.paused || this.signal.aborted) return;
+    this.paused = Promise.withResolvers<void>();
+    setTesterStatus(this.tester, 'paused', 'Paused');
+    this.services.store.saveSession(this.session);
+  }
+
+  async resume() {
+    if (!this.paused || this.signal.aborted) return;
+    this.paused.resolve();
+    this.paused = undefined;
+    setTesterStatus(this.tester, 'running', 'Testing Android');
+    this.services.store.saveSession(this.session);
+  }
+
+  async steer(text: string) {
+    if (!this.harness || this.finished || this.signal.aborted)
+      throw Error('Only an exploring Android tester can take instructions.');
+    const clean = cleanText(text);
+    await this.harness.steer(clean);
+    this.signal.throwIfAborted();
+    const note: SteerNote = {
+      id: crypto.randomUUID(),
+      testerId: this.tester.id,
+      k: this.recording.nextStep(),
+      t: elapsedMs(this.tester),
+      text: clean,
+      status: 'applied',
+    };
+    this.services.store.saveSteerNote(this.session.id, note);
+    return note;
+  }
+
+  /** Bugs that were found are still replayed. Written steps have none until their last one, so they just stop. */
+  private endAtLimit(reason: 'time-limit' | 'token-limit', isJourney = false) {
+    if (isJourney) return this.cancel(reason);
+    if (this.finished) return;
+    this.reason = reason;
+    this.finished = true;
+    this.turn.resolve();
+  }
+
+  private cancel(reason: SessionSummary['endReason']) {
+    if (this.signal.aborted) return;
+    this.reason = reason;
+    this.controller.abort();
+  }
+
+  stop(reason: 'user-stopped') {
+    this.cancel(reason);
+    return this.done;
+  }
+}
+
+function toPresenceCheck(args: Record<string, unknown>) {
+  const { text, title } = checkVisibleTool.parse(args);
+  return { target: text, expected: text, title };
+}
+
+const isNamedApartFromText = (node: AndroidNode, target: string) => namesOf({ ...node, text: '' }).includes(target);
+
+/** Messages can quote the screen or a tool, so they are cleaned like any text from the app. */
+function describeFailure(error: unknown) {
+  const message = error instanceof ZodError ? error.issues[0]?.message : error instanceof Error ? error.message : '';
+  const text = cleanText(message || 'That did not work.')
+    .split('\n')[0]!
+    .slice(0, 250);
+  return /[.!?]$/.test(text) ? text : text + '.';
+}

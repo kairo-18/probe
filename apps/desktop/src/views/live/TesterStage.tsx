@@ -2,6 +2,7 @@ import type { Finding, ProbeEvent, SessionSummary, Tester } from '@probe/contrac
 import { LiveFrames } from '../../components/FrameCanvas.tsx';
 import { PageStage } from '../../components/PageStage.tsx';
 import { Screenshot } from '../../components/Screenshot.tsx';
+import { isAndroidSession, packageOf } from '../../lib/android.ts';
 import { canRun, ongoingText, reasonText, stageTag } from '../../lib/format.ts';
 import { centreOf, GLIDE_MS, restingPoint } from '../../lib/live-activity.ts';
 import { useStageTarget } from './useStageTarget.ts';
@@ -27,7 +28,7 @@ export function TesterStage(props: TesterStageProps) {
   const action = isPinned ? null : target;
   const stepText = step ? (finding?.note ?? stageTag(tester.name, step)) : '';
   const description = action ? `${tester.name} is ${ongoingText(action)}` : stepText;
-  const emptyText = step ? undefined : textBeforeFirstStep(tester, session.targetUrl);
+  const emptyText = step ? undefined : textBeforeFirstStep(tester, session);
   return (
     <PageStage
       w={tester.w}
@@ -40,7 +41,11 @@ export function TesterStage(props: TesterStageProps) {
       glideMs={isPinned ? undefined : GLIDE_MS}
       isBug={!!finding && !action}
       tag={showTag ? description : ''}
-      alt={step ? `${tester.name}’s browser at ${step.path}. ${description}` : emptyText!}
+      alt={
+        step
+          ? `${tester.name}’s ${isAndroidSession(session) ? 'app' : 'browser'} at ${step.path}. ${description}`
+          : emptyText!
+      }
     >
       <Screenshot sessionId={session.id} file={step?.screenshot ?? null} emptyText={emptyText} />
       {canRun(tester) && <LiveFrames testerId={tester.id} hidden={isPinned} />}
@@ -48,8 +53,11 @@ export function TesterStage(props: TesterStageProps) {
   );
 }
 
-function textBeforeFirstStep(tester: Tester, targetUrl: string): string {
+function textBeforeFirstStep(tester: Tester, session: SessionSummary): string {
   if (tester.status === 'queued') return tester.name + ' starts when another tester finishes';
-  if (canRun(tester)) return 'Opening ' + targetUrl;
+  if (canRun(tester))
+    return isAndroidSession(session)
+      ? `Starting a fresh emulator for ${packageOf(session.targetUrl)}`
+      : 'Opening ' + session.targetUrl;
   return tester.name + ' stopped before the first step. ' + reasonText(tester.statusReason);
 }

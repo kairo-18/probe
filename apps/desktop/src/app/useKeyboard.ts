@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { type Focus, matchShortcut } from '../lib/shortcuts.ts';
 import { data } from '../state/data-store.ts';
-import { launchSession } from '../state/form.ts';
+import { launchFromForm } from '../state/new-session.ts';
 import { performAction } from '../state/shortcut-actions.ts';
 import { ui } from '../state/ui.ts';
 
@@ -28,7 +28,7 @@ function handleKeyDown(event: KeyboardEvent): void {
   const action = matchShortcut(pressed, view, focusKind(document.activeElement), isOverlayOpen);
   if (action === 'launch') {
     event.preventDefault();
-    void launchSession();
+    void launchFromForm();
     return;
   }
   const isHandled = action && data.get().phase === 'ready' && performAction(action);

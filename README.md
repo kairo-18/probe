@@ -25,6 +25,21 @@ pnpm probe findings
 pnpm probe verify F1        # exits 0 for no reproduction, 1 for any reproduction, 2 for an error or interruption
 ```
 
+## Android apps, preview
+
+Tests an offline development build on an emulator that only Probe uses. It needs a source checkout, a Mac with Apple silicon, and Android Studio with the versions named in [the Android plan](docs/MOBILE-ANDROID.md#the-source-preview). Your app needs no changes.
+
+```sh
+PROBE_ANDROID=1 pnpm dev      # New session then offers "Android app, preview"
+export PROBE_ANDROID=1
+pnpm probe android app-debug.apk --model opencode:opencode-go/deepseek-v4.1-flash --instructions "Add a task and check the list"
+pnpm probe android app-debug.apk --journey steps.json          # no model, example in fixtures/android/one-add.json
+pnpm probe verify <finding id> --apk rebuilt.apk               # is the bug gone in this build?
+pnpm probe regression <finding id> --save                      # then --apk <file> for each later build
+```
+
+Close Android Studio's emulators first. Builds that ask for the `INTERNET` permission are refused, which includes most React Native and Flutter debug builds.
+
 ## Good to know
 
 - Testers stay on the target site and, by default, on local addresses. They have no access to your shell or files.

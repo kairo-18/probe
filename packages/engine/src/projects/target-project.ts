@@ -3,7 +3,9 @@ import { findUser } from '../shared/sign-in-users.ts';
 import type { Store } from '../storage/store.ts';
 
 export function resolveTargetUrl(store: Store, target: SessionTarget) {
-  return target.mode === 'project' ? store.get('projects', target.projectId).url : target.url;
+  const url = target.mode === 'project' ? store.get('projects', target.projectId).url : target.url;
+  if (url.startsWith('android:')) throw Error('Choose an APK to run this Android app.');
+  return url;
 }
 
 /** Sessions on a bare URL are grouped under one hidden project per site. */

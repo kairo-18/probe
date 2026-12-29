@@ -46,6 +46,9 @@ export function createMockRpc(world: MockWorld, onLaunch: () => void): MockRpc {
   const findModel = (ref: string) => harnesses.flatMap((harness) => harness.models).find((model) => model.ref === ref);
 
   return {
+    'android.launch': refuseAndroid,
+    'android.verify': refuseAndroid,
+    'android.regression': refuseAndroid,
     'app.bootstrap': () => ({
       version: '0.1.0',
       projects: world.projects,
@@ -225,6 +228,11 @@ export function createMockRpc(world: MockWorld, onLaunch: () => void): MockRpc {
     },
   };
 }
+
+/** The sample data has no Android run, and inventing one would look like a result. */
+const refuseAndroid = (): never => {
+  throw new RpcFailure('mock', 'The sample data cannot run Android apps. Start Probe with its engine.');
+};
 
 // ---------- projects ----------
 function setProjects(world: MockWorld, projects: Project[]): void {

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { ExportFormat } from '@probe/contract';
 import { SegmentedControl } from '../../components/controls.tsx';
 import { ModalOverlay } from '../../components/ModalOverlay.tsx';
+import { isAndroidSession } from '../../lib/android.ts';
 import { data } from '../../state/data-store.ts';
 import { chooseExportFormat, closeDialog, confirmDialog } from '../../state/finding-dialogs.ts';
 import { currentSession } from '../../state/selection.ts';
@@ -10,6 +11,8 @@ import { type Dialog, ui } from '../../state/ui.ts';
 import { DIALOG_STYLE, DialogFooter, DialogTitle } from './DialogParts.tsx';
 
 const EXPORT_FORMATS: ExportFormat[] = ['Markdown', 'JSON', 'Playwright stub'];
+/** Playwright drives browsers. */
+const ANDROID_EXPORT_FORMATS: ExportFormat[] = ['Markdown', 'JSON'];
 
 type TextDialog = Extract<Dialog, { mode: 'agent' | 'export' }>;
 
@@ -17,6 +20,8 @@ type TextDialog = Extract<Dialog, { mode: 'agent' | 'export' }>;
 export function FindingTextDialog({ dialog }: { dialog: TextDialog }) {
   const { ids, choice, text } = dialog;
   const isForAgent = dialog.mode === 'agent';
+  const session = currentSession();
+  const formats = session && isAndroidSession(session) ? ANDROID_EXPORT_FORMATS : EXPORT_FORMATS;
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const [isConfirming, setConfirming] = useState(false);
   const fixAgents = useStore(data, (state) => state.fixAgents);
@@ -40,7 +45,7 @@ export function FindingTextDialog({ dialog }: { dialog: TextDialog }) {
           padding="0 10px"
           value={choice}
           onSelect={(format) => chooseExportFormat(format as ExportFormat)}
-          options={EXPORT_FORMATS.map((format) => ({ id: format as string, label: format }))}
+          options={formats.map((format) => ({ id: format as string, label: format }))}
         />
       )}
       {isForAgent && installedAgents.length > 0 && (

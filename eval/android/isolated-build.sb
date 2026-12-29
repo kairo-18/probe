@@ -1,0 +1,19 @@
+(version 1)
+(allow default)
+; Nothing below /Users is readable except the installed SDK and the parts of Node that run it.
+(deny file-read-data file-write* (subpath "/Users"))
+(allow file-read-data file-read*
+  (subpath (param "SDK"))
+  (subpath (string-append (param "NODE") "/bin"))
+  (subpath (string-append (param "NODE") "/lib/node_modules")))
+; Writes stay inside the experiment folder, and never reach the SDK.
+(deny file-write*)
+(allow file-write* (subpath (param "WORK")) (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))
+(deny file-write* (subpath (param "SDK")))
+; No keychain, and none of the SDK's own device tools.
+(deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc"))
+(deny process-exec (subpath (param "PLATFORM_TOOLS")) (subpath (param "EMULATOR")))
+; ADB's default port only. All other ports, local and remote, stay reachable: this is not network isolation.
+(deny network-outbound (remote tcp "localhost:5037"))
+; No container daemon or agent sockets.
+(deny network-outbound (remote unix-socket (path-regex #"^/Users/")) (remote unix-socket (path-regex #"/com\.apple\.launchd\.")))

@@ -21,7 +21,13 @@ export function connectClient(probeClient: ProbeClient): void {
 /** Runs after every connect: messages may have been missed in between. */
 async function loadEverything(): Promise<void> {
   try {
-    const { projects, sessions, settings, storageBytes } = await client().call('app.bootstrap', {});
+    const {
+      projects,
+      sessions,
+      settings,
+      storageBytes,
+      androidEnabled = false,
+    } = await client().call('app.bootstrap', {});
     const { sessionId } = ui.get();
     data.set((state) => ({
       phase: 'ready',
@@ -31,6 +37,7 @@ async function loadEverything(): Promise<void> {
       sessions,
       settings,
       storageBytes,
+      androidEnabled,
       details: keepOnly(state.details, sessionId),
     }));
     if (sessionId && sessions.some((session) => session.id === sessionId)) void loadSessionDetail(sessionId, true);

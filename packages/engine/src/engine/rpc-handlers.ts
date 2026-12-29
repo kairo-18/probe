@@ -1,4 +1,5 @@
-import { runRegression, saveRegression } from './regressions.ts';
+import { androidInput, apkPath } from '../android/inputs.ts';
+import { runAndroidRegression, runRegression, saveRegression } from './regressions.ts';
 import { mkdirSync } from 'node:fs';
 import { ZodError } from 'zod';
 import type { RpcMethod, RpcParams, RpcResult, Settings } from '@probe/contract';
@@ -47,8 +48,24 @@ export function createRpc(services: RpcServices): CallRpc {
   function assertIdle(id: string) {
     if (runningChecks.has(id)) throw Error('This check is already running.');
   }
+  /** A check cannot be edited, removed or started again while it runs. */
+  async function runAlone<T>(id: string, run: () => Promise<T>) {
+    assertIdle(id);
+    runningChecks.add(id);
+    try {
+      return await run();
+    } finally {
+      runningChecks.delete(id);
+    }
+  }
   const handlers: Handlers = {
     ...createAppHandlers(services),
+    'android.launch': (input) => services.sessions.android.launch(androidInput.parse(input)),
+    'android.verify': ({ id, apk }) => services.sessions.android.verify(requiredText.parse(id), apkPath.parse(apk)),
+    'android.regression': async (params) => {
+      const [id, apk] = [requiredText.parse(params.id), apkPath.parse(params.apk)];
+      return runAlone(id, () => runAndroidRegression(services, id, apk));
+    },
     ...createProjectHandlers(services),
     ...createSignInHandlers(services),
     ...createSessionHandlers(services),
@@ -62,15 +79,7 @@ export function createRpc(services: RpcServices): CallRpc {
         expectedText === null ? null : requiredText.max(300).parse(expectedText),
       );
     },
-    'regression.run': async ({ id }) => {
-      assertIdle(id);
-      runningChecks.add(id);
-      try {
-        return await runRegression(services, id);
-      } finally {
-        runningChecks.delete(id);
-      }
-    },
+    'regression.run': ({ id }) => runAlone(id, () => runRegression(services, id)),
   };
   return async (method, params) => {
     if (!Object.hasOwn(handlers, method)) throw Error('Unknown method');
@@ -91,7 +100,11 @@ function describeInvalidInput({ issues }: ZodError) {
 
 type HandlersFor<Prefix extends string> = Pick<Handlers, Extract<RpcMethod, `${Prefix}.${string}`>>;
 
-function createAppHandlers({ store, harnesses }: RpcServices): HandlersFor<'app' | 'harness' | 'storage' | 'settings'> {
+function createAppHandlers({
+  store,
+  harnesses,
+  sessions,
+}: RpcServices): HandlersFor<'app' | 'harness' | 'storage' | 'settings'> {
   return {
     'app.bootstrap': () => ({
       version: ENGINE_VERSION,
@@ -99,6 +112,7 @@ function createAppHandlers({ store, harnesses }: RpcServices): HandlersFor<'app'
       sessions: store.listSessions().map((session) => store.summarize(session)),
       settings: store.settings,
       storageBytes: store.measureRecordingBytes(),
+      ...(sessions.android.enabled ? { androidEnabled: true } : {}),
     }),
     'harness.list': ({ refresh }) => {
       if (refresh) harnesses.reset();
