@@ -157,6 +157,8 @@ export interface AndroidJourney {
 
 export interface AndroidLaunchInput {
   apk: string;
+  /** Ports of servers on this computer that the app may use. It reaches nothing else, not even the internet. */
+  localPorts?: number[];
   instructions: string;
   maxMinutes: number;
   /** Omit for a deterministic check. */
@@ -245,6 +247,8 @@ export interface Tester {
 
 export interface SessionSummary {
   android?: AndroidBuild;
+  /** What the app could reach. Replays and comparisons get the same. */
+  androidLocalPorts?: number[];
   /** Validated written steps for reruns, even after a successful check. */
   androidJourney?: AndroidJourney;
   id: string;

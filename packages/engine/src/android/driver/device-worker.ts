@@ -44,7 +44,7 @@ async function answer(request: WorkerRequest) {
 }
 
 async function perform(request: WorkerRequest) {
-  if (request.method === 'open') return open(request.input.apk);
+  if (request.method === 'open') return open(request.input);
   if (!app) throw new DeviceError('The Android device is not open');
   enterStep(`doing "${request.method}"`);
   if (request.method === 'act') {
@@ -55,7 +55,7 @@ async function perform(request: WorkerRequest) {
   return { nodes, ...(jpeg ? { jpegBase64: jpeg.toString('base64') } : {}) };
 }
 
-async function open(apk: string) {
+async function open({ apk, localPorts }: { apk: string; localPorts: number[] }) {
   if (watchdog) throw new DeviceError('The Android device was opened before');
   // The OS releases the lease on worker exit, including crashes. Never connect to the previous owner.
   const lease = createServer((socket) => socket.destroy());
@@ -69,7 +69,10 @@ async function open(apk: string) {
   send({ reportFile });
   const { ANDROID_HOME: sdk = '', JAVA_HOME: javaHome = '' } = process.env;
   const watchForStrangers = () => void giveUpBesideStrangers(runFolder);
-  const prepared = await prepareDevice({ runFolder, apk, sdk, javaHome }, { enterStep, giveUp, watchForStrangers });
+  const prepared = await prepareDevice(
+    { runFolder, apk, localPorts, sdk, javaHome },
+    { enterStep, giveUp, watchForStrangers },
+  );
   app = new AppOnDevice(prepared);
   return prepared.build;
 }

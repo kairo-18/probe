@@ -1,6 +1,6 @@
 // A second wall around every program the experiment starts. The settings in side.ts are what is being tested.
 // This profile makes a wrong setting harmless: the default ADB server and foreign devices stay out of reach.
-// It is no evidence for G2: the guest's access to the Mac's own ports stays open.
+// It is no wall for the guest: this Mac's own ports stay open to it. The one for that is in the engine, network-wall.ts.
 import type { Side } from './side.ts';
 
 const DEFAULT_ADB_PORT = 5037;
@@ -34,7 +34,7 @@ export function confineToThisMac(side: Side) {
   ].join('\n');
 }
 
-function confineFiles(side: Side) {
+export function confineFiles(side: Side) {
   return [
     '(version 1)',
     '(allow default)',

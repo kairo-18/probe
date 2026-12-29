@@ -2,7 +2,7 @@ import { parseArgs } from 'node:util';
 
 export const USAGE = `probe run <url> [--instructions text] [--model harness:provider/model] [--testers n] [--tester json|Name[:Role]] [--strategy a,b] [--viewport a,b] [--max-minutes n] [--budget n] [--max-tokens n|none] [--as user,user] [--project id] [--block-path /path] [--verify 1|3|5] [--json]
 probe run --electron <app folder or .app> [the same options, without --as, --viewport and --block-path]
-probe android <app.apk> (--journey <file.json> | --model harness:provider/model) [--instructions text] [--verify 1|3|5] [--max-minutes n] [--json]
+probe android <app.apk> (--journey <file.json> | --model harness:provider/model) [--local-port 3000,8081] [--instructions text] [--verify 1|3|5] [--max-minutes n] [--json]
 probe regression <finding id> (--save | --remove | --apk <app.apk>) [--json]
 probe verify <id or label> --apk <app.apk> [--session id] [--json]
 probe sign-in <url> [--as user]
@@ -15,6 +15,7 @@ const OPTIONS = {
   save: { type: 'boolean' },
   remove: { type: 'boolean' },
   journey: text,
+  'local-port': text,
   instructions: text,
   model: text,
   testers: text,

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AndroidLaunchInput } from '@probe/contract';
 import { maskUserText } from '../safety/user-text-secrets.ts';
 import { cleanText as cleanScreenText } from './driver/visible-text.ts';
+import { localPorts } from './local-ports.ts';
 import { SecretMask } from '../safety/secret-mask.ts';
 
 const mask = new SecretMask();
@@ -50,6 +51,7 @@ const journey = z.strictObject({ actions: z.array(action).min(1).max(MAX_ACTIONS
 export const androidInput = z
   .strictObject({
     apk: apkPath,
+    localPorts: localPorts.optional(),
     instructions: z.string().max(8000),
     maxMinutes: z.int().min(5).max(60),
     modelRef: z.string().trim().min(1).optional(),

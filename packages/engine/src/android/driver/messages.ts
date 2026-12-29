@@ -8,7 +8,7 @@ export interface SentScreen {
 }
 
 export interface WorkerCalls {
-  open: { input: { apk: string }; result: AndroidBuild };
+  open: { input: { apk: string; localPorts: number[] }; result: AndroidBuild };
   reset: { input: null; result: SentScreen };
   read: { input: { withPicture: boolean }; result: SentScreen };
   act: { input: AndroidAction; result: null };

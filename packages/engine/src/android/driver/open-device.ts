@@ -17,15 +17,20 @@ const RESET_TIMEOUT_MS = 240_000;
 const STEP_TIMEOUT_MS = 120_000;
 const STUDIO_JAVA = '/Applications/Android Studio.app/Contents/jbr/Contents/Home';
 
-export const openAndroidDevice: OpenAndroidDevice = async (apk, signal) => {
+export const openAndroidDevice: OpenAndroidDevice = async (apk, signal, localPorts) => {
   requireSupportedHost();
-  return openWith(describeWorker(), path.resolve(apk), signal);
+  return openWith(describeWorker(), path.resolve(apk), signal, localPorts);
 };
 
 let isInUse = false;
 
 /** Apart from openAndroidDevice so that tests can pass a worker that touches no device. */
-export async function openWith(program: WorkerProgram, apk: string, signal: AbortSignal): Promise<AndroidDevice> {
+export async function openWith(
+  program: WorkerProgram,
+  apk: string,
+  signal: AbortSignal,
+  localPorts: number[] = [],
+): Promise<AndroidDevice> {
   signal.throwIfAborted();
   if (isInUse) throw new DeviceError('Another Android session is still open. Probe runs one at a time');
   isInUse = true;
@@ -41,7 +46,7 @@ export async function openWith(program: WorkerProgram, apk: string, signal: Abor
     }
   };
   try {
-    return toDevice(link, await link.call('open', { apk }, OPEN_TIMEOUT_MS), once(close));
+    return toDevice(link, await link.call('open', { apk, localPorts }, OPEN_TIMEOUT_MS), once(close));
   } catch (error) {
     await close().catch((cleanupError: Error) => {
       throw new DeviceError(`${(error as Error).message}. ${cleanupError.message}`, { cause: error });
