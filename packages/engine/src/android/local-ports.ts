@@ -21,6 +21,8 @@ export const localPorts = z
 
 /** Without its server the app would show errors that are not bugs. */
 export async function requireListening(ports: number[], ownPort: number) {
+  // Those of a stored session could be from a version with other rules.
+  localPorts.parse(ports);
   if (ports.includes(ownPort)) throw Error(`Port ${ownPort} belongs to Probe. Use the port of your own server.`);
   for (const port of ports) {
     if (!(await isListening(port)))

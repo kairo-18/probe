@@ -85,7 +85,7 @@ test('the Android form points at the first thing to correct', () => {
     ['id/name', '100%safe'],
   ])
     assert.equal(typeInto(target!, text!), 'steps', text);
-  for (const localPorts of ['80', 'localhost:3000', '3000; 1', '70000'])
+  for (const localPorts of ['80', 'localhost:3000', '3000; 1', '70000', '3000 3000', '3001 3002 3003 3004 3005 3006'])
     assert.equal(fieldOf({ localPorts }), 'localPorts', localPorts);
   assert.equal(fieldOf({ localPorts: ' 3000, 8081 ' }), undefined);
   assert.equal(fieldOf({ checkTarget: '' }), 'check');

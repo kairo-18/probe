@@ -258,7 +258,8 @@ test('only an offline, debuggable build with one launcher and one signer is acce
   // The wall contains the network, so asking for it is fine.
   assert.equal(judge({ permissions: [internet] }).packageName, APP);
   const unbundled = { digest: 'digest', facts: { ...FACTS, bundledCode: 'not-found' as const }, failure: null };
-  assert.equal(requireEligibleBuild(unbundled, true).packageName, APP);
+  assert.equal(requireEligibleBuild(unbundled, true).isCodeServed, true);
+  assert.equal(judge({}).isCodeServed, undefined);
   assert.throws(() => requireEligibleBuild({ digest: null, facts: null, failure: 'signer-not-verified' }), /inspected/);
 });
 

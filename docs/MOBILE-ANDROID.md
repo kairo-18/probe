@@ -46,25 +46,28 @@ A step takes about 15 to 20 s. Most of it is reading the screen several times un
 
 ### The network wall
 
-This is candidate N1 of [Enforcement](#enforcement), measured on 2026-12-29. The emulator's process runs under a sandbox profile that denies every outgoing connection except to the ports the user names on this Mac. It holds for every app and protocol in the device, cannot be lifted while the process runs, and cannot be seen or changed from inside.
+This is candidate N1 of [Enforcement](#enforcement), measured on 2026-12-29. The emulator's process runs under a sandbox profile that denies every outgoing connection except by TCP to the ports the user names on this Mac, and to one witness port that Probe holds itself for the whole run. It holds for every app and protocol in the device, cannot be lifted while the process runs, and cannot be seen or changed from inside.
 
 What it took:
 
 - **The profile of G1 is no such wall.** Its rule for this Mac's ports wins over a later `deny`. A guest under it reached other local ports, the console and gRPC of the emulator, and this Mac's address in the local network. The new profile has no other `allow`.
 - **The emulator may not reach its own ADB server.** An app could give commands to the device there. So Probe introduces the emulator to the server, and the emulator may not start `adb` itself.
 - **`localhost` in the app** goes through `adb reverse`, and the ADB server may reach the same ports only.
-- **Each run proves the wall** before the app is installed. A listener that may be reached has to hear the device, and three that may not (TCP, IPv6, UDP) must not. Otherwise the app does not start.
+- **Each run proves the wall** before the app is installed. The witness has to hear a word from the device by IPv4 and IPv6, and three listeners that may not be reached (TCP, IPv6, UDP) must stay silent. Otherwise the app does not start. Only the witness for UDP has no counterpart that may be reached.
 
-[try-wall.ts](../eval/android/network/try-wall.ts) checks it with an ordinary app that has `INTERNET`. Listeners on this Mac decide, each tried from this Mac before and after:
+[try-wall.ts](../eval/android/network/try-wall.ts) checks it with an ordinary app that has `INTERNET`:
 
-| | Declared server | 12 other places |
-|---|---|---|
-| Server named | Reached by both addresses | None |
-| No server named | Not reached | None |
+| | Declared server | 5 listeners on this Mac | 6 places without one |
+|---|---|---|---|
+| Server named | Reached by both addresses | Nothing arrived | No connection |
+| No server named, so also airplane mode | Not reached | Nothing arrived | No connection |
 
-The other places are another port by TCP, IPv6 and UDP, this Mac's address in the local network by TCP and UDP, the default and the private ADB server, the emulator's console, device port and gRPC, an address outside, and an undeclared port on the device's own loopback.
+- **The listeners decide by themselves.** Each is tried from this Mac before and after: another port by TCP, IPv6 and UDP, and this Mac's address in the local network by TCP and UDP.
+- **For the other places the app says whether it got a connection.** The emulator's console, device port and gRPC and the private ADB server are open while it runs, so a refusal means something. Nothing listens at the address outside or at the undeclared port on the device's own loopback, so those two show little.
 
-**This does not pass G2.** Not tried: a second machine, link-local and metadata addresses with a listener behind them, WebSocket, redirects and DNS changes, connections from the background, and the scored run of 249 cases. A named server is trusted: what it forwards is outside the wall, and its data is not reset between replays. Everything on that port of this Mac is reachable, by TCP and UDP. `sandbox-exec` is deprecated by Apple and may go.
+**This does not pass G2.** Not tried: a second machine, link-local and metadata addresses with a listener behind them, WebSocket, redirects and DNS changes, connections from the background, and the scored run of 249 cases. A named server is trusted: what it forwards is outside the wall, and its data is not reset between replays. Everything on that port of this Mac is reachable by TCP. `sandbox-exec` is deprecated by Apple and may go.
+
+**Code from a server.** For a build that needs a development server, the plan below keeps findings *Not verified*, because the code can change. The preview gives verdicts, and says with each that the digest does not cover the code. That is what makes it possible to edit, and then replay a bug on the same APK.
 
 **Still open:** both Android Studio orders of G1, and G2 to G6.
 

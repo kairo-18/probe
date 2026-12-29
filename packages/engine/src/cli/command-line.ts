@@ -15,7 +15,7 @@ const OPTIONS = {
   save: { type: 'boolean' },
   remove: { type: 'boolean' },
   journey: text,
-  'local-port': text,
+  'local-port': { type: 'string', multiple: true },
   instructions: text,
   model: text,
   testers: text,

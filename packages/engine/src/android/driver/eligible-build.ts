@@ -33,6 +33,7 @@ export function requireEligibleBuild({ digest, facts, failure }: Inspection, has
     packageName,
     digest,
     signer,
+    ...(facts.bundledCode === 'not-found' ? { isCodeServed: true } : {}),
     launcher: `${packageName}/${launcher.component}`,
     isTestOnly: facts.isTestOnly === true,
   };

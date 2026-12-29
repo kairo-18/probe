@@ -4,7 +4,7 @@ import { AndroidRun } from './android-run.ts';
 import { createAndroidSession } from './session-record.ts';
 import { requireListening } from './local-ports.ts';
 import { AndroidRunner } from './journey/run.ts';
-import { verifyAndroid } from './verification.ts';
+import { describeBuild, verifyAndroid } from './verification.ts';
 import type { OpenAndroidDevice } from './device.ts';
 
 /** Reserve one emulator from preflight through cleanup, including comparisons. */
@@ -67,7 +67,7 @@ export class AndroidSessions {
   async verify(id: string, apk: string) {
     const { store, verifyReplays } = this.services;
     const { finding, result, build } = await this.replayOnBuild(id, apk, verifyReplays ?? store.settings.verifyReplays);
-    return { ...finding, ...result, evidence: [...finding.evidence, 'Compared APK SHA-256 ' + build.digest] };
+    return { ...finding, ...result, evidence: [...finding.evidence, describeBuild('Compared APK', build)] };
   }
 
   /** Replays a finding on a new device. Stores nothing: callers decide what the result means. */

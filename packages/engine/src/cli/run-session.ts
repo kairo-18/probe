@@ -45,7 +45,7 @@ export async function runAndroid(context: CommandContext, apk: string) {
   }
   const { id } = await rpc('android.launch', {
     apk: resolve(apk),
-    localPorts: options['local-port']?.split(',').map(Number),
+    localPorts: parsePorts(options['local-port']),
     journey,
     modelRef: options.model,
     instructions: options.instructions ?? '',
@@ -56,6 +56,13 @@ export async function runAndroid(context: CommandContext, apk: string) {
   else if (session.findings.length)
     process.exitCode = session.findings.some((finding) => finding.verification === 'Verified') ? 1 : 2;
   else process.exitCode = session.review?.length ? 2 : 0;
+}
+
+/** `--local-port 3000,8081`, or the option twice. */
+export function parsePorts(values?: string[]) {
+  const ports = values?.flatMap((value) => value.split(','));
+  if (ports?.some((port) => !/^\d{4,5}$/.test(port))) throw Error('Write local ports as --local-port 3000,8081.');
+  return ports?.map(Number);
 }
 
 async function printSessionResult(context: CommandContext, id: string) {

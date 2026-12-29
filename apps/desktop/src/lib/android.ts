@@ -55,10 +55,15 @@ export function apkError(apk: string): string {
 
 const splitPorts = (text: string): string[] => text.split(/[\s,]+/).filter(Boolean);
 
+const MAX_PORTS = 5;
+
 /** The engine knows which ports it cannot give away. */
 function localPortsError(text: string): string {
   const isPort = (word: string) => /^\d{4,5}$/.test(word) && Number(word) >= 1024 && Number(word) <= 65_535;
-  return splitPorts(text).every(isPort) ? '' : 'Enter ports from 1024 to 65535, such as 3000, 8081.';
+  const ports = splitPorts(text);
+  if (!ports.every(isPort)) return 'Enter ports from 1024 to 65535, such as 3000, 8081.';
+  if (new Set(ports).size < ports.length) return 'Enter each port once.';
+  return ports.length > MAX_PORTS ? `Enter up to ${MAX_PORTS} ports.` : '';
 }
 
 /** One problem at a time, in the order the form reads. */

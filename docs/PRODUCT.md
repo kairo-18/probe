@@ -75,7 +75,7 @@ Off unless Probe starts with `PROBE_ANDROID=1`, from a source checkout. It keeps
 | Part | What it does |
 |---|---|
 | New session | **Platform** chooses the Android app. Give the APK, then either written steps with one check, or an AI tester with instructions. Models that are billed per use are refused, because Android runs have no budget |
-| Local servers | The app can use up to 5 ports of this computer that the user names, as `localhost` or `10.0.2.2`. It reaches nothing else. Probe checks that limit from inside the emulator before it installs the app. Replays and comparisons get the same ports, and need the servers to run. Their data is not reset |
+| Local servers | The app can use up to 5 TCP ports of this computer that the user names, as `localhost` or `10.0.2.2`. It reaches nothing else. Probe checks that limit from inside the emulator before it installs the app. Replays and comparisons get the same ports, and need the servers to run. Their data is not reset. **An app that loads its code from such a server**, such as a React Native debug build, is tested with the code the server has at that moment. The digest of its APK does not cover that code, and Probe says so with the bug, the comparison and the saved check |
 | Steps | Tap, type, swipe and back. Typing replaces what the field holds |
 | Checks | The whole text of one control, or whether a text is on the screen. Nothing else is judged |
 | AI tester | Goes on after a mistake or a bug. The app starts again with cleared data after a bug, or when its state is unknown. Up to 5 bugs in a run |

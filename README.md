@@ -40,7 +40,7 @@ pnpm probe verify <finding id> --apk rebuilt.apk               # is the bug gone
 pnpm probe regression <finding id> --save                      # then --apk <file> for each later build
 ```
 
-Close Android Studio's emulators first. In the app, a local server is `localhost` or `10.0.2.2`. For a React Native debug build, start Metro and name its port, usually 8081.
+Close Android Studio's emulators first. In the app, a local server is `localhost` or `10.0.2.2`. For a React Native debug build, start Metro and name its port, usually 8081. Verdicts then apply to the code Metro has at that moment, so do not edit it during a run.
 
 ## Good to know
 

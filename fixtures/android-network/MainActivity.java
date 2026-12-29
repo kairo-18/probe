@@ -55,7 +55,7 @@ public class MainActivity extends Activity {
     private boolean connects(String host, int port) {
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress(host, port), TIMEOUT_MS);
-            socket.getOutputStream().write("probe\n".getBytes());
+            // From here on it got through, whatever the other side does.
             return true;
         } catch (Exception refused) {
             return false;

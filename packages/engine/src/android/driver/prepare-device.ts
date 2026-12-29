@@ -26,7 +26,7 @@ import {
   sdkOf,
 } from '../../../../../eval/android/ownership/side.ts';
 import { DeviceError } from './device-error.ts';
-import { confineGuest, openWitnesses, proveWall } from './network-wall.ts';
+import { confineGuest, openWitnesses, proveWall, tryInShellOf } from './network-wall.ts';
 import { type EligibleBuild, requireEligibleBuild } from './eligible-build.ts';
 
 /** Outside 5554 to 5585, which every ADB server scans by itself. */
@@ -71,11 +71,11 @@ export async function prepareDevice(input: DeviceInput, hooks: Hooks): Promise<P
   hooks.enterStep('copying the emulator');
   await copyDeviceTools(side, input.sdk);
   hooks.enterStep('starting the emulator');
-  const witnesses = await openWitnesses();
+  const witnesses = await openWitnesses(localPorts);
   try {
     await boot(side, confineGuest(side, [...localPorts, witnesses.allowed.port]), hooks.giveUp);
     hooks.enterStep('checking the network limits');
-    await proveWall(side, witnesses);
+    await proveWall(tryInShellOf(side), witnesses);
   } finally {
     witnesses.closeOthers();
   }
@@ -83,8 +83,8 @@ export async function prepareDevice(input: DeviceInput, hooks: Hooks): Promise<P
   await connectServers(side, localPorts);
   hooks.enterStep('installing the app');
   await install(side, stagedApk, build);
-  const { packageName, digest, signer, launcher } = build;
-  return { side, build: { packageName, digest, signer }, launcher };
+  const { launcher, isTestOnly: _, ...identity } = build;
+  return { side, build: identity, launcher };
 }
 
 /** The setup that G1 measured, reaching no device but its own. Its ADB server also passes on the app's own servers. */

@@ -170,6 +170,8 @@ export interface AndroidBuild {
   packageName: string;
   digest: string;
   signer: string;
+  /** The app loads its code from a local server, such as Metro. The digest says nothing about that code. */
+  isCodeServed?: true;
 }
 
 export interface LaunchInput {
@@ -458,6 +460,8 @@ export interface Regression {
   lastRun?: {
     /** Android checks are tied to a particular build, never its path. */
     buildDigest?: string;
+    /** As in AndroidBuild. */
+    isCodeServed?: true;
     at: number;
     status: 'Passed' | 'Bug present' | 'Returned' | 'Needs review';
     note: string;

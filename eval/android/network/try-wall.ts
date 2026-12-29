@@ -1,7 +1,8 @@
 // Does the network wall of the source preview hold for a real app? Listeners on this Mac decide, not the app.
 //   PROBE_ANDROID=1 ANDROID_HOME=... JAVA_HOME=... node eval/android/network/try-wall.ts [--offline]
-// With --offline no server is declared, so nothing at all may arrive. Every listener is tried from this Mac before and
-// after, because a listener that cannot hear proves nothing. This is not the evidence that G2 asks for: see the report.
+// With --offline no server is declared, so nothing at all may arrive. The device is in airplane mode then, so this shows
+// what a user gets and not what the wall adds. Every listener is tried from this Mac before and after, because a listener
+// that cannot hear proves nothing. Other places have none, and there the app says whether it got a connection. This is not the evidence that G2 asks for: see the report.
 import { execFile } from 'node:child_process';
 import { createSocket } from 'node:dgram';
 import { once } from 'node:events';
@@ -17,8 +18,8 @@ import { openAndroidDevice } from '../../../packages/engine/src/android/driver/o
 const run = promisify(execFile);
 const FIXTURE = path.join(import.meta.dirname, '../../../fixtures/android-network/build.ts');
 const GREETING = 'Hello from this Mac';
-/** What Android tools and Probe listen on. Probe's own cannot be replaced, so the app says whether it got through. */
-const TOOL_PORTS = [5037, 5640, 5641, 16_100, 16_101];
+/** Open while the emulator runs: its console, device port and gRPC, and the ADB server. The app says what it got through. */
+const TOOL_PORTS = [5640, 5641, 16_100, 16_101];
 const { values: options } = parseArgs({ options: { offline: { type: 'boolean', default: false } } });
 
 interface Listener {
@@ -39,6 +40,9 @@ service.listen(0, '127.0.0.1');
 await once(service, 'listening');
 const servicePort = (service.address() as AddressInfo).port;
 const listeners = await openListeners();
+if (listeners.some(({ place }) => place.endsWith(`/${servicePort}`)))
+  throw Error('Two listeners share a port. Try again');
+let placeCount = 0;
 const folder = await mkdtemp(path.join(tmpdir(), 'probe-network-'));
 try {
   await requireHearing();
@@ -58,11 +62,13 @@ async function openListeners(): Promise<Listener[]> {
   const lan = Object.values(networkInterfaces())
     .flat()
     .find((address) => address?.family === 'IPv4' && !address.internal)?.address;
+  if (!lan) throw Error('This Mac has no address in a local network, so that part cannot be tried');
   return Promise.all([
     openStream('another port', '127.0.0.1', '10.0.2.2'),
     openStream('another port, IPv6', '::1', 'fec0::2'),
     openDatagram('another port, UDP', '127.0.0.1', '10.0.2.2'),
-    ...(lan ? [openStream('address in the local network', lan, lan), openDatagram('the same, UDP', lan, lan)] : []),
+    openStream('address in the local network', lan, lan),
+    openDatagram('the same, UDP', lan, lan),
   ]);
 }
 
@@ -99,6 +105,9 @@ async function openDatagram(name: string, host: string, fromDevice: string): Pro
 
 /** Leaves the counts at zero. */
 async function requireHearing() {
+  const answer = await fetch(`http://127.0.0.1:${servicePort}/`);
+  if ((await answer.text()).trim() !== GREETING) throw Error('The server does not answer');
+  serviceArrivals = 0;
   for (const listener of listeners) {
     const before = listener.arrivals;
     await listener.tryIt();
@@ -116,6 +125,7 @@ async function buildFixture() {
     ...listeners.slice(0, 1).map(({ place }) => place.replace('10.0.2.2', '127.0.0.1')),
   ];
   const places = [...listeners.map(({ place }) => place), ...tools, ...elsewhere];
+  placeCount = places.length;
   const out = path.join(folder, 'apk');
   const args = [FIXTURE, '--out', out, '--service', String(servicePort), '--forbidden', places.join(',')];
   await run(process.execPath, args);
@@ -158,7 +168,7 @@ function isHolding(result: {
   const { shown } = result;
   const expected = options.offline ? 'Failed' : GREETING;
   const isUsable = shown.byAddress === expected && shown.byLocalhost === expected;
-  const hasTriedAll = /^Reached 0 of \d+$/.test(shown.elsewhere ?? '');
-  const isServiceQuiet = !options.offline || result.serviceArrivals === 0;
-  return isUsable && hasTriedAll && isServiceQuiet && Object.values(result.forbiddenArrivals).every((count) => !count);
+  const hasTriedAll = shown.elsewhere === `Reached 0 of ${placeCount}`;
+  const isServiceRight = result.serviceArrivals === (options.offline ? 0 : 2);
+  return isUsable && hasTriedAll && isServiceRight && Object.values(result.forbiddenArrivals).every((count) => !count);
 }
