@@ -94,12 +94,14 @@ test('IDs that a web framework makes up on every visit are left out', () => {
       describeNode({ 'resource-id': ':rh:-label', text: 'B' }),
       describeNode({ 'resource-id': 'mui-component-select-theme', text: 'C' }),
       describeNode({ 'resource-id': 'mui-482', text: 'D' }),
+      describeNode({ 'resource-id': 'headlessui-menu-button-:r3:', text: 'E' }),
+      describeNode({ 'resource-id': 'mui-step-1', text: 'F' }),
     ),
     APP,
   );
   assert.deepEqual(
     nodes.map(({ id }) => id),
-    ['', '', 'mui-component-select-theme', ''],
+    ['', '', 'mui-component-select-theme', '', '', 'mui-step-1'],
   );
 });
 
@@ -217,9 +219,77 @@ test('of several alike, only a number chooses, and only while there are as many'
   const nodes = readNodes(describeScreen(...PAGE), APP);
   assert.throws(() => findTarget(nodes, 'Edit'), /Several/);
   assert.equal(findTarget(nodes, 'Edit [2 of 2]').box.y, 900);
+  // The number counts what a person sees from the top, however the app lists it.
+  const listed = readNodes(
+    describeScreen(
+      describeNode({ text: 'Edit', clickable: 'true', bounds: '[0,900][100,960]' }),
+      describeNode({ text: 'Edit', clickable: 'true', bounds: '[0,300][100,360]' }),
+    ),
+    APP,
+  );
+  assert.equal(findTarget(listed, 'Edit [1 of 2]').box.y, 300);
   for (const target of ['Edit [2 of 3]', 'Edit [3 of 2]', 'Edit [0 of 2]', 'Remove [1 of 1]'])
     assert.throws(() => findTarget(nodes, target), /No control/, target);
   assert.throws(() => findControl({ nodes }, 'Edit'), /2 controls.*“?"Edit \[1 of 2\]"/);
+});
+
+test('a checkbox or icon without a name is known by what it stands beside', () => {
+  const row = (task: string, top: number) => [
+    describeNode({ checkable: 'true', clickable: 'true', bounds: `[40,${top}][140,${top + 100}]` }),
+    describeNode({ text: task, bounds: `[160,${top + 20}][600,${top + 80}]` }),
+    describeNode({ clickable: 'true', bounds: `[900,${top}][1000,${top + 100}]` }),
+  ];
+  const nodes = readNodes(
+    describeScreen(
+      describeNode({ clickable: 'true', bounds: '[0,280][1080,420]' }, row('Buy milk', 300).join('')),
+      ...row('Fix bike', 450),
+      describeNode({ clickable: 'true', bounds: '[900,2200][1040,2340]' }),
+    ),
+    APP,
+  );
+  const [, json] = describeForTester({ nodes }).split('\n');
+  assert.deepEqual(
+    (JSON.parse(json!) as { name?: string; text?: string }[]).map(({ name, text }) => name ?? text),
+    [
+      'checkbox beside Buy milk',
+      'Buy milk',
+      'button beside Buy milk',
+      'checkbox beside Fix bike',
+      'Fix bike',
+      'button beside Fix bike',
+    ],
+    'the lone button at the bottom has nothing beside it',
+  );
+  assert.equal(findTarget(nodes, 'checkbox beside Fix bike').box.y, 450);
+  assert.equal(findTarget(nodes, 'button beside Buy milk').box.x, 900);
+  assert.throws(() => findTarget(nodes, 'checkbox beside Sell car'), /No control/);
+});
+
+test('words inside a button of their own are no caption', () => {
+  const nodes = readNodes(
+    describeScreen(
+      describeNode({ text: 'Continue', clickable: 'true', bounds: '[0,100][400,200]' }),
+      describeNode(
+        { clickable: 'true', bounds: '[0,900][400,1000]' },
+        describeNode({ text: 'Continue', bounds: '[20,920][300,980]' }),
+      ),
+    ),
+    APP,
+  );
+  assert.throws(() => findTarget(nodes, 'Continue'), /Several/);
+  assert.equal(findTarget(nodes, 'Continue [2 of 2]').box.y, 920);
+});
+
+test('a name that a button shows twice stays, and an icon gets no words', () => {
+  const button = (...inner: string[]) =>
+    readNodes(describeScreen(describeNode({ clickable: 'true', 'content-desc': 'Save' }, inner.join(''))), APP);
+  const once = describeNode({ text: 'Save' });
+  assert.deepEqual(
+    button(once).map(({ text }) => text),
+    ['Save'],
+  );
+  assert.equal(button(once, once).length, 3);
+  assert.equal(button(describeNode({ 'content-desc': 'Save' }))[0]!.text, '');
 });
 
 test('a switch that turns is a change of the screen', () => {

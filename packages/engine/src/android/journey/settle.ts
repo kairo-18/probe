@@ -4,10 +4,13 @@ import { isSameScreen } from './screen-changes.ts';
 import { NoVisibleEffect, StillChanging } from './unsettled.ts';
 
 const POLL_MS = 200;
-const LAUNCH_QUIET_MS = 3_000;
+const LAUNCH_QUIET_MS = 4_000;
 const LAUNCH_LIMIT_MS = 60_000;
 const QUIET_MS = 1_000;
+/** While exploring. What comes later is noticed before the next action, and the tester goes on from there. */
 const SHORTEST_HORIZON_MS = 3_000;
+/** In a replay nobody looks again, so an effect that comes later would be credited to the next action. */
+export const REPLAY_HORIZON_MS = 7_000;
 /** Long enough for a message that leaves by itself, which takes 4 to 7 s and is noticed up to 3 s later. */
 const LONGEST_HORIZON_MS = 30_000;
 /** An effect seen at this many ms could be followed by another one, so the wait goes on for a multiple of it. */
@@ -32,7 +35,11 @@ export interface ScreenWatch {
 }
 
 /** Waits until the start screen can be used and stays still. A screen that moves by itself cannot show an effect. */
-export async function settleLaunch(watch: ScreenWatch, first: AndroidScreen): Promise<AndroidScreen> {
+export async function settleLaunch(
+  watch: ScreenWatch,
+  first: AndroidScreen,
+  limitMs = LAUNCH_LIMIT_MS,
+): Promise<AndroidScreen> {
   const startedAt = watch.clock.now();
   let latest = first;
   let changedAt = startedAt;
@@ -42,8 +49,8 @@ export async function settleLaunch(watch: ScreenWatch, first: AndroidScreen): Pr
     if (!isSameScreen(latest, screen)) changedAt = watch.clock.now();
     latest = screen;
     if (isUsable(screen) && sampledAt - changedAt >= LAUNCH_QUIET_MS) return screen;
-    if (watch.clock.now() - startedAt >= LAUNCH_LIMIT_MS)
-      throw new Error('The start screen did not become usable and still within 60 s.');
+    if (watch.clock.now() - startedAt >= limitMs)
+      throw new Error(`The screen did not become usable and still within ${limitMs / 1000} s.`);
     await watch.clock.sleep(POLL_MS, watch.signal);
   }
 }
@@ -57,7 +64,12 @@ function isUsable(screen: AndroidScreen) {
  * Waits for an effect, then for anything that may follow it: an optimistic value can be corrected later.
  * `knownSlowestMs` is the latest change this action caused before, so a repeat never waits less.
  */
-export async function settleEffect(watch: ScreenWatch, before: AndroidScreen, knownSlowestMs: number) {
+export async function settleEffect(
+  watch: ScreenWatch,
+  before: AndroidScreen,
+  knownSlowestMs: number,
+  shortestMs = SHORTEST_HORIZON_MS,
+) {
   const startedAt = watch.clock.now();
   let latest = before;
   let changedAt: number | undefined;
@@ -72,8 +84,8 @@ export async function settleEffect(watch: ScreenWatch, before: AndroidScreen, kn
       for (const text of textsOnlyIn(screen, before)) passing.add(text);
     }
     latest = screen;
-    const horizonMs = Math.max(SHORTEST_HORIZON_MS, slowestMs * HORIZON_FACTOR);
-    if (horizonMs > LONGEST_HORIZON_MS)
+    const horizonMs = Math.min(LONGEST_HORIZON_MS, Math.max(shortestMs, slowestMs * HORIZON_FACTOR));
+    if (changedAt !== undefined && changedAt - startedAt >= LONGEST_HORIZON_MS)
       throw new StillChanging('The screen kept changing for too long to check reliably.');
     if (changedAt === undefined) {
       if (sampledAt - startedAt >= FIRST_EFFECT_LIMIT_MS)

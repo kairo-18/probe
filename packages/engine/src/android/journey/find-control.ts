@@ -1,4 +1,5 @@
 import type { AndroidNode, AndroidScreen } from '../device.ts';
+import { isAround, namesBeside } from './names-beside.ts';
 
 /** What a finding says when a text that should be on the screen is not. */
 export const NOT_ON_SCREEN = 'Not on the screen';
@@ -8,7 +9,7 @@ export function asksForPresence({ target, expected }: { target: string; expected
   return target === expected;
 }
 
-/** The one visible control a target names. Several matches are never narrowed down by position or likeness, only by a number. */
+/** The one visible control a target names. Several are never narrowed down by position or likeness, only by number. */
 export function findControl(screen: AndroidScreen, target: string): AndroidNode {
   const matches = controlsNamed(screen, target);
   const [control] = matches;
@@ -20,28 +21,47 @@ export function findControl(screen: AndroidScreen, target: string): AndroidNode 
   return control;
 }
 
+/** From the top, and each line from the left. The order in which an app lists its controls can be any other. */
 export function controlsNamed(screen: AndroidScreen, target: string) {
   if (!target.trim()) throw new Error('Name a control by its resource id, description or label.');
-  const named = (name: string) =>
-    withoutCaptions(
-      screen.nodes.filter((node) => node.box.w > 0 && node.box.h > 0 && namesOf(node).includes(name)),
-      name,
-    );
-  const matches = named(target);
+  const matches = controlsCalled(screen, target);
   const numbered = matches.length ? null : NUMBERED_NAME.exec(target);
   if (!numbered) return matches;
   const [, name = '', number, count] = numbered;
-  const all = named(name);
+  const alike = controlsCalled(screen, name);
   // With more or fewer of them than before, the number says nothing about which one was meant.
-  return all.length === Number(count) ? all.slice(Number(number) - 1, Number(number)) : [];
+  return alike.length === Number(count) ? alike.slice(Number(number) - 1, Number(number)) : [];
 }
 
-/** The words beside a switch, or a heading over a button, carry its name and do nothing. Only one can be meant. */
-function withoutCaptions(nodes: AndroidNode[], name: string) {
-  if (nodes.some(({ text, description }) => text !== name && description !== name)) return nodes;
-  const usable = nodes.filter(({ clickable, isChecked, isField }) => clickable || isField || isChecked !== undefined);
-  return usable.length === 1 && nodes.every((node) => node === usable[0] || !node.id) ? usable : nodes;
+function controlsCalled(screen: AndroidScreen, name: string) {
+  const visible = screen.nodes.filter(({ box }) => box.w > 0 && box.h > 0);
+  const matches = withoutCaptions(
+    visible.filter((node) => namesOf(node).includes(name)),
+    name,
+    visible,
+  );
+  if (matches.length) return matches.toSorted(byPlace);
+  const beside = namesBeside(visible);
+  return visible.filter((node) => beside.get(node) === name).toSorted(byPlace);
 }
+
+const byPlace = (one: AndroidNode, two: AndroidNode) => one.box.y - two.box.y || one.box.x - two.box.x;
+
+/**
+ * The words beside a switch, or a heading over a button, carry its name and do nothing. Only one can be meant.
+ * Words inside another box that takes a tap are a button of their own.
+ */
+function withoutCaptions(nodes: AndroidNode[], name: string, visible: AndroidNode[]) {
+  if (nodes.some(({ text, description }) => text !== name && description !== name)) return nodes;
+  const usable = nodes.filter(isUsable);
+  const [control] = usable;
+  if (!control || usable.length > 1) return nodes;
+  const isButton = (words: AndroidNode) =>
+    visible.some((frame) => frame.clickable && isAround(frame, words) && !isAround(frame, control));
+  return nodes.every((node) => node === control || (!node.id && !isButton(node))) ? usable : nodes;
+}
+
+const isUsable = ({ clickable, isField, isChecked }: AndroidNode) => clickable || isField || isChecked !== undefined;
 
 /** Lists repeat themselves: every row can have an Edit button. */
 const NUMBERED_NAME = /^(.+) \[(\d{1,3}) of (\d{1,3})\]$/;

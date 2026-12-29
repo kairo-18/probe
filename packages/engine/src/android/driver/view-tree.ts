@@ -22,37 +22,44 @@ export function toNodes(elements: XmlElement[], accountText?: string) {
   const isAboutAccount = ({ attributes }: XmlElement) =>
     accountText !== undefined && readTexts(attributes).some((text) => mayNameAccount(text, accountText));
   const labels = findOwnLabels(elements);
+  const dropped = new Set(labels.values());
   const nodes = elements
-    .filter((element) => !labels.has(element))
-    .map((element) => withLabel(toNode(element, accountText), element, labels))
+    .filter((element) => !dropped.has(element))
+    .map((element) => withLabel(toNode(element, accountText), labels.has(element)))
     .filter(isUseful);
   return { nodes, hidden: elements.filter(isAboutAccount).map(({ attributes }) => parseBounds(attributes.bounds)) };
 }
 
 /**
  * A link or button often holds its own name once more, as the label a person sees. Both are one control, and as two
- * neither could be named. The label has nothing of its own: no ID, no tap, and no other text.
+ * neither could be named. The label has nothing of its own: no ID, no tap, and no other text. A name that is there
+ * twice stays, because that can be a bug.
  */
 function findOwnLabels(elements: XmlElement[]) {
-  const labels = new Set<XmlElement>();
+  const labels = new Map<XmlElement, XmlElement>();
   for (const control of elements) {
-    if (control.attributes.clickable !== 'true') continue;
+    const { clickable, bounds } = control.attributes;
+    if (clickable !== 'true' || isEmpty(parseBounds(bounds))) continue;
     const names = readTexts(control.attributes).filter(Boolean);
-    for (const inner of listElements(control)) {
-      const own = readTexts(inner.attributes).filter(Boolean);
-      const isPlain = inner.attributes.clickable !== 'true' && !inner.attributes['resource-id'];
-      if (isPlain && inner.children.length === 0 && own.length > 0 && own.every((name) => names.includes(name)))
-        labels.add(inner);
-    }
+    const alike = listElements(control).filter(
+      (inner) => isPlainText(inner) && names.includes(readTexts(inner.attributes)[0]!),
+    );
+    if (alike.length === 1) labels.set(control, alike[0]!);
   }
   return labels;
 }
 
-/** A name that is seen counts as text, also when the control itself only has it as a description. */
-function withLabel(node: AndroidNode, element: XmlElement, labels: Set<XmlElement>): AndroidNode {
-  if (node.text || !node.description || !listElements(element).some((inner) => labels.has(inner))) return node;
-  return { ...node, text: node.description };
+function isPlainText({ attributes, children }: XmlElement) {
+  const [text, description] = readTexts(attributes);
+  const isAlone = attributes.clickable !== 'true' && !attributes['resource-id'] && children.length === 0;
+  return isAlone && Boolean(text) && (!description || description === text);
 }
+
+const isEmpty = ({ w, h }: Box) => w <= 0 || h <= 0;
+
+/** A name that is seen counts as text, also when the control itself only has it as a description. */
+const withLabel = (node: AndroidNode, hasLabel: boolean): AndroidNode =>
+  hasLabel && !node.text ? { ...node, text: node.description } : node;
 
 /** Everything that names or fills a control, as the app wrote it. For the checks of a sign-in, never for a tester. */
 export function listTexts(elements: XmlElement[]): string[] {
@@ -114,7 +121,8 @@ function readTexts(attributes: XmlElement['attributes']) {
 }
 
 /** Web frameworks number their elements anew on every visit, such as `:r1a:`. A replay would look for another number. */
-const GENERATED_ID = /^(?::[rR][\da-z]*:|(?:mui|radix|headlessui|react-aria)[-:]?.*\d)/;
+const GENERATED_ID =
+  /^(?::[rR][\da-z]+:|mui-\d+(?:-|$)|(?:radix|react-aria|headlessui-[a-z-]+?)-?(?::[rR][\da-z]+:|\d+))/;
 
 function readId(attributes: XmlElement['attributes']) {
   const id = decodeEntities(attributes['resource-id'] ?? '');

@@ -225,12 +225,16 @@ test('a path that got too long to replay starts anew', async (context) => {
 
 test('a tester that only acts is reminded to check', async (context) => {
   await explore(context, async (call) => {
-    const answers: string[] = [];
-    for (let step = 0; step < 12; step++) answers.push(await call('read_screen'));
-    assert.deepEqual(answers.map((answer) => /steps without a check/.test(answer)).lastIndexOf(false), 10);
-    assert.match(answers[11]!, /12 steps without a check/);
+    const isReminded = async (steps: number) => {
+      const answers: boolean[] = [];
+      for (let step = 0; step < steps; step++) answers.push(/12 steps without a check/.test(await call('read_screen')));
+      return answers.indexOf(true) + 1;
+    };
+    assert.equal(await isReminded(12), 12);
     await call('tap', { target: 'Save' });
-    assert.doesNotMatch(await call('check_text', { target: 'id/count', expected: '2 tasks' }), /without a check/);
+    await isReminded(9);
+    assert.match(await call('check_text', { target: 'id/count', expected: '2 tasks' }), /matched/);
+    assert.equal(await isReminded(10), 0, 'a check starts the count anew');
     await call('finish');
   });
 });

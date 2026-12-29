@@ -1,6 +1,7 @@
 // The installed app: restart it clean, read its screen and act on it, always through the private ADB server.
 // Commands for the device's shell are built from fixed words, whole numbers and names the manifest reader accepted.
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import type { AndroidAction, Box } from '@probe/contract';
@@ -31,8 +32,9 @@ const REST_TIMEOUT_MS = 10_000;
 /** Long enough for a server to say that it no longer knows the sign-in. */
 const SIGN_IN_REST_MS = 6000;
 const SIGN_IN_TIMEOUT_MS = 45_000;
-const BETWEEN_PARTS = '==probe==';
 const SWIPE_MS = 300;
+/** Android takes half a second for a long press. */
+const HOLD_MS = 1000;
 /** For the field to get the focus after the tap. */
 const FOCUS_MS = 500;
 
@@ -167,15 +169,15 @@ export class AppOnDevice {
 
   async act(action: AndroidAction) {
     if (action.kind === 'tap') return this.tap(action.target);
+    if (action.kind === 'hold') return this.press(action.target, HOLD_MS);
     if (action.kind === 'type') return this.type(action.target, action.text);
+    if (action.kind === 'swipe' && action.target) return this.swipeOver(action.target, action.direction);
     const front = await this.readFront();
     if (action.kind === 'back') {
       await this.input(['keyevent', 'KEYCODE_BACK']);
       return;
     }
-    const [start, end] = swipePath(front.focused.box, action.direction);
-    if (isCovered(front, start)) throw new DeviceError(`Something covers the app, ${NOT_SENT}`);
-    await this.input(['swipe', ...[start.x, start.y, end.x, end.y, SWIPE_MS].map(String)]);
+    await this.drag(front, swipePath(front.focused.box, action.direction));
   }
 
   /** Whatever is in front: it can be a screen that Probe does not read, or another app that this one opened. */
@@ -183,14 +185,35 @@ export class AppOnDevice {
     await this.input(['keyevent', 'KEYCODE_BACK']);
   }
 
-  private async tap(target: string) {
+  private tap(target: string) {
+    return this.press(target);
+  }
+
+  private async press(target: string, durationMs = 0) {
     // The last thing an observation does is to look at the windows again, so nothing comes between that and the tap.
     const { nodes, front } = await this.observe(false);
     const { box, enabled } = findTarget(nodes, target);
     if (!enabled) throw new DeviceError('That control is disabled');
     const point = findTouchPoint(front, box);
     if (!point) throw new DeviceError(`Something covers that control, ${NOT_SENT}`);
-    await this.input(['tap', String(point.x), String(point.y)]);
+    const place = [point.x, point.y].map(String);
+    // A swipe that goes nowhere is how a finger that stays is told to Android.
+    await this.input(durationMs ? ['swipe', ...place, ...place, String(durationMs)] : ['tap', ...place]);
+  }
+
+  /** The label can be short, but the row it stands in goes across the app. */
+  private async swipeOver(target: string, direction: 'up' | 'down' | 'left' | 'right') {
+    const { nodes, front } = await this.observe(false);
+    const { box } = findTarget(nodes, target);
+    const isAcross = direction === 'left' || direction === 'right';
+    const { focused } = front;
+    const row = isAcross ? { ...focused.box, y: box.y, h: box.h } : { ...focused.box, x: box.x, w: box.w };
+    await this.drag(front, swipePath(row, direction));
+  }
+
+  private async drag(front: Front, [start, end]: [Point, Point]) {
+    if (isCovered(front, start)) throw new DeviceError(`Something covers the app, ${NOT_SENT}`);
+    await this.input(['swipe', ...[start.x, start.y, end.x, end.y, SWIPE_MS].map(String)]);
   }
 
   /** The keyboard's keys go to the field with the focus, so its old text is selected and then replaced. */
@@ -250,9 +273,11 @@ export class AppOnDevice {
   }
 
   private async readFront() {
-    const parts = ['windows', 'displays'].map((part) => `dumpsys window ${part}`);
-    const answer = await this.ask(['shell', parts.join(`; echo ${BETWEEN_PARTS}; `)]);
-    const [windows = '', displays = ''] = answer.toString('utf8').split(BETWEEN_PARTS);
+    // An app chooses the titles of its windows, so it may not know what stands between the answers.
+    const between = randomUUID();
+    const answer = await this.ask(['shell', `dumpsys window windows; echo ${between}; dumpsys window displays`]);
+    const [windows = '', displays = '', ...more] = answer.toString('utf8').split(between);
+    if (more.length) throw new DeviceError('Android described its windows in an unknown way');
     return readFront(windows, displays, this.device.build.packageName);
   }
 

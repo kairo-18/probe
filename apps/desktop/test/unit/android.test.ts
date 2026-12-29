@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Finding, ModelInfo } from '@probe/contract';
+import type { AndroidAction, Finding, ModelInfo } from '@probe/contract';
 import {
   androidFormProblem,
   type AndroidFormValues,
@@ -123,6 +123,25 @@ test('Android sessions have no map, and web sessions keep all views', () => {
   assert.equal(packageOf(session.targetUrl), 'dev.probe.sample');
   assert.equal(followsWrittenSteps(session), true);
   assert.equal(followsWrittenSteps(model as never), false);
+});
+
+test('a row to swipe can be left out, and a control to hold cannot', () => {
+  const actionsOf = (...actions: AndroidAction[]) =>
+    toAndroidLaunchInput({ ...journey, steps: actions.map((action, id) => ({ id, action })) }, null).journey!.actions;
+  assert.deepEqual(
+    actionsOf(
+      { kind: 'swipe', direction: 'left', target: ' Milk ' },
+      { kind: 'swipe', direction: 'up', target: ' ' },
+      { kind: 'hold', target: ' Milk ' },
+    ),
+    [
+      { kind: 'swipe', direction: 'left', target: 'Milk' },
+      { kind: 'swipe', direction: 'up' },
+      { kind: 'hold', target: 'Milk' },
+    ],
+  );
+  const problem = androidFormProblem({ ...journey, steps: [{ id: 1, action: { kind: 'hold', target: '' } }] }, null);
+  assert.match(problem!.message, /step 1 holds/);
 });
 
 test('a user is launched by ID, and only saved Android users are offered', () => {

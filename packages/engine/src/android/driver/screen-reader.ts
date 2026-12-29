@@ -2,7 +2,7 @@
 // It starts with the first question, so nothing of it runs while a person signs in.
 import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { runOnDevice } from '../../../../../eval/android/ownership/adb-server.ts';
@@ -13,8 +13,10 @@ import { ScreenNotReady } from './device-error.ts';
 
 const run = promisify(execFile);
 const SOURCE = path.join(import.meta.dirname, 'screen-reader', 'ScreenReader.java');
-const ON_DEVICE = { program: '/data/local/tmp/probe-reader.jar', screen: '/data/local/tmp/probe-screen.xml' };
-const START = `CLASSPATH=/system/framework/uiautomator.jar:${ON_DEVICE.program} exec app_process / ScreenReader ${ON_DEVICE.screen}`;
+const [PROGRAM, PROCESS] = ['/data/local/tmp/probe-reader.jar', '/data/local/tmp/probe-reader.pid'];
+/** Android lets only one program read the screen, and one that hangs does not notice that its connection is gone. */
+const END_LAST = `kill -9 $(cat ${PROCESS} 2>/dev/null) 2>/dev/null; true`;
+const START = `echo $$ >${PROCESS}; CLASSPATH=/system/framework/uiautomator.jar:${PROGRAM} exec app_process / ScreenReader`;
 /** The first answer also waits for the start of the program. */
 const ANSWER_TIMEOUT_MS = 15_000;
 const MAX_ANSWER_BYTES = 64 * 1024 * 1024;
@@ -27,8 +29,12 @@ export async function buildScreenReader(folder: string, javaHome: string, buildT
   const options = { env, cwd: folder, timeout: 60_000, signal: work.signal };
   await run(path.join(javaHome, 'bin', 'javac'), ['--release', '11', '-d', classes, SOURCE], options);
   const program = path.join(classes, 'reader.jar');
-  const compiled = path.join(classes, 'ScreenReader.class');
-  await run(path.join(buildTools, 'd8'), ['--min-api', '34', '--output', program, compiled], options);
+  const compiled = (await readdir(classes)).filter((file) => file.endsWith('.class'));
+  await run(
+    path.join(buildTools, 'd8'),
+    ['--min-api', '34', '--output', program, ...compiled.map((file) => path.join(classes, file))],
+    options,
+  );
   return program;
 }
 
@@ -45,8 +51,8 @@ export class ScreenReader {
 
   /** The same XML as `uiautomator dump`. One question at a time. */
   async read(): Promise<string> {
-    const reader = await this.start();
     try {
+      const reader = await this.start();
       reader.stdin!.write('read\n');
       return await this.receive(reader);
     } catch {
@@ -66,7 +72,8 @@ export class ScreenReader {
   private async start() {
     if (this.running) return this.running;
     const { side } = this;
-    await runOnDevice(side, ['push', this.program, ON_DEVICE.program]);
+    await runOnDevice(side, ['shell', END_LAST]);
+    await runOnDevice(side, ['push', this.program, PROGRAM]);
     work.signal.throwIfAborted();
     const command = [adbOf(side), '-P', String(side.serverPort), '-s', serialOf(side), 'shell', '-T', START];
     const reader = spawn('/usr/bin/sandbox-exec', ['-p', confineAdb(side), ...command], {
@@ -75,9 +82,10 @@ export class ScreenReader {
       stdio: ['pipe', 'pipe', 'ignore'],
     });
     reader.stdin.on('error', () => {}); // its exit says why
-    reader.once('exit', () => {
+    const forget = () => {
       if (this.running === reader) this.running = null;
-    });
+    };
+    reader.once('exit', forget).once('error', forget);
     this.received = Buffer.alloc(0);
     this.running = reader;
     return reader;

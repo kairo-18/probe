@@ -14,13 +14,23 @@ export const androidTools: Record<string, ToolDefinition> = {
     input: tap,
     acceptsRemark: false,
   },
+  hold: {
+    description: 'Press one control for a second, named as for tap. Apps often select a row or open a menu that way.',
+    input: tap,
+    acceptsRemark: false,
+  },
   type: {
     description:
       'Type into one text field, which read_screen marks as `field`. Name it by its id, its label or the text it holds. Replaces what it holds. Letters without accents, digits and signs only. No tap is needed first.',
     input: type,
     acceptsRemark: false,
   },
-  swipe: { description: 'Swipe in one direction inside the app.', input: swipe, acceptsRemark: false },
+  swipe: {
+    description:
+      'Swipe in one direction: over the whole app, such as up to see what is further down, or with `target` over the row of that control.',
+    input: swipe,
+    acceptsRemark: false,
+  },
   back: { description: 'Go back within this app.', input: z.strictObject({}), acceptsRemark: false },
   check_text: {
     description:

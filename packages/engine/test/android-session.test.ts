@@ -115,6 +115,7 @@ test('Android routes the scripted harness only to native tools and records frame
       'check_text',
       'check_visible',
       'finish',
+      'hold',
       'read_screen',
       'swipe',
       'tap',

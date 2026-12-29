@@ -153,10 +153,13 @@ export type SessionTarget =
 /** Native development builds. Paths are transient and never part of a recording. */
 export type AndroidAction =
   | { kind: 'tap'; target: string }
+  /** Presses it for a second, which often selects it or opens a menu. */
+  | { kind: 'hold'; target: string }
   /** Replaces what the field holds. */
   | { kind: 'type'; target: string; text: string }
   | { kind: 'back' }
-  | { kind: 'swipe'; direction: 'up' | 'down' | 'left' | 'right' };
+  /** Across the row of `target`, or else over the middle of the app. */
+  | { kind: 'swipe'; direction: 'up' | 'down' | 'left' | 'right'; target?: string };
 
 export interface AndroidJourney {
   actions: AndroidAction[];

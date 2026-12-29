@@ -2,21 +2,28 @@ import { wrapUntrusted } from '../safety/untrusted-content.ts';
 import type { AndroidNode, AndroidScreen } from './device.ts';
 import { cleanText } from './inputs.ts';
 import { controlsNamed, namesOf, numberName } from './journey/find-control.ts';
+import { isAround, namesBeside } from './journey/names-beside.ts';
 
 const MAX_CONTROLS = 150;
 const MAX_TEXT_LENGTH = 300;
 /** A box around this much of the screen and this many controls is the page, not a button around its label. */
-const [PAGE_PART, PAGE_CONTROLS] = [0.4, 3];
+const [PAGE_PART, PAGE_CONTROLS] = [0.7, 3];
+/** The end of a longer name would be cut off, and with it the number. */
+const MAX_NAME_LENGTH = 250;
 
 /** What a tester reads: only what can be named, each with what a person could do there. */
 export function describeScreen(screen: AndroidScreen) {
   const { nodes } = screen;
   const pages = findPages(nodes);
   const frames = nodes.filter((node) => node.clickable && !isNamed(node) && !pages.has(node));
-  const controls = nodes.filter((node) => isWorthNaming(node, pages)).slice(0, MAX_CONTROLS);
+  const beside = namesBeside(nodes.filter((node) => !pages.has(node)));
+  const controls = nodes.filter((node) => beside.has(node) || isWorthNaming(node, pages)).slice(0, MAX_CONTROLS);
   return wrapUntrusted(
     JSON.stringify(
-      controls.map((node) => ({ ...nameApart(node, screen), ...describe(node, frameAround(node, frames)) })),
+      controls.map((node) => ({
+        ...nameApart(node, screen, beside.get(node)),
+        ...describe(node, frameAround(node, frames)),
+      })),
     ),
   );
 }
@@ -40,26 +47,24 @@ function isWorthNaming(node: AndroidNode, pages: Set<AndroidNode>) {
   return Boolean(node.id) && isUsable;
 }
 
-/** Only for a control that none of its names tells from the others. */
-function nameApart(node: AndroidNode, screen: AndroidScreen) {
+/** Only for a control that none of its own names tells from the others. */
+function nameApart(node: AndroidNode, screen: AndroidScreen, nameBeside?: string) {
   const names = namesOf(node).filter((name) => name.trim());
-  if (!names.length || names.some((name) => controlsNamed(screen, name).length === 1)) return {};
-  const shared = node.text || node.description || node.id;
+  if (names.some((name) => isAlone(controlsNamed(screen, name), node))) return {};
+  const shared = node.text || node.description || node.id || nameBeside;
+  if (!shared || shared.length > MAX_NAME_LENGTH) return {};
   const alike = controlsNamed(screen, shared);
   if (!alike.includes(node)) return {}; // the words beside a control
-  return { name: shorten(numberName(shared, alike.indexOf(node) + 1, alike.length)) };
+  return { name: isAlone(alike, node) ? shared : numberName(shared, alike.indexOf(node) + 1, alike.length) };
 }
+
+const isAlone = (alike: AndroidNode[], node: AndroidNode) => alike.length === 1 && alike[0] === node;
 
 /** Many apps draw a button as an unnamed box with a label inside. A tap on the label reaches the box. */
 function frameAround(node: AndroidNode, frames: AndroidNode[]) {
   return frames
     .filter((frame) => sizeOf(frame) >= sizeOf(node) && isAround(frame, node))
     .toSorted((one, two) => sizeOf(one) - sizeOf(two))[0];
-}
-
-function isAround({ box: outer }: AndroidNode, { box }: AndroidNode) {
-  const [x, y] = [box.x + box.w / 2, box.y + box.h / 2];
-  return x >= outer.x && x < outer.x + outer.w && y >= outer.y && y < outer.y + outer.h;
 }
 
 function describe(node: AndroidNode, frame?: AndroidNode) {

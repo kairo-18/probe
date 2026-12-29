@@ -3,13 +3,21 @@ import type { AndroidAction, AndroidJourney, Box } from '@probe/contract';
 import type { AndroidDevice, AndroidScreen } from '../device.ts';
 import { asksForPresence, controlsNamed, controlsShowing, findControl, NOT_ON_SCREEN } from './find-control.ts';
 import { isSameScreen } from './screen-changes.ts';
-import { type Clock, type ScreenWatch, settleEffect, settleLaunch, systemClock, watchForLateChange } from './settle.ts';
+import {
+  type Clock,
+  type ScreenWatch,
+  REPLAY_HORIZON_MS,
+  settleEffect,
+  settleLaunch,
+  systemClock,
+  watchForLateChange,
+} from './settle.ts';
 import { ChangedByItself, NoVisibleEffect } from './unsettled.ts';
 import { untilStopped } from './until-stopped.ts';
 
 /** A system screen can open on top of another one. */
 const MAX_RETREAT = 2;
-const [RETREAT_LIMIT_MS, RETREAT_PAUSE_MS] = [6000, 500];
+const [RETREAT_LIMIT_MS, RETREAT_PAUSE_MS] = [10_000, 500];
 
 type JourneyCheck = AndroidJourney['check'];
 
@@ -82,6 +90,7 @@ export class AndroidRunner {
   /** Back to what was there before an action led out of the app, or to a screen that Probe does not read. */
   retreat(before: AndroidScreen): Promise<AndroidScreen | null> {
     return this.oneAtATime(async () => {
+      if (!this.device.pressBack) return null;
       for (let presses = 1; presses <= MAX_RETREAT; presses++) {
         await this.passCheckpoint();
         await untilStopped(this.signal, async () => this.device.pressBack?.());
@@ -101,7 +110,7 @@ export class AndroidRunner {
     const startedAt = clock.now();
     while (clock.now() - startedAt < RETREAT_LIMIT_MS) {
       try {
-        return await settleLaunch(this.watch, await read());
+        return await settleLaunch(this.watch, await read(), RETREAT_LIMIT_MS);
       } catch {
         this.signal.throwIfAborted();
       }
@@ -171,7 +180,7 @@ export class AndroidRunner {
    */
   private async replayAction(action: AndroidAction, before: AndroidScreen) {
     try {
-      return await this.actNow(action);
+      return await this.actNow(action, REPLAY_HORIZON_MS);
     } catch (error) {
       if (action.kind !== 'swipe' || !(error instanceof NoVisibleEffect)) throw error;
       this.settled = before;
@@ -187,14 +196,14 @@ export class AndroidRunner {
     return this.settled;
   }
 
-  private async actNow(action: AndroidAction) {
+  private async actNow(action: AndroidAction, shortestMs?: number) {
     await this.passCheckpoint();
     const before = await this.confirmStillSettled();
-    if ('target' in action) assertCanUse(before, action.target);
+    if ('target' in action && action.target) assertCanUse(before, action.target);
     // From here on the app may have received the action, whatever goes wrong.
     this.settled = null;
     await untilStopped(this.signal, () => this.device.act(action));
-    this.settled = await this.settleAfter(action, before);
+    this.settled = await this.settleAfter(action, before, shortestMs);
     return this.settled;
   }
 
@@ -230,9 +239,9 @@ export class AndroidRunner {
     }
   }
 
-  private async settleAfter(action: AndroidAction, before: AndroidScreen) {
+  private async settleAfter(action: AndroidAction, before: AndroidScreen, shortestMs?: number) {
     const key = JSON.stringify(action);
-    const { screen, slowestMs } = await settleEffect(this.watch, before, this.slowestEffects.get(key) ?? 0);
+    const { screen, slowestMs } = await settleEffect(this.watch, before, this.slowestEffects.get(key) ?? 0, shortestMs);
     this.slowestEffects.set(key, slowestMs);
     return screen;
   }

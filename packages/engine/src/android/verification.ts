@@ -76,10 +76,12 @@ export function describeStep(action: AndroidAction) {
   switch (action.kind) {
     case 'tap':
       return 'Tap ' + action.target;
+    case 'hold':
+      return 'Hold ' + action.target;
     case 'type':
       return `Type “${action.text}” into ${action.target}`;
     case 'swipe':
-      return 'Swipe ' + action.direction;
+      return `Swipe ${action.direction}${action.target ? ` on ${action.target}` : ''}`;
     case 'back':
       return 'Go back';
   }

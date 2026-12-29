@@ -36,7 +36,7 @@ export const type = z.strictObject({
     'Type letters without accents, digits and signs only.',
   ),
 });
-export const swipe = z.strictObject({ direction: z.enum(['up', 'down', 'left', 'right']) });
+export const swipe = z.strictObject({ direction: z.enum(['up', 'down', 'left', 'right']), target: plain.optional() });
 export const checkText = z.strictObject({ target: plain, expected: plain });
 const title = plain.max(120).optional();
 export const checkTextTool = checkText.extend({ title });
@@ -44,6 +44,7 @@ export const checkVisibleTool = z.strictObject({ text: plain, title });
 export const MAX_ACTIONS = 50;
 const action = z.discriminatedUnion('kind', [
   tap.extend({ kind: z.literal('tap') }),
+  tap.extend({ kind: z.literal('hold') }),
   type.extend({ kind: z.literal('type') }),
   swipe.extend({ kind: z.literal('swipe') }),
   z.strictObject({ kind: z.literal('back') }),

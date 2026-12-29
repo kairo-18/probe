@@ -99,10 +99,12 @@ export function androidFormProblem(values: AndroidFormValues, model: ModelInfo |
 
 const canBeTyped = (text: string): boolean => /^[\x20-\x7e]+$/.test(text) && !!text.trim() && !text.includes('%s');
 export const isIncomplete = ({ action }: JourneyStep): boolean =>
-  ('target' in action && !action.target.trim()) || (action.kind === 'type' && !canBeTyped(action.text));
+  ('target' in action && action.kind !== 'swipe' && !action.target.trim()) ||
+  (action.kind === 'type' && !canBeTyped(action.text));
 
 function describeIncomplete({ action }: JourneyStep, number: number): string {
-  if (action.kind !== 'type') return `Say what step ${number} taps, or remove it.`;
+  if (action.kind !== 'type')
+    return `Say what step ${number} ${action.kind === 'hold' ? 'holds' : 'taps'}, or remove it.`;
   if (!action.target.trim()) return `Say which field step ${number} types into, or remove it.`;
   return `Enter what step ${number} types, in letters without accents, digits and signs.`;
 }
@@ -144,9 +146,16 @@ export function toAndroidLaunchInput(values: AndroidFormValues, model: ModelInfo
   return { ...input, instructions: describeCheck(journey), journey };
 }
 
+function withCleanTarget(action: AndroidAction): AndroidAction {
+  if (action.kind === 'back') return action;
+  if (action.kind !== 'swipe') return { ...action, target: action.target.trim() };
+  const { target, ...swipe } = action;
+  return target?.trim() ? { ...swipe, target: target.trim() } : swipe;
+}
+
 /** The expected text is compared exactly, so its spaces stay. */
 const toJourney = ({ steps, checkTarget, expectedText }: AndroidFormValues): AndroidJourney => ({
-  actions: steps.map(({ action }) => ('target' in action ? { ...action, target: action.target.trim() } : action)),
+  actions: steps.map(({ action }) => withCleanTarget(action)),
   check: { target: checkTarget.trim(), expected: expectedText },
 });
 
