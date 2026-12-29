@@ -5,6 +5,7 @@ import { createAndroidSession } from './session-record.ts';
 import { requireListening } from './local-ports.ts';
 import { AndroidRunner } from './journey/run.ts';
 import { describeBuild, verifyAndroid } from './verification.ts';
+import { withServerReset } from './server-reset.ts';
 import type { OpenAndroidDevice, OpenSignInDevice } from './device.ts';
 import { AndroidSignIns, type SignInRequest } from './sign-in/android-sign-ins.ts';
 
@@ -67,7 +68,8 @@ export class AndroidSessions {
     const saved = request.signInId ? await this.signIns.open(request.signInId, request.localPorts) : undefined;
     const controller = new AbortController();
     const signal = AbortSignal.any([shutdown, controller.signal]);
-    const device = await this.open(request.apk, signal, request.localPorts, saved?.state);
+    const opened = await this.open(request.apk, signal, request.localPorts, saved?.state);
+    const device = withServerReset(opened, request.resetCommand, signal);
     try {
       shutdown.throwIfAborted();
       const session = createAndroidSession(store, device.build, request, model, saved?.user);
@@ -111,13 +113,14 @@ export class AndroidSessions {
     const saved = signInId ? await this.signIns.open(signInId, session.androidLocalPorts) : undefined;
     const limit = AbortSignal.timeout(replayLimitMs(finding.android.actions.length, attempts, !!saved));
     const signal = AbortSignal.any([shutdown, limit]);
-    const device = await this.open(apk, signal, session.androidLocalPorts, saved?.state);
+    const opened = await this.open(apk, signal, session.androidLocalPorts, saved?.state);
+    const device = withServerReset(opened, session.androidResetCommand, signal);
     try {
       const { packageName, signer } = device.build;
       if (packageName !== session.android.packageName || signer !== session.android.signer)
         throw Error('Choose the same Android package signed by the original developer.');
       const runner = new AndroidRunner(device, signal, async () => signal.throwIfAborted());
-      const result = await verifyAndroid(runner, finding, attempts);
+      const result = await verifyAndroid(runner, finding, attempts, device.build.digest === session.android.digest);
       signal.throwIfAborted();
       return { finding, result, build: device.build };
     } catch (error) {

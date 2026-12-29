@@ -68,10 +68,17 @@ const NUMBERED_NAME = /^(.+) \[(\d{1,3}) of (\d{1,3})\]$/;
 export const numberName = (name: string, number: number, count: number) => `${name} [${number} of ${count}]`;
 export const withoutNumber = (target: string) => NUMBERED_NAME.exec(target)?.[1] ?? target;
 
-/** For presence checks: what a person can see or hear. A resource id is neither. */
+/**
+ * For presence checks: what a person can see or hear. A resource id is neither. The words can be a part of a longer
+ * text, such as "$311.88" in "Yearly cost: $311.88", but not of a longer word or number.
+ */
 export function controlsShowing(screen: AndroidScreen, shown: string) {
+  const words = new RegExp(
+    String.raw`(?<![\p{L}\p{N}]|\p{N}[.,])${RegExp.escape(shown)}(?![\p{L}\p{N}]|[.,]\p{N})`,
+    'u',
+  );
   return screen.nodes.filter(
-    ({ box, text, description }) => box.w > 0 && box.h > 0 && (text === shown || description === shown),
+    ({ box, text, description }) => box.w > 0 && box.h > 0 && [text, description].some((seen) => words.test(seen)),
   );
 }
 

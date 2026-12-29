@@ -16,6 +16,7 @@ import { sessionViewsOf } from '../../src/lib/session-views.ts';
 const journey: AndroidFormValues = {
   apk: ' /builds/app-debug.apk ',
   localPorts: '',
+  resetCommand: '',
   signInId: null,
   approach: 'journey',
   instructions: 'Kept while the other approach is chosen',
@@ -142,6 +143,13 @@ test('a row to swipe can be left out, and a control to hold cannot', () => {
   );
   const problem = androidFormProblem({ ...journey, steps: [{ id: 1, action: { kind: 'hold', target: '' } }] }, null);
   assert.match(problem!.message, /step 1 holds/);
+});
+
+test('a server is only reset when there is one', () => {
+  const inputOf = (localPorts: string) =>
+    toAndroidLaunchInput({ ...journey, localPorts, resetCommand: ' ./reset.sh ' }, null);
+  assert.equal(inputOf('3000').resetCommand, './reset.sh');
+  assert.ok(!('resetCommand' in inputOf('')));
 });
 
 test('a user is launched by ID, and only saved Android users are offered', () => {

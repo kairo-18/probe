@@ -59,6 +59,7 @@ export function createAndroidSession(
   session.android = build;
   if (request.localPorts?.length) session.androidLocalPorts = request.localPorts;
   if (user?.android) session.androidUser = user.android;
+  if (request.resetCommand) session.androidResetCommand = request.resetCommand;
   if (request.journey) session.androidJourney = request.journey;
   store.createSessionStorage(session.id, store.settings.recordingsDir, emptyMap());
   return session;

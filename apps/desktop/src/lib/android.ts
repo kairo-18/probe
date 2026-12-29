@@ -51,6 +51,8 @@ export interface AndroidFormValues {
   apk: string;
   /** As typed: ports with commas or spaces between them. */
   localPorts: string;
+  /** Puts the data of the servers back. Empty = none. */
+  resetCommand: string;
   /** ID of the saved user to test as. Null = signed out. */
   signInId: string | null;
   /** Written steps with an exact check, or a model that explores by itself. */
@@ -139,6 +141,7 @@ export function toAndroidLaunchInput(values: AndroidFormValues, model: ModelInfo
     apk: apk.trim(),
     maxMinutes,
     ...(localPorts.length ? { localPorts } : {}),
+    ...(localPorts.length && values.resetCommand.trim() ? { resetCommand: values.resetCommand.trim() } : {}),
     ...(signInId ? { signInId } : {}),
   };
   if (approach === 'explore') return { ...input, instructions: instructions.trim(), modelRef: model?.ref ?? '' };

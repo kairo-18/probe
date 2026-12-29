@@ -17,7 +17,7 @@ import type { PreparedDevice } from './prepare-device.ts';
 import { ScreenReader } from './screen-reader.ts';
 import { keepAppOnly, toJpeg } from './screen-picture.ts';
 import { type FirstScreen, isSignedIn } from './sign-in-signs.ts';
-import { listTexts, listTextsAroundFields, readElements, toNodes } from './view-tree.ts';
+import { listTexts, listTextsAroundFields, measureFocusedField, readElements, toNodes } from './view-tree.ts';
 import { AppNotInFront, type Front, findTouchPoint, isCovered, isSameFront, readFront } from './windows.ts';
 
 const run = promisify(execFile);
@@ -216,13 +216,18 @@ export class AppOnDevice {
     await this.input(['swipe', ...[start.x, start.y, end.x, end.y, SWIPE_MS].map(String)]);
   }
 
-  /** The keyboard's keys go to the field with the focus, so its old text is selected and then replaced. */
+  /** The keyboard's keys go to the field with the focus. Its old text is deleted there: not every app knows Ctrl+A. */
   private async type(target: string, text: string) {
     const words = quoteForShell(text);
     await this.tap(target);
     await sleep(FOCUS_MS, undefined, { signal: work.signal });
-    await this.readFront();
-    await this.input(['keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_A']);
+    const { elements } = await this.whenReady(() => this.readTree());
+    const length = measureFocusedField(elements);
+    if (length > 0) {
+      const erase = (key: string) => Array.from({ length }, () => key);
+      // From the end of a line backwards, then whatever stands in the lines below.
+      await this.input(['keyevent', 'KEYCODE_MOVE_END', ...erase('KEYCODE_DEL'), ...erase('KEYCODE_FORWARD_DEL')]);
+    }
     await this.input(['text', words]);
   }
 

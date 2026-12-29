@@ -213,7 +213,12 @@ test('a mismatch after an action without effect is noted, never reported as a bu
 
 test('a path that got too long to replay starts anew', async (context) => {
   const { session, calls } = await explore(context, async (call) => {
-    for (let step = 0; step < 50; step++) await call('tap', { target: 'Save' });
+    const answers: string[] = [];
+    for (let step = 0; step < 50; step++) answers.push(await call('tap', { target: 'Save' }));
+    assert.equal(
+      answers.findIndex((answer) => /After 12 more steps the app starts again/.test(answer)),
+      37,
+    );
     assert.match(await call('tap', { target: 'Save' }), /50 steps.*not done.*0 tasks/s);
     await call('tap', { target: 'Save' });
     assert.match(await call('check_text', { target: 'id/count', expected: '2 tasks' }), /matched/);

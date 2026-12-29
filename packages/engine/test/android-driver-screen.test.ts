@@ -12,7 +12,7 @@ import { takeAnswer } from '../src/android/driver/screen-reader.ts';
 import { findControl } from '../src/android/journey/find-control.ts';
 import { isSameScreen } from '../src/android/journey/screen-changes.ts';
 import { keepAppOnly, parseCapture, toJpeg } from '../src/android/driver/screen-picture.ts';
-import { readNodes } from '../src/android/driver/view-tree.ts';
+import { measureFocusedField, readElements, readNodes } from '../src/android/driver/view-tree.ts';
 import { cleanText } from '../src/android/driver/visible-text.ts';
 import { AppNotInFront, findTouchPoint, isCovered, isSameFront, readFront } from '../src/android/driver/windows.ts';
 
@@ -290,6 +290,14 @@ test('a name that a button shows twice stays, and an icon gets no words', () => 
   );
   assert.equal(button(once, once).length, 3);
   assert.equal(button(describeNode({ 'content-desc': 'Save' }))[0]!.text, '');
+});
+
+test('a field is emptied by its own length before Probe types', () => {
+  const field = { class: 'android.widget.EditText', text: 'Milk &amp; eggs' };
+  const lengthOf = (...nodes: string[]) => measureFocusedField(readElements(describeScreen(...nodes), APP));
+  assert.equal(lengthOf(describeNode({ ...field, text: 'Other' }), describeNode({ ...field, focused: 'true' })), 11);
+  assert.equal(lengthOf(describeNode({ ...field, text: '', focused: 'true' })), 0);
+  assert.ok(lengthOf(describeNode(field)) >= 100, 'unknown, so better too many');
 });
 
 test('a switch that turns is a change of the screen', () => {

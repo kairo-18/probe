@@ -8,12 +8,13 @@ export function makeAndroidFinding(
   journey: AndroidJourney,
   actual: string,
   planned: number,
-  { index = 1, title }: { index?: number; title?: string } = {},
+  { index = 1, title, start }: { index?: number; title?: string; start?: string } = {},
 ): Finding {
   const { check, actions } = journey;
   const tester = session.testers[0]!;
   return {
     android: journey,
+    ...(start ? { androidStart: start } : {}),
     id: event.findingId!,
     label: 'F' + index,
     sessionId: session.id,
@@ -87,9 +88,15 @@ export function describeStep(action: AndroidAction) {
   }
 }
 
-export async function verifyAndroid(runner: AndroidRunner, finding: Finding, planned: number) {
+/** Another build may start with another screen, so there the first screen says nothing about the data. */
+export async function verifyAndroid(runner: AndroidRunner, finding: Finding, planned: number, isSameBuild = true) {
   if (!finding.android) throw Error('Choose an Android finding.');
-  const { reproduced, completed, note } = await runner.replay(finding.android, finding.actual, planned);
+  const { reproduced, completed, note } = await runner.replay(
+    finding.android,
+    finding.actual,
+    planned,
+    isSameBuild ? finding.androidStart : undefined,
+  );
   const wasVerified = finding.verification === 'Verified' || !!finding.wasVerified;
   const complete = completed === planned && !note;
   const verification = !complete

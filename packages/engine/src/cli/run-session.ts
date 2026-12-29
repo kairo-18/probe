@@ -33,7 +33,17 @@ export async function runSession(context: CommandContext, targetUrl?: string) {
 
 export async function runAndroid(context: CommandContext, apk: string) {
   const { rpc, options } = context;
-  const allowed = new Set(['journey', 'local-port', 'model', 'max-minutes', 'instructions', 'json', 'verify', 'as']);
+  const allowed = new Set([
+    'journey',
+    'local-port',
+    'model',
+    'max-minutes',
+    'instructions',
+    'json',
+    'verify',
+    'as',
+    'reset-command',
+  ]);
   if (Object.keys(options).some((key) => !allowed.has(key))) throw Error('Unsupported option for Android.');
   let journey;
   if (options.journey !== undefined) {
@@ -47,6 +57,7 @@ export async function runAndroid(context: CommandContext, apk: string) {
   const { id } = await rpc('android.launch', {
     apk: resolve(apk),
     localPorts,
+    resetCommand: options['reset-command'],
     signInId,
     journey,
     modelRef: options.model,

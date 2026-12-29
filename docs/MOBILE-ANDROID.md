@@ -20,7 +20,7 @@ Built on 2026-12-29 at the user's request, ahead of the gates. It stays inside w
 
 **Needs** a source checkout, a Mac with Apple silicon, 8 GB of free disk space, Android Studio's Java, and in the SDK: emulator 36.1.9, platform tools and build tools 36.0.0, command-line tools 19.0, and the image `system-images;android-34;google_apis_playstore;arm64-v8a`. Other versions are refused with the version that was found. Nothing is downloaded, and the developer's SDK is copied, never changed.
 
-**Differs from the plan below.** It reads the screen with `uiautomator dump` through the private ADB server, not with Appium. A check is one exact text, or whether a text is there. The emulator's on-screen keyboard is off, because it covers controls and hides the app from the recording.
+**Differs from the plan below.** It reads the screen with the classes of `uiautomator`, not with Appium: [a small program](../packages/engine/src/android/driver/screen-reader/ScreenReader.java) stays on the device and answers in about 15 ms, where the command needs 2 s. It is compiled for each run with the private copies of Java and the build tools, starts with the first question, and so never runs while a person signs in. A check is one exact text, or whether some words are there. The emulator's on-screen keyboard is off, because it covers controls and hides the app from the recording.
 
 **Run on this Mac**, on Android 14. One run each, so these show that it works, not how often.
 
@@ -36,12 +36,22 @@ Built on 2026-12-29 at the user's request, ahead of the gates. It stays inside w
 | [Network fixture](../fixtures/android-network/MainActivity.java) with a server on this Mac | Loaded from it, a mismatch was found and verified |
 | Architecture Samples, DeepSeek v4.1 Flash, 8 min | Created a task, checked the list, all filters and the statistics. No bug reported |
 
-A step takes about 15 to 20 s. Most of it is reading the screen several times until it rests.
+A step takes about 5 s while exploring and 9 s in a replay. Nearly all of it is waiting for late effects. The runs above are from before that: a step took 15 to 20 s.
+
+### Real apps
+
+Unmodified debug builds from other developers, tested with DeepSeek v4.1 Flash through OpenCode Go. Each was run, what went wrong was fixed in Probe, and it was run again. Single runs of 10 to 17 min.
+
+| App | What it is | What it showed about Probe | After the fixes |
+|---|---|---|---|
+| [Jellyfin](https://github.com/jellyfin/jellyfin-android) 2.7.3 | Media client in a web view, with a sign-in to a server on this Mac | Readings took 2 s each. A link and its label were two controls of one name, and everything counted as clickable | From 40 steps in 15 min, stuck, to 70 in 10 min, finished. 25 settings changed, 14 checks after coming back. No bug reported |
+| [Alkaa](https://github.com/igorescodro/alkaa) 3.4.2 | To-do app, Jetpack Compose, offline | Checkboxes without any name could not be used | Tasks completed, and counted right in the statistics. No bug reported |
+| [WallosMobile](https://github.com/Grigoriym/Wallosmobile) 1.2.1 | Subscription costs, Jetpack Compose, with a sign-in to a PHP server on this Mac | A text within a longer one was reported missing, and verified. The server kept what each replay added. Ctrl+A did not select in its fields | A bug of the app, found and verified: the monthly cost on the dashboard stays $0.00 after a subscription is added, until the app starts again |
 
 **Known gaps.** None of them can be told apart by looking longer within reason:
 
 - When a text is missing, a replay cannot tell a lost tap from one that failed, if something unrelated changed at the same moment. It would have to happen in every replay. A saved check has only one.
-- A result that takes longer than the 20 s watch counts as missing.
+- A result that takes longer than the 20 s watch counts as missing. In a replay, one that comes more than 7 s after its action, and after something else had changed, can be credited to the next action.
 - A bug in a message that disappears by itself ends as Verification error.
 
 ### The network wall
@@ -65,7 +75,7 @@ What it took:
 - **The listeners decide by themselves.** Each is tried from this Mac before and after: another port by TCP, IPv6 and UDP, and this Mac's address in the local network by TCP and UDP.
 - **For the other places the app says whether it got a connection.** The emulator's console, device port and gRPC and the private ADB server are open while it runs, so a refusal means something. Nothing listens at the address outside or at the undeclared port on the device's own loopback, so those two show little.
 
-**This does not pass G2.** Not tried: a second machine, link-local and metadata addresses with a listener behind them, WebSocket, redirects and DNS changes, connections from the background, and the scored run of 249 cases. A named server is trusted: what it forwards is outside the wall, and its data is not reset between replays. Everything on that port of this Mac is reachable by TCP. `sandbox-exec` is deprecated by Apple and may go.
+**This does not pass G2.** Not tried: a second machine, link-local and metadata addresses with a listener behind them, WebSocket, redirects and DNS changes, connections from the background, and the scored run of 249 cases. A named server is trusted: what it forwards is outside the wall, and its data is only reset by a command of the user. Everything on that port of this Mac is reachable by TCP. `sandbox-exec` is deprecated by Apple and may go.
 
 **Code from a server.** For a build that needs a development server, the plan below keeps findings *Not verified*, because the code can change. The preview gives verdicts, and says with each that the digest does not cover the code. That is what makes it possible to edit, and then replay a bug on the same APK.
 
@@ -107,7 +117,7 @@ With `--once` the server takes each token a single time, as RFC 9700 recommends.
 
 The whole script passed once with 3 replays. After the last changes to the driver it passed again with 1. Saving took about 100 s after the click, and a replay about 100 s.
 
-**This does not pass G5.** Not tried: a token that expires during a replay, a person instead of a script, crashes during a save, one-time codes, an identity provider in a browser, an app other than the fixture, and the evidence rows of the gate.
+**This does not pass G5.** Not tried: a token that expires during a replay, a person instead of a script, crashes during a save, one-time codes, an identity provider in a browser, and the evidence rows of the gate.
 
 **Still open:** both Android Studio orders of G1, and G2 to G6.
 

@@ -165,7 +165,7 @@ export interface AndroidJourney {
   actions: AndroidAction[];
   /**
    * Compare the exact text of one uniquely identified control.
-   * When both are the same text, the check is whether that text is on the screen at all.
+   * When both are the same text, the check is whether these words are on the screen at all.
    */
   check: { target: string; expected: string };
 }
@@ -174,6 +174,8 @@ export interface AndroidLaunchInput {
   apk: string;
   /** Ports of servers on this computer that the app may use. It reaches nothing else, not even the internet. */
   localPorts?: number[];
+  /** Shell command that puts the data of those servers back. Runs on this computer before every start of the app. */
+  resetCommand?: string;
   /** ID of a saved user of this app. Every start begins in the state that was saved. Absent = signed out. */
   signInId?: string;
   instructions: string;
@@ -268,6 +270,8 @@ export interface SessionSummary {
   android?: AndroidBuild;
   /** What the app could reach. Replays and comparisons get the same. */
   androidLocalPorts?: number[];
+  /** Replays and comparisons run it too. */
+  androidResetCommand?: string;
   /** How the user of this run was saved. The tester says who it is. Absent = signed out. */
   androidUser?: AndroidSignIn;
   /** Validated written steps for reruns, even after a successful check. */
@@ -489,6 +493,8 @@ export interface Regression {
 
 export interface Finding {
   android?: AndroidJourney;
+  /** Digest of the first screen, when the app has a server. A replay that starts with other data says nothing. */
+  androidStart?: string;
   wasVerified?: boolean;
   regression?: Regression;
   id: string;

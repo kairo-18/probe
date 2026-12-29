@@ -50,16 +50,31 @@ const action = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('back') }),
 ]);
 const journey = z.strictObject({ actions: z.array(action).min(1).max(MAX_ACTIONS), check: checkText });
+/** Stored with the session, so that replays can run it. */
+const resetCommand = z
+  .string()
+  .trim()
+  .min(1)
+  .max(1000)
+  .refine(
+    (command) => cleanText(command) === command,
+    'Keep passwords and tokens out of the reset command. Put them in a script.',
+  );
 export const androidInput = z
   .strictObject({
     apk: apkPath,
     localPorts: localPorts.optional(),
+    resetCommand: resetCommand.optional(),
     signInId: z.uuid().optional(),
     instructions: z.string().max(8000),
     maxMinutes: z.int().min(5).max(60),
     modelRef: z.string().trim().min(1).optional(),
     journey: journey.optional(),
   })
+  .refine(
+    (input) => !input.resetCommand || input.localPorts?.length,
+    'Name the port of the server that the command resets.',
+  )
   .refine(
     (input) => Boolean(input.modelRef) !== Boolean(input.journey),
     'Choose either a model or an Android journey.',

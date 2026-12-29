@@ -19,6 +19,7 @@ import { describeScreen } from './describe-screen.ts';
 import type { AndroidDevice, AndroidNode, AndroidScreen } from './device.ts';
 import { asksForPresence, controlsNamed, findControl, namesOf, withoutNumber } from './journey/find-control.ts';
 import { AndroidRunner } from './journey/run.ts';
+import { digestStart } from './journey/start-screen.ts';
 import { isSameScreen } from './journey/screen-changes.ts';
 import { ChangedByItself, NoVisibleEffect, StillChanging } from './journey/unsettled.ts';
 import { checkTextTool, checkVisibleTool, cleanText, MAX_ACTIONS, swipe, tap, type } from './inputs.ts';
@@ -30,6 +31,8 @@ import { describeStep, makeAndroidFinding, verifyAndroid } from './verification.
 const MAX_FINDINGS = 5;
 const MAX_RESTARTS = 8;
 const STEPS_WITHOUT_CHECK = 12;
+/** Before a path gets too long to replay. */
+const LAST_STEPS = 12;
 /** A step needs a second or two of thought. One stuck request would otherwise take a third of the run. */
 const LONGEST_SILENCE_MS = 120_000;
 /** Of the time, for the checks that are still open. */
@@ -49,6 +52,7 @@ export class AndroidRun {
   private actions: AndroidAction[] = [];
   private readonly findingIds: string[] = [];
   private restarts = 0;
+  private firstScreen = '';
   /** An action without effect is not in the journey, so what follows from it cannot be replayed. */
   private ignoredAction?: AndroidAction;
   /** It led out of the app, or to a screen that is not read, and Probe went back. */
@@ -160,6 +164,7 @@ export class AndroidRun {
     this.ignoredAction = undefined;
     this.hasRetreated = false;
     this.screen = await this.runner.reset();
+    this.firstScreen = digestStart(this.screen);
     await this.checkpoint();
     this.recording.save({ verb: 'open', target: this.session.android!.packageName, startedAt }, this.screen);
   }
@@ -215,7 +220,7 @@ export class AndroidRun {
       journey,
       actual,
       verifyReplays ?? store.settings.verifyReplays,
-      { index, title: title && cleanText(title) },
+      { index, title: title && cleanText(title), start: this.session.androidLocalPorts && this.firstScreen },
     );
     store.saveNewFinding(finding);
     this.findingIds.push(finding.id);
@@ -316,6 +321,10 @@ export class AndroidRun {
       this.stepsSinceCheck = 0;
       const minutes = Math.max(1, Math.round(leftMs / 60_000));
       return `\nAbout ${minutes} min are left. Check the outcomes that are still open now, the most important first. Then finish.`;
+    }
+    if (this.actions.length === MAX_ACTIONS - LAST_STEPS && this.stepsSinceCheck > 0) {
+      this.stepsSinceCheck = 0;
+      return `\nAfter ${LAST_STEPS} more steps the app starts again, and what you built up is gone. Check now what should be true.`;
     }
     if (this.stepsSinceCheck < STEPS_WITHOUT_CHECK) return '';
     this.stepsSinceCheck = 0;

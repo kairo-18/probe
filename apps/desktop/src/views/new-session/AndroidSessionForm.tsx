@@ -25,7 +25,7 @@ export function AndroidSessionForm() {
     projects,
   }));
   const values = withKnownUser(formValues);
-  const { apk, localPorts, approach, instructions, maxMinutes } = values;
+  const { apk, localPorts, resetCommand, approach, instructions, maxMinutes } = values;
   return (
     <SessionFormLayout
       problem={formState.problem}
@@ -60,8 +60,24 @@ export function AndroidSessionForm() {
         </label>
         <span style={{ color: 'var(--tx2)' }}>
           The app can use these ports of this computer, as localhost or 10.0.2.2, and nothing else. Start the servers
-          first. Probe clears the data of the app before each replay, not that of your server.
+          first.
         </span>
+        {localPorts.trim() && (
+          <label className="lb">
+            Command that resets their data, if there is one
+            <input
+              className="in m"
+              value={resetCommand}
+              maxLength={1000}
+              onChange={(event) => editAndroidForm({ resetCommand: event.target.value })}
+              placeholder="cp ~/shop/clean.db ~/shop/app.db"
+            />
+            <span style={{ color: 'var(--tx2)' }}>
+              Runs on this computer before every start of the app, so that each replay meets the same data. Without it,
+              a replay that starts with other data gives no verdict.
+            </span>
+          </label>
+        )}
       </FormSection>
       <AndroidUserFields values={values} />
       <FormSection title="Test with">

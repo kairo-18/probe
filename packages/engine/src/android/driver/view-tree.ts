@@ -10,6 +10,9 @@ import { cleanText } from './visible-text.ts';
 import { AppNotInFront } from './windows.ts';
 
 const END = '</hierarchy>';
+const FIELD = 'android.widget.EditText';
+/** Characters to delete when the app does not say which field has the focus. */
+const MOST_FIELDS = 100;
 
 export class PrivateScreen extends DeviceError {}
 
@@ -73,10 +76,15 @@ export function readElements(dump: string, packageName: string): XmlElement[] {
   return elements;
 }
 
+/** In characters. An empty field can give its hint, and then a few keys do nothing. */
+export function measureFocusedField(elements: XmlElement[]) {
+  const field = elements.find(({ attributes }) => attributes.focused === 'true' && attributes.class === FIELD);
+  return field ? decodeEntities(field.attributes.text ?? '').length : MOST_FIELDS;
+}
+
 /** The labels around the fields of a sign-in screen, never what a field holds. Only for an app without data. */
 export function listTextsAroundFields(dump: string, packageName: string): string[] {
-  const isField = ({ attributes }: XmlElement) =>
-    attributes.password !== 'false' || attributes.class === 'android.widget.EditText';
+  const isField = ({ attributes }: XmlElement) => attributes.password !== 'false' || attributes.class === FIELD;
   return listTexts(readOwnElements(dump, packageName).filter((element) => !isField(element)));
 }
 
@@ -140,7 +148,7 @@ function toNode({ attributes }: XmlElement, accountText?: string): AndroidNode {
     box: parseBounds(attributes.bounds),
     enabled: attributes.enabled === 'true',
     clickable: attributes.clickable === 'true',
-    ...(attributes.class === 'android.widget.EditText' ? { isField: true } : {}),
+    ...(attributes.class === FIELD ? { isField: true } : {}),
     ...(attributes.checkable === 'true' ? { isChecked: attributes.checked === 'true' } : {}),
     ...(attributes.selected === 'true' ? { isSelected: true } : {}),
   };
