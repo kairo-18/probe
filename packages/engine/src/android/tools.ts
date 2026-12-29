@@ -9,7 +9,8 @@ export const androidTools: Record<string, ToolDefinition> = {
     acceptsRemark: false,
   },
   tap: {
-    description: 'Tap one enabled control by its exact resource id, label or description.',
+    description:
+      'Tap one enabled control by the exact id, text or description that read_screen shows. When several share one, read_screen gives each a `name` such as “Edit [2 of 3]”: use that.',
     input: tap,
     acceptsRemark: false,
   },

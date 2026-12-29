@@ -7,6 +7,10 @@ import { type Clock, type ScreenWatch, settleEffect, settleLaunch, systemClock, 
 import { ChangedByItself, NoVisibleEffect } from './unsettled.ts';
 import { untilStopped } from './until-stopped.ts';
 
+/** A system screen can open on top of another one. */
+const MAX_RETREAT = 2;
+const [RETREAT_LIMIT_MS, RETREAT_PAUSE_MS] = [6000, 500];
+
 type JourneyCheck = AndroidJourney['check'];
 
 /** One action with the settled screens around it. */
@@ -73,6 +77,37 @@ export class AndroidRunner {
       this.settled = await settleLaunch(this.watch, await this.watch.read());
       return this.photograph(this.settled);
     });
+  }
+
+  /** Back to what was there before an action led out of the app, or to a screen that Probe does not read. */
+  retreat(before: AndroidScreen): Promise<AndroidScreen | null> {
+    return this.oneAtATime(async () => {
+      for (let presses = 1; presses <= MAX_RETREAT; presses++) {
+        await this.passCheckpoint();
+        await untilStopped(this.signal, async () => this.device.pressBack?.());
+        const screen = await this.readRestingScreen();
+        if (!screen) continue;
+        if (!isSameScreen(before, screen)) return null;
+        this.settled = screen;
+        return this.photograph(screen);
+      }
+      return null;
+    });
+  }
+
+  /** Null when the way back led to nothing readable. It takes a moment, in which the old screen can still be there. */
+  private async readRestingScreen() {
+    const { clock, read } = this.watch;
+    const startedAt = clock.now();
+    while (clock.now() - startedAt < RETREAT_LIMIT_MS) {
+      try {
+        return await settleLaunch(this.watch, await read());
+      } catch {
+        this.signal.throwIfAborted();
+      }
+      await clock.sleep(RETREAT_PAUSE_MS, this.signal);
+    }
+    return null;
   }
 
   /**

@@ -17,7 +17,7 @@ import { elapsedMs, setTesterStatus } from '../tester/tester-clock.ts';
 import { APP_ENDED, NOT_SENT } from './driver/device-error.ts';
 import { describeScreen } from './describe-screen.ts';
 import type { AndroidDevice, AndroidNode, AndroidScreen } from './device.ts';
-import { asksForPresence, controlsNamed, findControl, namesOf } from './journey/find-control.ts';
+import { asksForPresence, controlsNamed, findControl, namesOf, withoutNumber } from './journey/find-control.ts';
 import { AndroidRunner } from './journey/run.ts';
 import { isSameScreen } from './journey/screen-changes.ts';
 import { ChangedByItself, NoVisibleEffect, StillChanging } from './journey/unsettled.ts';
@@ -29,6 +29,9 @@ import { describeStep, makeAndroidFinding, verifyAndroid } from './verification.
 /** Each one is replayed from a clean start, which takes minutes. */
 const MAX_FINDINGS = 5;
 const MAX_RESTARTS = 8;
+const STEPS_WITHOUT_CHECK = 12;
+/** Of the time, for the checks that are still open. */
+const LAST_PART = 0.3;
 
 export class AndroidRun {
   readonly tester: Tester;
@@ -57,6 +60,8 @@ export class AndroidRun {
   private screen?: AndroidScreen;
   private pending?: Promise<string>;
   private checked = false;
+  private stepsSinceCheck = 0;
+  private isTimeAnnounced = false;
   private finished = false;
   private reason: SessionSummary['endReason'] = null;
   private done = Promise.resolve();
@@ -288,10 +293,25 @@ export class AndroidRun {
 
   private async useToolOrRecover(name: string, args: Record<string, unknown>) {
     try {
-      return await this.useTool(name, args);
+      const answer = await this.useTool(name, args);
+      return this.finished ? answer : answer + this.remind(name);
     } catch (error) {
       return this.recover(error);
     }
+  }
+
+  /** A tester that only acts leaves nothing behind when its time is over. */
+  private remind(tool: string) {
+    this.stepsSinceCheck = tool.startsWith('check_') ? 0 : this.stepsSinceCheck + 1;
+    const leftMs = this.session.maxMinutes * 60_000 - elapsedMs(this.tester);
+    if (!this.isTimeAnnounced && leftMs < this.session.maxMinutes * 60_000 * LAST_PART) {
+      this.isTimeAnnounced = true;
+      const minutes = Math.max(1, Math.round(leftMs / 60_000));
+      return `\nAbout ${minutes} min are left. Check the outcomes that are still open now, the most important first. Then finish.`;
+    }
+    if (this.stepsSinceCheck < STEPS_WITHOUT_CHECK) return '';
+    this.stepsSinceCheck = 0;
+    return `\n${STEPS_WITHOUT_CHECK} steps without a check. If the instructions or the app promise something about this screen, check it now.`;
   }
 
   private async useTool(name: string, args: Record<string, unknown>) {
@@ -303,6 +323,10 @@ export class AndroidRun {
     // The app can have changed or ended while the tester was thinking.
     if (['read_screen', 'check_text', 'check_visible'].includes(name)) await this.runner.confirmScreen();
     if (name === 'check_text' || name === 'check_visible') return this.checkWhileExploring(name, args);
+    if (this.actions.length >= MAX_ACTIONS && name !== 'read_screen') {
+      await this.openApp();
+      return `These were ${MAX_ACTIONS} steps since the last start, and a bug found now could not be replayed. The app was started again with cleared data, and your last call was not done.\n${describeScreen(this.screen!)}`;
+    }
     if (name === 'tap') await this.tapWhileExploring(tap.parse(args).target);
     else if (name === 'type') await this.perform({ kind: 'type', ...type.parse(args) });
     else if (name === 'swipe') await this.perform({ kind: 'swipe', ...swipe.parse(args) });
@@ -353,12 +377,22 @@ export class AndroidRun {
     if (this.runner.isSettled) return `Nothing was done. ${reason}`;
     if (await this.canGoOn(error, failedAction))
       return `${explainFailure(error, reason)}\n${describeScreen(this.screen!)}`;
+    if (failedAction && failedAction.kind !== 'back' && !reason.includes(APP_ENDED)) {
+      const screen = await this.runner.retreat(this.screen!);
+      if (screen) {
+        this.screen = screen;
+        this.ignoredAction = failedAction;
+        return `${explainFailure(error, reason)} Probe went back to the screen before, so leave that control alone.\n${describeScreen(screen)}`;
+      }
+    }
     // Going back on the first screen leaves the app, as it should. A crash is another matter.
     if (failedAction?.kind !== 'back' || reason.includes(APP_ENDED))
       this.note(`Probe had to start the app again. ${reason}`, event);
     if (++this.restarts > MAX_RESTARTS) throw error;
     await this.openApp();
-    return `${explainFailure(error, reason)} The app was started again with cleared data, so earlier steps are gone.\n${describeScreen(this.screen!)}`;
+    const warning =
+      failedAction && 'target' in failedAction ? ` Leave ${JSON.stringify(cleanText(failedAction.target))} alone.` : '';
+    return `${explainFailure(error, reason)}${warning} The app was started again with cleared data, so earlier steps are gone.\n${describeScreen(this.screen!)}`;
   }
 
   /** True once the screen is known again, and so is how it came about. */
@@ -486,7 +520,8 @@ function toPresenceCheck(args: Record<string, unknown>) {
   return { target: text, expected: text, title };
 }
 
-const isNamedApartFromText = (node: AndroidNode, target: string) => namesOf({ ...node, text: '' }).includes(target);
+const isNamedApartFromText = (node: AndroidNode, target: string) =>
+  namesOf({ ...node, text: '' }).includes(withoutNumber(target));
 
 /** Messages can quote the screen or a tool, so they are cleaned like any text from the app. */
 function describeFailure(error: unknown) {

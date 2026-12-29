@@ -47,11 +47,10 @@ export class Guest {
       hooks.enterStep('checking the network limits');
       // A disk that was used without servers is still in airplane mode, where silence would prove nothing.
       await insist(() => runOnDevice(side, ['shell', 'cmd', 'connectivity', 'airplane-mode', 'disable']));
-      await proveWall(tryInShellOf(side), witnesses);
+      await Promise.all([proveWall(tryInShellOf(side), witnesses), insist(() => settleDevice(side))]);
     } finally {
       witnesses.closeOthers();
     }
-    await insist(() => settleDevice(side));
     await this.connectServers();
   }
 

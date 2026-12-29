@@ -8,10 +8,13 @@ import { quoteForShell, swipePath } from '../src/android/driver/app-on-device.ts
 import { describeScreen as describeForTester } from '../src/android/describe-screen.ts';
 import { requireEligibleBuild } from '../src/android/driver/eligible-build.ts';
 import { findTarget } from '../src/android/driver/find-target.ts';
+import { takeAnswer } from '../src/android/driver/screen-reader.ts';
+import { findControl } from '../src/android/journey/find-control.ts';
+import { isSameScreen } from '../src/android/journey/screen-changes.ts';
 import { keepAppOnly, parseCapture, toJpeg } from '../src/android/driver/screen-picture.ts';
 import { readNodes } from '../src/android/driver/view-tree.ts';
 import { cleanText } from '../src/android/driver/visible-text.ts';
-import { AppNotInFront, isCovered, isSameFront, readFront } from '../src/android/driver/windows.ts';
+import { AppNotInFront, findTouchPoint, isCovered, isSameFront, readFront } from '../src/android/driver/windows.ts';
 
 const APP = 'dev.probe.fixture';
 
@@ -75,6 +78,29 @@ test('a point below a touchable window is covered', () => {
   assert.equal(isCovered(front, { x: 5000, y: 500 }), true);
   const untouchable = WINDOWS.replace('fl=NOT_FOCUSABLE', 'fl=NOT_FOCUSABLE NOT_TOUCHABLE');
   assert.equal(isCovered(readFront(untouchable, focusOn('bb'), APP), { x: 500, y: 50 }), false);
+});
+
+test('a control that is half covered is touched where it can be', () => {
+  const front = readFront(WINDOWS, focusOn('bb'), APP);
+  assert.deepEqual(findTouchPoint(front, { x: 0, y: 200, w: 100, h: 100 }), { x: 50, y: 250 });
+  assert.deepEqual(findTouchPoint(front, { x: 0, y: 40, w: 100, h: 100 }), { x: 50, y: 115 }, 'below the bar');
+  assert.equal(findTouchPoint(front, { x: 0, y: 0, w: 100, h: 90 }), undefined);
+});
+
+test('IDs that a web framework makes up on every visit are left out', () => {
+  const nodes = readNodes(
+    describeScreen(
+      describeNode({ 'resource-id': ':r1a:', text: 'A' }),
+      describeNode({ 'resource-id': ':rh:-label', text: 'B' }),
+      describeNode({ 'resource-id': 'mui-component-select-theme', text: 'C' }),
+      describeNode({ 'resource-id': 'mui-482', text: 'D' }),
+    ),
+    APP,
+  );
+  assert.deepEqual(
+    nodes.map(({ id }) => id),
+    ['', '', 'mui-component-select-theme', ''],
+  );
 });
 
 function describeNode(values: Record<string, string>, children = '') {
@@ -143,6 +169,76 @@ test('a label inside an unnamed box is described by what the box does', () => {
     { description: 'Save', clickable: true, disabled: true },
     { text: 'All tasks' },
   ]);
+});
+
+/** Shaped after a settings page drawn in a web view: links that repeat their label, inside a page that takes taps. */
+const PAGE = [
+  describeNode(
+    { class: 'android.webkit.WebView', text: 'Display', bounds: '[0,63][1080,2400]' },
+    describeNode(
+      { 'resource-id': 'reactRoot', clickable: 'true', bounds: '[0,63][1080,2400]' },
+      [
+        describeNode(
+          { 'content-desc': 'Display', clickable: 'true', bounds: '[34,540][1047,687]' },
+          describeNode({ text: 'Display', bounds: '[149,582][1018,643]' }),
+        ),
+        describeNode({
+          checkable: 'true',
+          checked: 'true',
+          clickable: 'true',
+          text: 'Dark mode',
+          bounds: '[34,700][90,760]',
+        }),
+        describeNode({ text: 'Dark mode', bounds: '[100,700][500,760]' }),
+        describeNode({ text: 'Edit', clickable: 'true', bounds: '[34,800][200,860]' }),
+        describeNode({ text: 'Edit', clickable: 'true', selected: 'true', bounds: '[34,900][200,960]' }),
+        describeNode({ text: 'Version 1', bounds: '[34,1000][500,1060]' }),
+      ].join(''),
+    ),
+  ),
+];
+
+test('a page reads like what a person sees: each control once, with its state, and no layout', () => {
+  const nodes = readNodes(describeScreen(...PAGE), APP);
+  const [, json] = describeForTester({ nodes }).split('\n');
+  assert.deepEqual(JSON.parse(json!), [
+    { text: 'Display', clickable: true },
+    { text: 'Dark mode', clickable: true, checked: true },
+    { text: 'Dark mode' },
+    { name: 'Edit [1 of 2]', text: 'Edit', clickable: true },
+    { name: 'Edit [2 of 2]', text: 'Edit', clickable: true, selected: true },
+    { text: 'Version 1' },
+  ]);
+  assert.equal(findTarget(nodes, 'Display').box.y, 540, 'the link, not its label or the title of the page');
+  assert.equal(findTarget(nodes, 'Dark mode').box.x, 34, 'the switch, not the words beside it');
+});
+
+test('of several alike, only a number chooses, and only while there are as many', () => {
+  const nodes = readNodes(describeScreen(...PAGE), APP);
+  assert.throws(() => findTarget(nodes, 'Edit'), /Several/);
+  assert.equal(findTarget(nodes, 'Edit [2 of 2]').box.y, 900);
+  for (const target of ['Edit [2 of 3]', 'Edit [3 of 2]', 'Edit [0 of 2]', 'Remove [1 of 1]'])
+    assert.throws(() => findTarget(nodes, target), /No control/, target);
+  assert.throws(() => findControl({ nodes }, 'Edit'), /2 controls.*“?"Edit \[1 of 2\]"/);
+});
+
+test('a switch that turns is a change of the screen', () => {
+  const dark = (checked: string) =>
+    readNodes(describeScreen(describeNode({ text: 'Dark', checkable: 'true', checked })), APP);
+  assert.ok(isSameScreen({ nodes: dark('true') }, { nodes: dark('true') }));
+  assert.ok(!isSameScreen({ nodes: dark('true') }, { nodes: dark('false') }));
+});
+
+test('answers of the screen reader are cut at the length they announce', () => {
+  const text = 'Käse\n';
+  const bytes = Buffer.concat([Buffer.from(`${Buffer.byteLength(text)}\n${text}`), Buffer.from('3\nab')]);
+  const answer = takeAnswer(bytes)!;
+  assert.equal(answer.text, text);
+  assert.equal(takeAnswer(answer.rest), null);
+  assert.equal(takeAnswer(Buffer.concat([answer.rest, Buffer.from('c')]))!.text, 'abc');
+  assert.equal(takeAnswer(Buffer.from('0\n'))!.text, '');
+  assert.equal(takeAnswer(Buffer.from('12')), null);
+  for (const wrong of ['Killed\n', '-1\n', 'no line break at all']) assert.throws(() => takeAnswer(Buffer.from(wrong)));
 });
 
 test('a target is found by ID, text or description, and never guessed', () => {

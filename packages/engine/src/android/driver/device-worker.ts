@@ -53,6 +53,7 @@ async function perform(request: WorkerRequest) {
   if (!app) throw new DeviceError('The Android device is not open');
   enterStep(`doing "${request.method}"`);
   if (request.method === 'act') await app.act(request.input);
+  else if (request.method === 'pressBack') await app.pressBack();
   else if (request.method === 'confirmUser') await app.confirmUser();
   else return toSentScreen(await (request.method === 'reset' ? app.reset() : app.read(request.input)));
   return null;

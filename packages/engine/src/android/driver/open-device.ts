@@ -97,6 +97,9 @@ function toDevice(
     act: async (action) => {
       await link.call('act', action, STEP_TIMEOUT_MS);
     },
+    pressBack: async () => {
+      await link.call('pressBack', null, STEP_TIMEOUT_MS);
+    },
     ...(hasUser ? { confirmUser } : {}),
     close,
   };

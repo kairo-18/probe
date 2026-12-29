@@ -21,16 +21,42 @@ export function readNodes(dump: string, packageName: string): AndroidNode[] {
 export function toNodes(elements: XmlElement[], accountText?: string) {
   const isAboutAccount = ({ attributes }: XmlElement) =>
     accountText !== undefined && readTexts(attributes).some((text) => mayNameAccount(text, accountText));
-  const nodes = elements.map((element) => toNode(element, accountText)).filter(isUseful);
+  const labels = findOwnLabels(elements);
+  const nodes = elements
+    .filter((element) => !labels.has(element))
+    .map((element) => withLabel(toNode(element, accountText), element, labels))
+    .filter(isUseful);
   return { nodes, hidden: elements.filter(isAboutAccount).map(({ attributes }) => parseBounds(attributes.bounds)) };
+}
+
+/**
+ * A link or button often holds its own name once more, as the label a person sees. Both are one control, and as two
+ * neither could be named. The label has nothing of its own: no ID, no tap, and no other text.
+ */
+function findOwnLabels(elements: XmlElement[]) {
+  const labels = new Set<XmlElement>();
+  for (const control of elements) {
+    if (control.attributes.clickable !== 'true') continue;
+    const names = readTexts(control.attributes).filter(Boolean);
+    for (const inner of listElements(control)) {
+      const own = readTexts(inner.attributes).filter(Boolean);
+      const isPlain = inner.attributes.clickable !== 'true' && !inner.attributes['resource-id'];
+      if (isPlain && inner.children.length === 0 && own.length > 0 && own.every((name) => names.includes(name)))
+        labels.add(inner);
+    }
+  }
+  return labels;
+}
+
+/** A name that is seen counts as text, also when the control itself only has it as a description. */
+function withLabel(node: AndroidNode, element: XmlElement, labels: Set<XmlElement>): AndroidNode {
+  if (node.text || !node.description || !listElements(element).some((inner) => labels.has(inner))) return node;
+  return { ...node, text: node.description };
 }
 
 /** Everything that names or fills a control, as the app wrote it. For the checks of a sign-in, never for a tester. */
 export function listTexts(elements: XmlElement[]): string[] {
-  const texts = elements.flatMap(({ attributes }) => [
-    ID_MARK + (attributes['resource-id'] ?? ''),
-    ...readTexts(attributes),
-  ]);
+  const texts = elements.flatMap(({ attributes }) => [ID_MARK + readId(attributes), ...readTexts(attributes)]);
   return [...new Set(texts.filter((text) => text && text !== ID_MARK))];
 }
 
@@ -82,7 +108,17 @@ function safeValue(text: string) {
 }
 
 function readTexts(attributes: XmlElement['attributes']) {
-  return [attributes.text, attributes['content-desc']].map((text) => decodeEntities(text ?? ''));
+  // The title of a web page is on no screen of an app.
+  const text = attributes.class === 'android.webkit.WebView' ? '' : attributes.text;
+  return [text, attributes['content-desc']].map((shown) => decodeEntities(shown ?? ''));
+}
+
+/** Web frameworks number their elements anew on every visit, such as `:r1a:`. A replay would look for another number. */
+const GENERATED_ID = /^(?::[rR][\da-z]*:|(?:mui|radix|headlessui|react-aria)[-:]?.*\d)/;
+
+function readId(attributes: XmlElement['attributes']) {
+  const id = decodeEntities(attributes['resource-id'] ?? '');
+  return GENERATED_ID.test(id) ? '' : id;
 }
 
 function toNode({ attributes }: XmlElement, accountText?: string): AndroidNode {
@@ -90,13 +126,15 @@ function toNode({ attributes }: XmlElement, accountText?: string): AndroidNode {
     safeValue(accountText ? hideAccount(shown, accountText) : shown),
   ) as [string, string];
   return {
-    id: safeValue(decodeEntities(attributes['resource-id'] ?? '')),
+    id: safeValue(readId(attributes)),
     text,
     description,
     box: parseBounds(attributes.bounds),
     enabled: attributes.enabled === 'true',
     clickable: attributes.clickable === 'true',
     ...(attributes.class === 'android.widget.EditText' ? { isField: true } : {}),
+    ...(attributes.checkable === 'true' ? { isChecked: attributes.checked === 'true' } : {}),
+    ...(attributes.selected === 'true' ? { isSelected: true } : {}),
   };
 }
 

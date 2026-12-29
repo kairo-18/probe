@@ -27,6 +27,7 @@ import type { SavedUser } from '../device.ts';
 import { unsealBaseline } from './device-disk.ts';
 import { DeviceError } from './device-error.ts';
 import { Guest, type GuestHooks } from './guest.ts';
+import { buildScreenReader } from './screen-reader.ts';
 import { type EligibleBuild, requireEligibleBuild } from './eligible-build.ts';
 
 /** Outside 5554 to 5585, which every ADB server scans by itself. */
@@ -42,6 +43,8 @@ export interface PreparedDevice {
   build: AndroidBuild;
   launcher: string;
   guest: Guest;
+  /** The program that reads the screen, for the device. */
+  readerProgram: string;
   /** Puts this build on the device again, over an older one of a saved user. */
   update: () => Promise<void>;
 }
@@ -73,6 +76,11 @@ export async function prepareDevice(input: DeviceInput, hooks: Hooks): Promise<P
   const stagedApk = await stageApk(input.apk, runFolder);
   const build = await inspectBuild(stagedApk, input);
   if (user) requireSameOrigin(user, build);
+  const readerProgram = await buildScreenReader(
+    runFolder,
+    path.join(runFolder, 'java'),
+    path.join(runFolder, 'tools', BUILD_TOOLS),
+  );
   hooks.enterStep('copying the emulator');
   await copyDeviceTools(side, input.sdk, isVisible || !!user);
   if (user) {
@@ -86,7 +94,7 @@ export async function prepareDevice(input: DeviceInput, hooks: Hooks): Promise<P
   if (!user) await requireNewName(side, build);
   await update();
   const { launcher, isTestOnly: _, ...identity } = build;
-  return { side, build: identity, launcher, guest, update };
+  return { side, build: identity, launcher, guest, readerProgram, update };
 }
 
 /** The setup that G1 measured, reaching no device but its own. Its ADB server also passes on the app's own servers. */

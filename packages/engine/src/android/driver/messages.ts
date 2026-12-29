@@ -15,6 +15,7 @@ export interface WorkerCalls {
   reset: { input: null; result: SentScreen };
   read: { input: { withPicture: boolean }; result: SentScreen };
   act: { input: AndroidAction; result: null };
+  pressBack: { input: null; result: null };
   confirmUser: { input: null; result: null };
 }
 

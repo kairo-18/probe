@@ -13,15 +13,17 @@ import { returnToBaseline } from './device-disk.ts';
 import { APP_ENDED, AsksForPassword, DeviceError, NOT_SENT, ScreenNotReady, SIGN_IN_ENDED } from './device-error.ts';
 import { findTarget } from './find-target.ts';
 import type { PreparedDevice } from './prepare-device.ts';
+import { ScreenReader } from './screen-reader.ts';
 import { keepAppOnly, toJpeg } from './screen-picture.ts';
 import { type FirstScreen, isSignedIn } from './sign-in-signs.ts';
 import { listTexts, listTextsAroundFields, readElements, toNodes } from './view-tree.ts';
-import { AppNotInFront, type Front, isCovered, isSameFront, readFront } from './windows.ts';
+import { AppNotInFront, type Front, findTouchPoint, isCovered, isSameFront, readFront } from './windows.ts';
 
 const run = promisify(execFile);
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 const COMMAND_TIMEOUT_MS = 30_000;
-const READ_ATTEMPTS = 4;
+/** For a screen that is loading or changing. Another app in front seldom goes by itself. */
+const [PATIENCE_MS, PATIENCE_ELSEWHERE_MS] = [12_000, 4000];
 const RETRY_MS = 500;
 const FIRST_SCREEN_TIMEOUT_MS = 45_000;
 /** A screen that never comes to rest is used as it is after this time. */
@@ -29,6 +31,7 @@ const REST_TIMEOUT_MS = 10_000;
 /** Long enough for a server to say that it no longer knows the sign-in. */
 const SIGN_IN_REST_MS = 6000;
 const SIGN_IN_TIMEOUT_MS = 45_000;
+const BETWEEN_PARTS = '==probe==';
 const SWIPE_MS = 300;
 /** For the field to get the focus after the tap. */
 const FOCUS_MS = 500;
@@ -49,6 +52,7 @@ interface Observation {
 export class AppOnDevice {
   private readonly device: PreparedDevice;
   private readonly signs?: SignInSigns;
+  private readonly reader: ScreenReader;
   /** The disk is already as it was saved. */
   private isUntouched = true;
 
@@ -56,6 +60,7 @@ export class AppOnDevice {
   constructor(device: PreparedDevice, signs?: SignInSigns) {
     this.device = device;
     this.signs = signs;
+    this.reader = new ScreenReader(device.side, device.readerProgram);
   }
 
   async reset(): Promise<AndroidScreen> {
@@ -73,6 +78,7 @@ export class AppOnDevice {
   private async returnToUser() {
     const { side, guest, update } = this.device;
     if (!this.isUntouched) {
+      this.reader.stop();
       await guest.cutPower();
       await returnToBaseline(side);
       await guest.start();
@@ -122,9 +128,7 @@ export class AppOnDevice {
 
   /** After clearData only: a person's sign-in screen is never read, not even the labels on it. */
   readSignedOutScreen(): Promise<string[]> {
-    return this.whenAtRest(async () =>
-      listTextsAroundFields((await this.dumpTree()).toString('utf8'), this.device.build.packageName),
-    );
+    return this.whenAtRest(async () => listTextsAroundFields(await this.reader.read(), this.device.build.packageName));
   }
 
   /**
@@ -174,13 +178,18 @@ export class AppOnDevice {
     await this.input(['swipe', ...[start.x, start.y, end.x, end.y, SWIPE_MS].map(String)]);
   }
 
+  /** Whatever is in front: it can be a screen that Probe does not read, or another app that this one opened. */
+  async pressBack() {
+    await this.input(['keyevent', 'KEYCODE_BACK']);
+  }
+
   private async tap(target: string) {
     // The last thing an observation does is to look at the windows again, so nothing comes between that and the tap.
     const { nodes, front } = await this.observe(false);
     const { box, enabled } = findTarget(nodes, target);
     if (!enabled) throw new DeviceError('That control is disabled');
-    const point = centreOf(box);
-    if (isCovered(front, point)) throw new DeviceError(`Something covers that control, ${NOT_SENT}`);
+    const point = findTouchPoint(front, box);
+    if (!point) throw new DeviceError(`Something covers that control, ${NOT_SENT}`);
     await this.input(['tap', String(point.x), String(point.y)]);
   }
 
@@ -217,12 +226,14 @@ export class AppOnDevice {
 
   /** A screen that is changing gets a few more chances. A protected one does not. */
   private async whenReady<Result>(look: () => Promise<Result>): Promise<Result> {
-    for (let attempt = 1; ; attempt += 1) {
+    const startedAt = Date.now();
+    for (;;) {
       try {
         return await look();
       } catch (error) {
         if (!(error instanceof ScreenNotReady)) throw error;
-        if (attempt === READ_ATTEMPTS) throw await this.explainAbsence(error);
+        const patienceMs = error instanceof AppNotInFront ? PATIENCE_ELSEWHERE_MS : PATIENCE_MS;
+        if (Date.now() - startedAt >= patienceMs) throw await this.explainAbsence(error);
       }
       await sleep(RETRY_MS, undefined, { signal: work.signal });
     }
@@ -231,22 +242,18 @@ export class AppOnDevice {
   private async readTree(withPicture = false) {
     const before = await this.readFront();
     const captures = withPicture ? [await this.ask(['exec-out', 'screencap'])] : [];
-    const dump = await this.dumpTree();
-    const elements = readElements(dump.toString('utf8'), this.device.build.packageName);
+    const elements = readElements(await this.reader.read(), this.device.build.packageName);
     if (withPicture) captures.push(await this.ask(['exec-out', 'screencap']));
     const front = await this.readFront();
     if (!isSameFront(before, front)) throw new ScreenNotReady('The screen keeps changing');
     return { elements, front, captures };
   }
 
-  private dumpTree() {
-    return this.ask(['exec-out', 'uiautomator', 'dump', '/dev/tty']);
-  }
-
   private async readFront() {
-    const windows = await this.ask(['shell', 'dumpsys', 'window', 'windows']);
-    const displays = await this.ask(['shell', 'dumpsys', 'window', 'displays']);
-    return readFront(windows.toString('utf8'), displays.toString('utf8'), this.device.build.packageName);
+    const parts = ['windows', 'displays'].map((part) => `dumpsys window ${part}`);
+    const answer = await this.ask(['shell', parts.join(`; echo ${BETWEEN_PARTS}; `)]);
+    const [windows = '', displays = ''] = answer.toString('utf8').split(BETWEEN_PARTS);
+    return readFront(windows, displays, this.device.build.packageName);
   }
 
   /** A crash also leaves another app in front. */
@@ -284,10 +291,6 @@ export function quoteForShell(text: string) {
     throw new DeviceError('Probe can only type letters without accents, digits and signs');
   if (text.includes('%s')) throw new DeviceError('Probe cannot type %s');
   return `'${text.replaceAll("'", String.raw`'\''`)}'`;
-}
-
-function centreOf({ x, y, w, h }: Box): Point {
-  return { x: Math.floor(x + w / 2), y: Math.floor(y + h / 2) };
 }
 
 /** The direction in which the finger moves: `up` shows what is further down. Away from the edges, which mean "back". */

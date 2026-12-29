@@ -98,9 +98,21 @@ function buildConfig(workDir: string, session?: SessionOptions) {
         ],
       },
     },
+    providers: session && limitSilence(session.model),
     plugins: session && [writeForgetPlugin(workDir)],
     mcp: probeServer && { servers: { probe: probeServer } },
   };
+}
+
+/**
+ * OpenCode waits 5 minutes for a request that got stuck, a large part of a run. After this it tries again by itself.
+ * Long enough for a model that thinks in silence. One on this computer may be slow for good reason.
+ */
+const LONGEST_SILENCE_MS = 90_000;
+
+function limitSilence({ providerId, billing }: ModelInfo) {
+  if (billing === 'local') return undefined;
+  return { [providerId]: { settings: { chunkTimeout: LONGEST_SILENCE_MS, headerTimeout: LONGEST_SILENCE_MS } } };
 }
 
 /** An OpenCode plugin that forgets old pages. OpenCode only loads plugins from a folder of their own. */

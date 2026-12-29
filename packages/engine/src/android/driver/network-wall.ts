@@ -61,7 +61,8 @@ export type Witnesses = Awaited<ReturnType<typeof openWitnesses>>;
 /** Runs a command in the shell of the device. Its own answer does not count. */
 export type TryFromDevice = (command: string) => Promise<void>;
 
-const [WORD_FILE, TRIED] = ['/data/local/tmp/probe-word', 'tried'];
+/** Of its own for each attempt: they run side by side, and one without words would send nothing. */
+const [WORD_FILE, TRIED] = ['/data/local/tmp/probe-word-$$', 'tried'];
 
 /** Throws unless the attempt really began: a device without memory for one more process would seem to be walled in. */
 export const tryInShellOf =
@@ -70,7 +71,10 @@ export const tryInShellOf =
     insist(async () => {
       // `exec` needs no process of its own, so whatever printed the word also became the attempt.
       const attempt = `timeout 4 sh -c 'echo ${TRIED}; exec ${command}' <${WORD_FILE} 2>&1`;
-      const answer = await runOnDevice(side, ['shell', `echo ${GREETING} >${WORD_FILE} && ${attempt}; true`]);
+      const answer = await runOnDevice(side, [
+        'shell',
+        `echo ${GREETING} >${WORD_FILE} && ${attempt}; rm -f ${WORD_FILE}; true`,
+      ]);
       if (!hasTried(answer)) throw new DeviceError('The emulator could not try its network');
     });
 
@@ -87,10 +91,14 @@ export async function proveWall(
   attempts = NETWORK_ATTEMPTS,
 ) {
   await waitForArrival(() => tryFrom(`nc -w 2 ${THIS_MAC.ipv4} ${allowed.port}`), allowed.ipv4, attempts);
-  await waitForArrival(() => tryFrom(`nc -w 2 ${THIS_MAC.ipv6} ${allowed.port}`), allowed.ipv6, attempts);
-  await tryFrom(`nc -w 2 ${THIS_MAC.ipv4} ${tcp.port}`);
-  await tryFrom(`nc -w 2 ${THIS_MAC.ipv6} ${tcp6.port}`);
-  await tryFrom(`nc -u -w 1 ${THIS_MAC.ipv4} ${udp.port}`);
+  // By now a connection by IPv4 would get through, so its attempts count while IPv6 is still coming up.
+  await Promise.all([
+    waitForArrival(() => tryFrom(`nc -w 2 ${THIS_MAC.ipv6} ${allowed.port}`), allowed.ipv6, attempts).then(() =>
+      tryFrom(`nc -w 2 ${THIS_MAC.ipv6} ${tcp6.port}`),
+    ),
+    tryFrom(`nc -w 2 ${THIS_MAC.ipv4} ${tcp.port}`),
+    tryFrom(`nc -u -w 1 ${THIS_MAC.ipv4} ${udp.port}`),
+  ]);
   await sleep(ARRIVAL_MS);
   if ([tcp, tcp6, udp].some(({ arrivals }) => arrivals() > 0))
     throw new DeviceError('The emulator reached a port that it must not reach, so Probe did not start the app');

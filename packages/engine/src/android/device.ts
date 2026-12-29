@@ -9,6 +9,10 @@ export interface AndroidNode {
   clickable: boolean;
   /** Set for a text field. */
   isField?: boolean;
+  /** Only for a control that can be on or off. */
+  isChecked?: boolean;
+  /** Set for the chosen one of several, such as a tab. */
+  isSelected?: boolean;
 }
 
 export interface AndroidScreen {
@@ -52,6 +56,8 @@ export interface AndroidDevice {
   read(options?: { withPicture: boolean }): Promise<AndroidScreen>;
   /** Recheck foreground and target immediately before dispatch. */
   act(action: AndroidAction): Promise<void>;
+  /** Leaves whatever is in front, also what cannot be read. For exploring only. */
+  pressBack?(): Promise<void>;
   /** Only with a saved user. Starts the app again as it is, and throws unless it is still signed in. */
   confirmUser?(): Promise<void>;
   close(): Promise<void>;
