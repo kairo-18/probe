@@ -53,7 +53,7 @@ The contract is `packages/contract/src/index.ts`. UI, CLI and engine depend on i
 | `exploration/`, `review/` | The map of visited pages; what limited a run |
 | `electron/` | Desktop apps under test: finds, copies, starts and guards them, and makes one look like a browser tab |
 | `browser/` | Playwright: tabs, elements, actions, bug checks, staying in scope |
-| `harness/` | OpenCode and PI behind one interface; models and billing |
+| `harness/` | OpenCode, PI, Claude Code and Codex behind one interface; models and billing |
 | `safety/` | Allowed addresses, masking, destructive controls, untrusted text |
 | `shared/`, `testing/` | Small helpers; the scripted harness that stands in for a model |
 
@@ -88,20 +88,20 @@ interface HarnessSession {
 }
 ```
 
-| | OpenCode 2.x **(verified)** | PI 1.11 **(verified)** |
-|---|---|---|
-| Process | One `opencode serve --hostname 127.0.0.1 --port 0` per tester (and a short-lived one for detection), random `OPENCODE_SERVER_PASSWORD`, basic auth user `opencode` | One `pi --mode rpc --no-session` per tester |
-| Isolation | `XDG_CONFIG_HOME` = Probe folder: the user's plugins, MCP servers and rules do not load; stored credentials still work | `--no-extensions -e builtin:mcp -e probe-ext.ts --no-skills --no-context-files --no-prompt-templates --no-themes --no-approve --no-builtin-tools` |
-| Tools | `mcp.servers.probe` with `codemode: false`; agent `probe-tester` denies `*`, allows `probe_*` | Extension calls `pi.registerMcpServer('probe', { exposure: 'direct' })` |
-| Ready when | `GET /api/agent?location[directory]=…` contains `probe-tester` (about 2 s). **Before that, the catalog is wrong and OpenAI routes to the paid API** | `get_state` response |
-| Events | SSE `/api/event`, `session.*` | JSONL on stdout, split on `\n` only, never `readline` |
-| Done | `session.execution.succeeded / failed / interrupted` | `agent_settled` |
-| Cancel | `POST /api/session/:id/interrupt` | `{"type":"abort"}` |
-| Steer | `prompt` with inbox delivery | `{"type":"steer"}` |
+| | OpenCode 2.x **(verified)** | PI 1.11 **(verified)** | Claude Code 2.1 **(verified)** | Codex 0.180 **(verified)** |
+|---|---|---|---|---|
+| Process | One `opencode serve --hostname 127.0.0.1 --port 0` per tester (and a short-lived one for detection), random `OPENCODE_SERVER_PASSWORD`, basic auth user `opencode` | One `pi --mode rpc --no-session` per tester | One `claude -p --input-format stream-json --output-format stream-json --verbose --no-session-persistence` per tester | One `codex app-server --stdio` per tester |
+| Isolation | `XDG_CONFIG_HOME` = Probe folder: the user's plugins, MCP servers and rules do not load; stored credentials still work | `--no-extensions -e builtin:mcp -e probe-ext.ts --no-skills --no-context-files --no-prompt-templates --no-themes --no-approve --no-builtin-tools` | `--tools "" --strict-mcp-config --setting-sources "" --disable-slash-commands --no-chrome --permission-mode dontAsk --permission-prompts none` | Disables built-in shell/exec/image/subagent/hook/notify/skill/plugin/app/web features, `environments: []`, `sandbox: "read-only"`, `approvalsReviewer: "user"`, granular `approvalPolicy` (MCP elicitations only), non-Probe MCP servers disabled; global `~/.codex/AGENTS.md` is still read by Codex |
+| Tools | `mcp.servers.probe` with `codemode: false`; agent `probe-tester` denies `*`, allows `probe_*` | Extension calls `pi.registerMcpServer('probe', { exposure: 'direct' })` | `--mcp-config` (mode `0600`) with `probe` HTTP MCP server + `--allowedTools "mcp__probe__*"`; `system/init` tool list is checked at runtime | `thread/start` `config.mcp_servers.probe` over stdin (`bearer_token_env_var: "PROBE_TOK"`); `CodexRpc` accepts only `probe` MCP elicitations and denies all other client requests |
+| Ready when | `GET /api/agent?location[directory]=…` contains `probe-tester` (about 2 s). **Before that, the catalog is wrong and OpenAI routes to the paid API** | `get_state` response | `initialize` `control_response` | `initialize` + `thread/start` response |
+| Events | SSE `/api/event`, `session.*` | JSONL on stdout, split on `\n` only, never `readline` | JSONL on stdout (`assistant`, `system`, `result`), split on `\n` only | JSON-RPC 2.0 notifications on stdout (`turn/*`, `thread/tokenUsage/updated`, `error`), split on `\n` only |
+| Done | `session.execution.succeeded / failed / interrupted` | `agent_settled` | `result` | `turn/completed` |
+| Cancel | `POST /api/session/:id/interrupt` | `{"type":"abort"}` | `control_request` `interrupt` | `turn/interrupt` |
+| Steer | `prompt` with inbox delivery | `{"type":"steer"}` | `user` message on stdin | `turn/steer` |
 
 Each tester has its own process, scratch directory and MCP token. The readiness gate runs for every OpenCode process before its first prompt.
 
-**Billing and terms.** Child processes start with provider API-key environment variables removed. Models are classified `subscription`, `api`, `free`, `local` or `unknown`. `subscription` requires the harness to report an OAuth or plan credential for that provider; stored API keys mean `api`; anything else is `unknown`. `api` and `unknown` are never preselected, need an explicit choice, and are capped by the budget. A usage-limit or auth error ends the tester with the reason, other errors only once the harness has stopped repeating the turn itself; Probe never changes model or provider. `blocked`: Claude subscription login and Antigravity login through either harness, Z.AI Coding Plan through PI. `caution` with a note: Z.AI Coding Plan through OpenCode (automated use may lead to a ban), GitHub Copilot, Google AI Ultra and free tiers (prompts may be reviewed).
+**Billing and terms.** Child processes start with provider API-key environment variables removed. Models are classified `subscription`, `api`, `free`, `local` or `unknown`. `subscription` requires the harness to report an OAuth or plan credential for that provider; stored API keys mean `api`; anything else is `unknown`. `api` and `unknown` are never preselected, need an explicit choice, and are capped by the budget (currently blocked on Claude Code and Codex until live per-turn USD budget tracking is supported there). A usage-limit or auth error ends the tester with the reason, other errors only once the harness has stopped repeating the turn itself; Probe never changes model or provider. `blocked`: Claude subscription login through third-party harnesses (OpenCode/PI), Antigravity login through any harness, Z.AI Coding Plan through PI. `caution` with a note: Claude subscription through unmodified Claude Code, ChatGPT subscription through unmodified Codex, Z.AI Coding Plan through OpenCode (automated use may lead to a ban), GitHub Copilot, Google AI Ultra and free tiers (prompts may be reviewed).
 
 ## Tester run
 
@@ -139,7 +139,7 @@ When the option is missing or disabled the tester hears so within about half a s
 
 **Spreading out:** `coverage` and nudges say where the other testers are, and the next tool result names what another tester just reported. After 40 steps on one page, and every 25 after that, Probe suggests moving on if others are there too or known pages are unopened.
 
-**What a turn costs:** the model reads the whole conversation again at every turn. So the compact page says nothing twice (`compact-snapshot.ts`), tools are listed without the limits of their inputs, which are still enforced, and in PI (extension) and OpenCode (plugin in the temporary folder of the tester) the results of older calls are shortened, six at a time so that the provider's cache stays useful (`forget-old-pages.ts`).
+**What a turn costs:** the model reads the whole conversation again at every turn. So the compact page says nothing twice (`compact-snapshot.ts`), tools are listed without the limits of their inputs, which are still enforced, and in PI (extension) and OpenCode (plugin in the temporary folder of the tester) the results of older calls are shortened, six at a time so that the provider's cache stays useful (`forget-old-pages.ts`). Claude Code and Codex do not yet have a context-shortening hook, so long runs on those harnesses rely on their own compaction.
 
 **Token limit:** `maxTokens` caps the session total over all testers, cached input and reasoning included; `null` = none. The turn in flight still counts, so a run ends slightly above it.
 

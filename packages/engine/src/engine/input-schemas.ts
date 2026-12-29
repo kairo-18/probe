@@ -71,7 +71,7 @@ export const launchInputSchema = z
     'Custom testers list must match the number of testers',
   ) satisfies z.ZodType<LaunchInput>;
 
-const harnessId = z.enum(['opencode', 'pi']);
+const harnessId = z.enum(['opencode', 'pi', 'claude-code', 'codex']);
 
 export const settingsPatchSchema = z
   .strictObject({

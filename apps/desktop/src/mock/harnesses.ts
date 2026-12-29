@@ -1,7 +1,7 @@
-import type { Billing, FixAgentInfo, HarnessInfo, ModelInfo } from '@probe/contract';
+import type { Billing, FixAgentInfo, HarnessId, HarnessInfo, ModelInfo } from '@probe/contract';
 
 const mockModel = (
-  harness: 'opencode' | 'pi',
+  harness: HarnessId,
   providerId: string,
   modelId: string,
   label: string,
@@ -74,11 +74,21 @@ export function mockHarnesses(state: string): HarnessInfo[] {
       'Z.AI allows the Coding Plan only in the tools it lists.',
     ),
   ];
+  const claudeModels = [
+    mockModel('claude-code', 'anthropic', 'claude-sonnet-5-6', 'Sonnet 5.6', 'subscription', 'Claude subscription'),
+    mockModel('claude-code', 'anthropic', 'claude-opus-5-6', 'Opus 5.6', 'subscription', 'Claude subscription'),
+  ];
+  const codexModels = [
+    mockModel('codex', 'openai', 'gpt-6-luna', 'GPT-6-Luna', 'subscription', 'ChatGPT subscription'),
+    mockModel('codex', 'openai', 'gpt-6.3-astra', 'GPT-6.3-Astra', 'subscription', 'ChatGPT subscription'),
+  ];
   const notFound = { path: null, version: null, status: 'not-found' as const, detail: 'Not found', models: [] };
   if (state === 'noharness' || state === 'empty')
     return [
       { id: 'opencode', label: 'OpenCode', ...notFound },
       { id: 'pi', label: 'PI', ...notFound },
+      { id: 'claude-code', label: 'Claude Code', ...notFound },
+      { id: 'codex', label: 'Codex', ...notFound },
     ];
   if (state === 'signedout')
     return [
@@ -92,6 +102,8 @@ export function mockHarnesses(state: string): HarnessInfo[] {
         models: [],
       },
       { id: 'pi', label: 'PI', ...notFound },
+      { id: 'claude-code', label: 'Claude Code', ...notFound },
+      { id: 'codex', label: 'Codex', ...notFound },
     ];
   return [
     {
@@ -111,6 +123,24 @@ export function mockHarnesses(state: string): HarnessInfo[] {
       status: 'ready',
       detail: 'Ready, ' + piModels.length + ' models',
       models: piModels,
+    },
+    {
+      id: 'claude-code',
+      label: 'Claude Code',
+      path: '/usr/local/bin/claude',
+      version: '2.1.358 (Claude Code)',
+      status: 'ready',
+      detail: 'Ready, ' + claudeModels.length + ' models',
+      models: claudeModels,
+    },
+    {
+      id: 'codex',
+      label: 'Codex',
+      path: '/opt/homebrew/bin/codex',
+      version: 'codex-cli 0.180.0',
+      status: 'ready',
+      detail: 'Ready, ' + codexModels.length + ' models',
+      models: codexModels,
     },
   ];
 }
