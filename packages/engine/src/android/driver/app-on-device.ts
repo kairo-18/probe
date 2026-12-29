@@ -35,8 +35,12 @@ const SIGN_IN_TIMEOUT_MS = 45_000;
 const SWIPE_MS = 300;
 /** Android takes half a second for a long press. */
 const HOLD_MS = 1000;
+/** A row can have a second line, a picture and a margin. */
+const MAX_ROW_HEIGHTS = 6;
 /** For the field to get the focus after the tap. */
 const FOCUS_MS = 500;
+/** In one command, which has to end in time. */
+const MAX_KEYS = 100;
 
 interface Point {
   x: number;
@@ -93,9 +97,13 @@ export class AppOnDevice {
   /** Ends the app and starts it as it is. */
   async confirmUser() {
     if (!this.signs) throw new DeviceError('There is no saved user to confirm');
-    await runOnDevice(this.device.side, ['shell', 'am', 'force-stop', this.device.build.packageName]);
+    await this.stop();
     await this.start();
     if (!isSignedIn(await this.readFirstScreen(), this.signs)) throw new DeviceError(SIGN_IN_ENDED);
+  }
+
+  async stop() {
+    await runOnDevice(this.device.side, ['shell', 'am', 'force-stop', this.device.build.packageName]);
   }
 
   /** Clearing the data also ends the app and takes back its permissions. */
@@ -207,7 +215,7 @@ export class AppOnDevice {
     const { box } = findTarget(nodes, target);
     const isAcross = direction === 'left' || direction === 'right';
     const { focused } = front;
-    const row = isAcross ? { ...focused.box, y: box.y, h: box.h } : { ...focused.box, x: box.x, w: box.w };
+    const row = isAcross ? findRow(nodes, box, focused.box) : { ...focused.box, x: box.x, w: box.w };
     await this.drag(front, swipePath(row, direction));
   }
 
@@ -221,14 +229,23 @@ export class AppOnDevice {
     const words = quoteForShell(text);
     await this.tap(target);
     await sleep(FOCUS_MS, undefined, { signal: work.signal });
-    const { elements } = await this.whenReady(() => this.readTree());
-    const length = measureFocusedField(elements);
-    if (length > 0) {
-      const erase = (key: string) => Array.from({ length }, () => key);
-      // From the end of a line backwards, then whatever stands in the lines below.
-      await this.input(['keyevent', 'KEYCODE_MOVE_END', ...erase('KEYCODE_DEL'), ...erase('KEYCODE_FORWARD_DEL')]);
-    }
+    // From the end of a line backwards, then whatever stands in the lines below.
+    if (await this.erase('KEYCODE_DEL')) await this.erase('KEYCODE_FORWARD_DEL');
     await this.input(['text', words]);
+  }
+
+  /** Until nothing gets shorter any more. Returns how much is left, which can be the hint of an empty field. */
+  private async erase(key: 'KEYCODE_DEL' | 'KEYCODE_FORWARD_DEL') {
+    for (let last = Infinity; ;) {
+      const length = await this.whenReady(async () => {
+        await this.readFront();
+        return measureFocusedField(await this.reader.read(), this.device.build.packageName);
+      });
+      if (length === 0 || length >= last) return length;
+      last = length;
+      const keys = Array.from({ length: Math.min(length, MAX_KEYS) }, () => key);
+      await this.input(['keyevent', 'KEYCODE_MOVE_END', ...keys]);
+    }
   }
 
   private async waitForFirstScreen() {
@@ -321,6 +338,16 @@ export function quoteForShell(text: string) {
     throw new DeviceError('Probe can only type letters without accents, digits and signs');
   if (text.includes('%s')) throw new DeviceError('Probe cannot type %s');
   return `'${text.replaceAll("'", String.raw`'\''`)}'`;
+}
+
+/** The widest box around the label that is not much higher: a card or cell. Without one, the width of the app. */
+function findRow(nodes: AndroidNode[], label: Box, app: Box): Box {
+  const rows = nodes
+    .map(({ box }) => box)
+    .filter((box) => box.w > label.w && box.h <= label.h * MAX_ROW_HEIGHTS)
+    .filter((box) => box.x <= label.x && box.y <= label.y)
+    .filter((box) => box.x + box.w >= label.x + label.w && box.y + box.h >= label.y + label.h);
+  return rows.toSorted((one, two) => two.w - one.w)[0] ?? { ...app, y: label.y, h: label.h };
 }
 
 /** The direction in which the finger moves: `up` shows what is further down. Away from the edges, which mean "back". */

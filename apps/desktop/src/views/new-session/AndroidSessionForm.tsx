@@ -73,8 +73,9 @@ export function AndroidSessionForm() {
               placeholder="cp ~/shop/clean.db ~/shop/app.db"
             />
             <span style={{ color: 'var(--tx2)' }}>
-              Runs on this computer before every start of the app, so that each replay meets the same data. Without it,
-              a replay that starts with other data gives no verdict.
+              Runs in your home folder before every start of the app, so that each replay meets the same data. If the
+              app has a sign-in, let it bring back data from after you signed in. Without it, a replay that starts with
+              other data gives no verdict.
             </span>
           </label>
         )}

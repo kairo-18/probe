@@ -28,13 +28,10 @@ public final class ScreenReader {
     public static void main(String[] args) throws Exception {
         PrintStream answers = System.out;
         System.setOut(System.err);
-        Class<?> wrapperClass = Class.forName("com.android.uiautomator.core.UiAutomationShellWrapper");
-        Object wrapper = wrapperClass.getConstructor().newInstance();
-        wrapperClass.getMethod("connect").invoke(wrapper);
-        Object automation = wrapperClass.getMethod("getUiAutomation").invoke(wrapper);
         ExecutorService worker = Executors.newCachedThreadPool();
         BufferedReader requests = new BufferedReader(new InputStreamReader(System.in));
         try {
+            Object automation = worker.submit(ScreenReader::connect).get(ANSWER_LIMIT_MS, TimeUnit.MILLISECONDS);
             while (requests.readLine() != null) {
                 byte[] answer = worker.submit(() -> read(automation, worker)).get(ANSWER_LIMIT_MS, TimeUnit.MILLISECONDS);
                 answers.write((answer.length + "\n").getBytes("US-ASCII"));
@@ -45,6 +42,13 @@ public final class ScreenReader {
             failure.printStackTrace();
         }
         Runtime.getRuntime().halt(0);
+    }
+
+    private static Object connect() throws Exception {
+        Class<?> wrapperClass = Class.forName("com.android.uiautomator.core.UiAutomationShellWrapper");
+        Object wrapper = wrapperClass.getConstructor().newInstance();
+        wrapperClass.getMethod("connect").invoke(wrapper);
+        return wrapperClass.getMethod("getUiAutomation").invoke(wrapper);
     }
 
     /** Empty while no window is in front. */

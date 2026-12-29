@@ -16,7 +16,7 @@ export function describeScreen(screen: AndroidScreen) {
   const { nodes } = screen;
   const pages = findPages(nodes);
   const frames = nodes.filter((node) => node.clickable && !isNamed(node) && !pages.has(node));
-  const beside = namesBeside(nodes.filter((node) => !pages.has(node)));
+  const beside = namesBeside(nodes);
   const controls = nodes.filter((node) => beside.has(node) || isWorthNaming(node, pages)).slice(0, MAX_CONTROLS);
   return wrapUntrusted(
     JSON.stringify(

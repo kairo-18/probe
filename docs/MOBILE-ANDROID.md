@@ -46,7 +46,11 @@ Unmodified debug builds from other developers, tested with DeepSeek v4.1 Flash t
 |---|---|---|---|
 | [Jellyfin](https://github.com/jellyfin/jellyfin-android) 2.7.3 | Media client in a web view, with a sign-in to a server on this Mac | Readings took 2 s each. A link and its label were two controls of one name, and everything counted as clickable | From 40 steps in 15 min, stuck, to 70 in 10 min, finished. 25 settings changed, 14 checks after coming back. No bug reported |
 | [Alkaa](https://github.com/igorescodro/alkaa) 3.4.2 | To-do app, Jetpack Compose, offline | Checkboxes without any name could not be used | Tasks completed, and counted right in the statistics. No bug reported |
-| [WallosMobile](https://github.com/Grigoriym/Wallosmobile) 1.2.1 | Subscription costs, Jetpack Compose, with a sign-in to a PHP server on this Mac | A text within a longer one was reported missing, and verified. The server kept what each replay added. Ctrl+A did not select in its fields | A bug of the app, found and verified: the monthly cost on the dashboard stays $0.00 after a subscription is added, until the app starts again |
+| [WallosMobile](https://github.com/Grigoriym/Wallosmobile) 1.2.1 | Subscription costs, Jetpack Compose, with a sign-in to a PHP server on this Mac | A text within a longer one was reported missing, and verified. The server kept what each replay added. Ctrl+A did not select in its fields. One run saw the wrong total and moved on | A bug of the app, found and verified in 2 of 2 runs on the later code: the monthly cost on the dashboard stays as it was after a subscription is added, until the app starts again |
+| [Flux](https://github.com/wisamidris77/flux) 0.0.1 | Habit tracker, Flutter, offline | Words of the tester in another order than on the screen were reported missing, and verified | No bug reported. Nameless icons are used through what they stand beside |
+| [Personal Stuff](https://github.com/rh-id/a-personal-stuff) 2.7.0 | Inventory, native views, offline | Nothing | Added, edited and deleted items, and checked counts and totals after each step, in 5 min. No bug reported |
+
+**What to expect.** An app works well when it is debuggable, runs offline or against a server on this Mac, and shows results as text. A tester with a small model does not always report what it sees: judge a run without bugs by what it checked. Screens with a password field are not read, so a profile page can stay closed.
 
 **Known gaps.** None of them can be told apart by looking longer within reason:
 

@@ -1,4 +1,4 @@
-import type { AndroidLaunchInput } from '@probe/contract';
+import type { AndroidBuild, AndroidLaunchInput } from '@probe/contract';
 import type { SessionManagerOptions } from '../sessions/session-manager.ts';
 import { AndroidRun } from './android-run.ts';
 import { createAndroidSession } from './session-record.ts';
@@ -120,7 +120,7 @@ export class AndroidSessions {
       if (packageName !== session.android.packageName || signer !== session.android.signer)
         throw Error('Choose the same Android package signed by the original developer.');
       const runner = new AndroidRunner(device, signal, async () => signal.throwIfAborted());
-      const result = await verifyAndroid(runner, finding, attempts, device.build.digest === session.android.digest);
+      const result = await verifyAndroid(runner, finding, attempts, isSameBuild(device.build, session.android));
       signal.throwIfAborted();
       return { finding, result, build: device.build };
     } catch (error) {
@@ -145,6 +145,10 @@ export class AndroidSessions {
     await Promise.allSettled([this.pending]);
   }
 }
+
+/** With code from a server, the same APK can be another build. */
+const isSameBuild = (build: AndroidBuild, original: AndroidBuild) =>
+  build.digest === original.digest && !build.isCodeServed;
 
 /**
  * Generous: it only ends what hangs. An action can take 30 s to settle, and a verdict watches for 20 s more.

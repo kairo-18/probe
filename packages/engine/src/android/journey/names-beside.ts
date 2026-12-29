@@ -32,9 +32,11 @@ function kindOf({ id, text, description, clickable, isField, isChecked }: Androi
 /** On the same line, or else right above or below. */
 function findNearest(node: AndroidNode, words: AndroidNode[]) {
   const middle = node.box.y + node.box.h / 2;
-  const inLine = words.filter(({ box }) => middle >= box.y && middle < box.y + box.h);
+  // A box around everything, such as a list with a name, stands beside nothing.
+  const others = words.filter((word) => !isAround(word, node));
+  const inLine = others.filter(({ box }) => middle >= box.y && middle < box.y + box.h);
   if (inLine.length) return minBy(inLine, (word) => gap(node.box.x, node.box.w, word.box.x, word.box.w));
-  const inColumn = words.filter((word) => gap(node.box.x, node.box.w, word.box.x, word.box.w) === 0);
+  const inColumn = others.filter((word) => gap(node.box.x, node.box.w, word.box.x, word.box.w) === 0);
   const nearest = minBy(inColumn, (word) => gap(node.box.y, node.box.h, word.box.y, word.box.h));
   return nearest && gap(node.box.y, node.box.h, nearest.box.y, nearest.box.h) <= node.box.h ? nearest : undefined;
 }

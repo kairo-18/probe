@@ -53,6 +53,9 @@ function findOwnLabels(elements: XmlElement[]) {
 }
 
 function isPlainText({ attributes, children }: XmlElement) {
+  const { checkable, selected, bounds } = attributes;
+  if (checkable === 'true' || selected === 'true' || attributes.class === FIELD || isEmpty(parseBounds(bounds)))
+    return false;
   const [text, description] = readTexts(attributes);
   const isAlone = attributes.clickable !== 'true' && !attributes['resource-id'] && children.length === 0;
   return isAlone && Boolean(text) && (!description || description === text);
@@ -76,8 +79,9 @@ export function readElements(dump: string, packageName: string): XmlElement[] {
   return elements;
 }
 
-/** In characters. An empty field can give its hint, and then a few keys do nothing. */
-export function measureFocusedField(elements: XmlElement[]) {
+/** In characters. An empty field can give its hint. Suggestions may still be loading below it, which does not matter. */
+export function measureFocusedField(dump: string, packageName: string) {
+  const elements = readOwnElements(dump, packageName, { isLoadingAllowed: true });
   const field = elements.find(({ attributes }) => attributes.focused === 'true' && attributes.class === FIELD);
   return field ? decodeEntities(field.attributes.text ?? '').length : MOST_FIELDS;
 }
@@ -88,12 +92,12 @@ export function listTextsAroundFields(dump: string, packageName: string): string
   return listTexts(readOwnElements(dump, packageName).filter((element) => !isField(element)));
 }
 
-function readOwnElements(dump: string, packageName: string) {
+function readOwnElements(dump: string, packageName: string, { isLoadingAllowed = false } = {}) {
   const elements = listElements(parseTree(dump));
   if (elements.length === 0) throw new ScreenNotReady('The screen is empty');
   if (elements.some(({ attributes }) => attributes.package !== packageName))
     throw new AppNotInFront('Another app is on the screen');
-  if (elements.some(({ attributes }) => attributes.class === 'android.widget.ProgressBar'))
+  if (!isLoadingAllowed && elements.some(({ attributes }) => attributes.class === 'android.widget.ProgressBar'))
     throw new ScreenNotReady('The app is still loading');
   return elements;
 }

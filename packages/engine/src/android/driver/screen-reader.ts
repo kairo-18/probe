@@ -56,9 +56,9 @@ export class ScreenReader {
       reader.stdin!.write('read\n');
       return await this.receive(reader);
     } catch {
-      work.signal.throwIfAborted();
       // Another answer could still be on its way, and would be taken for the next one.
       this.stop();
+      work.signal.throwIfAborted();
       throw new ScreenNotReady('The screen could not be read');
     }
   }

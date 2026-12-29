@@ -20,10 +20,10 @@ import { untilStopped } from './until-stopped.ts';
 
 /** A system screen can open on top of another one. */
 const MAX_RETREAT = 2;
-const [RETREAT_LIMIT_MS, RETREAT_PAUSE_MS] = [10_000, 500];
+const [RETREAT_LIMIT_MS, RETREAT_PAUSE_MS] = [15_000, 500];
 
 const OTHER_DATA =
-  'The app started with other data than when this was found. Its server keeps what earlier runs did. Name a command that resets it.';
+  'The app started with another first screen than when this was found. Its server can keep what earlier runs did, which a reset command would undo. Or the screen shows something that changes by itself, such as the time.';
 
 type JourneyCheck = AndroidJourney['check'];
 
@@ -116,7 +116,7 @@ export class AndroidRunner {
     const startedAt = clock.now();
     while (clock.now() - startedAt < RETREAT_LIMIT_MS) {
       try {
-        return await settleLaunch(this.watch, await read(), RETREAT_LIMIT_MS);
+        return await settleLaunch(this.watch, await read(), Math.max(1, startedAt + RETREAT_LIMIT_MS - clock.now()));
       } catch {
         this.signal.throwIfAborted();
       }
@@ -190,7 +190,7 @@ export class AndroidRunner {
     try {
       return await this.actNow(action, { shortestMs: REPLAY_HORIZON_MS });
     } catch (error) {
-      if (action.kind !== 'swipe' || !(error instanceof NoVisibleEffect)) throw error;
+      if (!isScroll(action) || !(error instanceof NoVisibleEffect)) throw error;
       this.settled = before;
       return null;
     }
@@ -271,8 +271,11 @@ export class AndroidRunner {
   }
 }
 
-const exploringPatience = ({ kind }: AndroidAction): Patience =>
-  kind === 'swipe' ? { firstEffectMs: FIRST_SWIPE_EFFECT_MS } : {};
+/** Over a row it does something to that row, and then an effect is due. */
+export const isScroll = (action: AndroidAction) => action.kind === 'swipe' && !action.target;
+
+const exploringPatience = (action: AndroidAction): Patience =>
+  isScroll(action) ? { firstEffectMs: FIRST_SWIPE_EFFECT_MS } : {};
 
 function compare(screen: AndroidScreen, check: JourneyCheck): { actual: string; matches: boolean; box: Box | null } {
   const { target, expected } = check;

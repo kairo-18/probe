@@ -12,6 +12,7 @@ import type {
   ViewportName,
 } from '@probe/contract';
 import { msToFirstVerifiedBug } from '../findings/first-verified-bug.ts';
+import { shellQuote } from '../shared/shell-quote.ts';
 import type { CliOptions } from './command-line.ts';
 import { type CommandContext, printOutput, toColumns } from './commands.ts';
 
@@ -57,7 +58,7 @@ export async function runAndroid(context: CommandContext, apk: string) {
   const { id } = await rpc('android.launch', {
     apk: resolve(apk),
     localPorts,
-    resetCommand: options['reset-command'],
+    resetCommand: options['reset-command'] && startHere(options['reset-command']),
     signInId,
     journey,
     modelRef: options.model,
@@ -89,6 +90,9 @@ async function chooseAndroidUser({ rpc, options }: CommandContext) {
   }
   return { signInId: match.user.id, localPorts: localPorts ?? match.user.android?.localPorts };
 }
+
+/** The engine runs it elsewhere, but `./reset.sh` means this folder. */
+const startHere = (command: string) => `cd ${shellQuote(process.cwd())} || exit\n${command}`;
 
 /** `--local-port 3000,8081`, or the option twice. */
 export function parsePorts(values?: string[]) {

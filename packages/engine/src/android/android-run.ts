@@ -18,7 +18,8 @@ import { APP_ENDED, NOT_SENT } from './driver/device-error.ts';
 import { describeScreen } from './describe-screen.ts';
 import type { AndroidDevice, AndroidNode, AndroidScreen } from './device.ts';
 import { asksForPresence, controlsNamed, findControl, namesOf, withoutNumber } from './journey/find-control.ts';
-import { AndroidRunner } from './journey/run.ts';
+import { AndroidRunner, isScroll } from './journey/run.ts';
+import { isReworded } from './journey/reworded.ts';
 import { digestStart } from './journey/start-screen.ts';
 import { isSameScreen } from './journey/screen-changes.ts';
 import { ChangedByItself, NoVisibleEffect, StillChanging } from './journey/unsettled.ts';
@@ -70,6 +71,8 @@ export class AndroidRun {
   private checked = false;
   private stepsSinceCheck = 0;
   private isTimeAnnounced = false;
+  /** That the path since the last start is getting too long. */
+  private isEndAnnounced = false;
   private finished = false;
   private reason: SessionSummary['endReason'] = null;
   private done = Promise.resolve();
@@ -163,6 +166,7 @@ export class AndroidRun {
     this.actions = [];
     this.ignoredAction = undefined;
     this.hasRetreated = false;
+    this.isEndAnnounced = false;
     this.screen = await this.runner.reset();
     this.firstScreen = digestStart(this.screen);
     await this.checkpoint();
@@ -306,15 +310,15 @@ export class AndroidRun {
   private async useToolOrRecover(name: string, args: Record<string, unknown>) {
     try {
       const answer = await this.useTool(name, args);
-      return this.finished ? answer : answer + this.remind();
+      return this.finished ? answer : answer + this.remind(name.startsWith('check_'));
     } catch (error) {
       return this.recover(error);
     }
   }
 
   /** A tester that only acts leaves nothing behind when its time is over. */
-  private remind() {
-    this.stepsSinceCheck++;
+  private remind(isCheck: boolean) {
+    if (!isCheck) this.stepsSinceCheck++;
     const leftMs = this.session.maxMinutes * 60_000 - elapsedMs(this.tester);
     if (!this.isTimeAnnounced && leftMs < this.session.maxMinutes * 60_000 * LAST_PART) {
       this.isTimeAnnounced = true;
@@ -322,7 +326,8 @@ export class AndroidRun {
       const minutes = Math.max(1, Math.round(leftMs / 60_000));
       return `\nAbout ${minutes} min are left. Check the outcomes that are still open now, the most important first. Then finish.`;
     }
-    if (this.actions.length === MAX_ACTIONS - LAST_STEPS && this.stepsSinceCheck > 0) {
+    if (this.actions.length >= MAX_ACTIONS - LAST_STEPS && !this.isEndAnnounced) {
+      this.isEndAnnounced = true;
       this.stepsSinceCheck = 0;
       return `\nAfter ${LAST_STEPS} more steps the app starts again, and what you built up is gone. Check now what should be true.`;
     }
@@ -354,11 +359,13 @@ export class AndroidRun {
 
   /** Signing out can end the saved sign-in on the server too, and with it every replay. Written steps may do it. */
   private async pressWhileExploring(kind: 'tap' | 'hold', target: string) {
-    const names = controlsNamed(this.screen!, target).flatMap(({ id, text, description }) => [
+    const own = controlsNamed(this.screen!, target).flatMap(({ id, text, description }) => [
       toWords(id),
       text,
       description,
     ]);
+    // An icon without a name goes by the words beside it.
+    const names = [...own, target];
     if (this.session.androidUser && names.some((controlName) => isSignOut(controlName)))
       throw Error('Probe does not sign out, because the saved sign-in is used again.');
     await this.perform({ kind, target });
@@ -373,6 +380,8 @@ export class AndroidRun {
     )
       return 'Nothing was checked. Name the control by its id or description, or use check_visible for a text.';
     const { matches } = this.runner.check(check);
+    if (!matches && asksForPresence(check) && isReworded(this.screen!, check.target))
+      return `Nothing was checked. All of these words are on the screen, but not as one text like this. Check one text exactly as read_screen shows it.\n${describeScreen(this.screen!)}`;
     const isOnlyNoted = !!this.ignoredAction;
     const answer = await this.check(check, title);
     if (matches) return answer;
@@ -436,8 +445,11 @@ export class AndroidRun {
     if (error instanceof StillChanging && failedAction) this.actions.push(failedAction);
     if (error instanceof NoVisibleEffect) {
       // Only a swipe can be replayed without an effect: that is what it does at the end of a list.
-      if (failedAction?.kind === 'swipe') this.actions.push(failedAction);
-      else this.ignoredAction = failedAction;
+      if (failedAction && isScroll(failedAction)) this.actions.push(failedAction);
+      else {
+        this.ignoredAction = failedAction;
+        this.hasRetreated = false;
+      }
     }
     this.screen = screen;
     return true;

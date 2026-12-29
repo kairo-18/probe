@@ -56,6 +56,8 @@ export interface AndroidDevice {
   read(options?: { withPicture: boolean }): Promise<AndroidScreen>;
   /** Recheck foreground and target immediately before dispatch. */
   act(action: AndroidAction): Promise<void>;
+  /** Ends the app, so that it does nothing more to its server. Only `reset` may follow. */
+  stopApp?(): Promise<void>;
   /** Leaves whatever is in front, also what cannot be read. For exploring only. */
   pressBack?(): Promise<void>;
   /** Only with a saved user. Starts the app again as it is, and throws unless it is still signed in. */

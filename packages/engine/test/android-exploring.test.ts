@@ -211,6 +211,19 @@ test('a mismatch after an action without effect is noted, never reported as a bu
   assert.equal(session.events.find(({ k }) => k === note!.at?.k)?.verb, 'check');
 });
 
+test('words of the tester in another order are no missing text', async (context) => {
+  const { session } = await explore(context, async (call) => {
+    await call('tap', { target: 'Save' });
+    assert.match(await call('check_visible', { text: 'Tasks 2' }), /Nothing was checked.*another|not as one text/s);
+    assert.match(await call('check_visible', { text: '3 tasks' }), /recorded/);
+    await call('finish');
+  });
+  assert.deepEqual(
+    session.findings.map(({ expected }) => expected),
+    ['3 tasks'],
+  );
+});
+
 test('a path that got too long to replay starts anew', async (context) => {
   const { session, calls } = await explore(context, async (call) => {
     const answers: string[] = [];
@@ -239,7 +252,7 @@ test('a tester that only acts is reminded to check', async (context) => {
     await call('tap', { target: 'Save' });
     await isReminded(9);
     assert.match(await call('check_text', { target: 'id/count', expected: '2 tasks' }), /matched/);
-    assert.equal(await isReminded(10), 0, 'a check starts the count anew');
+    assert.equal(await isReminded(12), 12, 'a check starts the count anew');
     await call('finish');
   });
 });

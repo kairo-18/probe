@@ -12,7 +12,7 @@ import { takeAnswer } from '../src/android/driver/screen-reader.ts';
 import { findControl } from '../src/android/journey/find-control.ts';
 import { isSameScreen } from '../src/android/journey/screen-changes.ts';
 import { keepAppOnly, parseCapture, toJpeg } from '../src/android/driver/screen-picture.ts';
-import { measureFocusedField, readElements, readNodes } from '../src/android/driver/view-tree.ts';
+import { measureFocusedField, readNodes } from '../src/android/driver/view-tree.ts';
 import { cleanText } from '../src/android/driver/visible-text.ts';
 import { AppNotInFront, findTouchPoint, isCovered, isSameFront, readFront } from '../src/android/driver/windows.ts';
 
@@ -265,6 +265,25 @@ test('a checkbox or icon without a name is known by what it stands beside', () =
   assert.throws(() => findTarget(nodes, 'checkbox beside Sell car'), /No control/);
 });
 
+test('a name around everything is beside nothing, and a switch in a row keeps its state', () => {
+  const nodes = readNodes(
+    describeScreen(
+      describeNode(
+        { 'content-desc': 'Task list', bounds: '[0,200][1080,2000]' },
+        describeNode({ checkable: 'true', clickable: 'true', bounds: '[40,300][140,400]' }) +
+          describeNode({ text: 'Buy milk', bounds: '[160,320][600,380]' }),
+      ),
+      describeNode(
+        { 'content-desc': 'Dark mode', clickable: 'true', bounds: '[0,2100][1080,2200]' },
+        describeNode({ text: 'Dark mode', checkable: 'true', checked: 'true', bounds: '[900,2110][1000,2190]' }),
+      ),
+    ),
+    APP,
+  );
+  assert.equal(findTarget(nodes, 'checkbox beside Buy milk').box.y, 300);
+  assert.ok(nodes.some(({ isChecked, text }) => isChecked && text === 'Dark mode'));
+});
+
 test('words inside a button of their own are no caption', () => {
   const nodes = readNodes(
     describeScreen(
@@ -294,7 +313,7 @@ test('a name that a button shows twice stays, and an icon gets no words', () => 
 
 test('a field is emptied by its own length before Probe types', () => {
   const field = { class: 'android.widget.EditText', text: 'Milk &amp; eggs' };
-  const lengthOf = (...nodes: string[]) => measureFocusedField(readElements(describeScreen(...nodes), APP));
+  const lengthOf = (...nodes: string[]) => measureFocusedField(describeScreen(...nodes), APP);
   assert.equal(lengthOf(describeNode({ ...field, text: 'Other' }), describeNode({ ...field, focused: 'true' })), 11);
   assert.equal(lengthOf(describeNode({ ...field, text: '', focused: 'true' })), 0);
   assert.ok(lengthOf(describeNode(field)) >= 100, 'unknown, so better too many');
