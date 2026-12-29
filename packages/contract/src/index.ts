@@ -138,6 +138,38 @@ export type SessionTarget =
   /** An Electron app: the folder with its package.json, built and with Electron installed, or a packaged .app. */
   | { mode: 'electron'; path: string };
 
+/** Native development builds. Paths are transient and never part of a recording. */
+export type AndroidAction =
+  | { kind: 'tap'; target: string }
+  /** Replaces what the field holds. */
+  | { kind: 'type'; target: string; text: string }
+  | { kind: 'back' }
+  | { kind: 'swipe'; direction: 'up' | 'down' | 'left' | 'right' };
+
+export interface AndroidJourney {
+  actions: AndroidAction[];
+  /**
+   * Compare the exact text of one uniquely identified control.
+   * When both are the same text, the check is whether that text is on the screen at all.
+   */
+  check: { target: string; expected: string };
+}
+
+export interface AndroidLaunchInput {
+  apk: string;
+  instructions: string;
+  maxMinutes: number;
+  /** Omit for a deterministic check. */
+  modelRef?: string;
+  journey?: AndroidJourney;
+}
+
+export interface AndroidBuild {
+  packageName: string;
+  digest: string;
+  signer: string;
+}
+
 export interface LaunchInput {
   target: SessionTarget;
   instructions: string;
@@ -212,6 +244,9 @@ export interface Tester {
 }
 
 export interface SessionSummary {
+  android?: AndroidBuild;
+  /** Validated written steps for reruns, even after a successful check. */
+  androidJourney?: AndroidJourney;
   id: string;
   projectId: string;
   projectName: string;
@@ -417,6 +452,8 @@ export interface Regression {
   expectedText: string;
   passedAt?: number;
   lastRun?: {
+    /** Android checks are tied to a particular build, never its path. */
+    buildDigest?: string;
     at: number;
     status: 'Passed' | 'Bug present' | 'Returned' | 'Needs review';
     note: string;
@@ -424,6 +461,7 @@ export interface Regression {
 }
 
 export interface Finding {
+  android?: AndroidJourney;
   wasVerified?: boolean;
   regression?: Regression;
   id: string;
@@ -558,6 +596,11 @@ export type ExportFormat = 'Markdown' | 'JSON' | 'Playwright stub';
 
 // ---------- rpc ----------
 export interface RpcMethods {
+  'android.launch': { params: AndroidLaunchInput; result: SessionSummary };
+  /** Replay on a supplied build without overwriting the original evidence. */
+  'android.verify': { params: { id: string; apk: string }; result: Finding };
+  /** Run a saved Android check and persist the result separately from the finding. */
+  'android.regression': { params: { id: string; apk: string }; result: Finding };
   'app.bootstrap': {
     params: {};
     result: {
@@ -566,6 +609,7 @@ export interface RpcMethods {
       sessions: SessionSummary[];
       settings: Settings;
       storageBytes: number;
+      androidEnabled?: boolean;
     };
   };
   /** Detection can take seconds; the UI calls it after bootstrap. `refresh` re-probes. */

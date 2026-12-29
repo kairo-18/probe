@@ -5,7 +5,9 @@ import { useNow } from '../components/useNow.ts';
 import type { useTabs } from '../components/useTabs.ts';
 import { formatClock, isMetered, spendText } from '../lib/format.ts';
 import { isActive, isRunning, sessionClock } from '../lib/select.ts';
-import { isSessionView, type ViewId } from '../lib/shortcuts.ts';
+import { followsWrittenSteps, isAndroidSession } from '../lib/android.ts';
+import { sessionViewsOf } from '../lib/session-views.ts';
+import { isSessionView } from '../lib/shortcuts.ts';
 import { countOpenBugs } from '../state/data.ts';
 import { data } from '../state/data-store.ts';
 import { askToStop, togglePauseAll } from '../state/testers.ts';
@@ -21,7 +23,6 @@ import {
 } from '../state/ui.ts';
 import { WindowButtons } from './WindowButtons.tsx';
 
-export const SESSION_VIEWS = ['live', 'replay', 'findings', 'map'] as const satisfies readonly ViewId[];
 const PAGE_NAMES = { new: 'New session', settings: 'Settings' };
 const VIEW_NAMES = { live: 'Live', replay: 'Replay', findings: 'Findings', map: 'Map' };
 
@@ -33,7 +34,8 @@ function SessionMeter({ session }: { session: SessionSummary }) {
       title={isMetered(session.billing) ? 'Session time and model spend' : 'Session time and tokens used'}
       style={{ color: 'var(--tx3)', marginRight: 6 }}
     >
-      {formatClock(sessionClock(session, now))} &nbsp;{spendText(session)}
+      {formatClock(sessionClock(session, now))}
+      {!followsWrittenSteps(session) && <> &nbsp;{spendText(session)}</>}
     </span>
   );
 }
@@ -100,7 +102,7 @@ export function Header({
       {isInSession && session && (
         <>
           <div {...tabs.list} aria-label="Session views" style={{ display: 'flex', gap: 2, flex: 'none' }}>
-            {SESSION_VIEWS.map((id, index) => (
+            {sessionViewsOf(session).map((id, index) => (
               <button
                 key={id}
                 {...tabs.tab(id)}
@@ -144,7 +146,7 @@ export function Header({
                 </button>
               </>
             )}
-            {view === 'live' && (
+            {view === 'live' && !isAndroidSession(session) && (
               <button
                 className={'g' + (showDock ? ' on' : '')}
                 aria-label="Toggle console and network panel"

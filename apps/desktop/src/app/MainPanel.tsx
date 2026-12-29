@@ -1,6 +1,7 @@
 import type { SessionSummary } from '@probe/contract';
 import { EmptyState } from '../components/EmptyState.tsx';
 import { useTabs } from '../components/useTabs.ts';
+import { sessionViewsOf } from '../lib/session-views.ts';
 import { isSessionView, type SessionViewId } from '../lib/shortcuts.ts';
 import { data } from '../state/data-store.ts';
 import { showView } from '../state/navigation.ts';
@@ -14,7 +15,7 @@ import { NewSessionView } from '../views/new-session/NewSessionView.tsx';
 import { ProjectView } from '../views/project/ProjectView.tsx';
 import { ReplayView } from '../views/replay/ReplayView.tsx';
 import { SettingsView } from '../views/settings/SettingsView.tsx';
-import { Header, SESSION_VIEWS } from './Header.tsx';
+import { Header } from './Header.tsx';
 
 const VIEW_COMPONENTS = { live: LiveView, replay: ReplayView, findings: FindingsView, map: MapView };
 
@@ -26,7 +27,7 @@ export function MainPanel() {
   const projectId = useStore(ui, (state) => state.projectId);
   const project = useStore(data, (state) => state.projects.find((candidate) => candidate.id === projectId));
   const isReady = useStore(data, (state) => state.phase === 'ready');
-  const tabs = useTabs<string>(SESSION_VIEWS, view, (id) => showView(id as SessionViewId), 'view');
+  const tabs = useTabs<string>(sessionViewsOf(session), view, (id) => showView(id as SessionViewId), 'view');
   return (
     <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
       <Header session={session} project={project} tabs={tabs} />

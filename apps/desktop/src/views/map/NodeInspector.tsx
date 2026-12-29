@@ -99,6 +99,7 @@ function prepareSessionAt(node: MapNode, session: SessionSummary, stepsByTester:
     .filter((tester) => stepsByTester[tester.id]?.some((step) => step.mapNodeId === node.id))
     .map((tester) => tester.viewport);
   editForm({
+    platform: 'web',
     ...(project?.kind === 'project'
       ? { mode: 'project', projectId: project.id }
       : { mode: 'url', url: session.targetUrl }),

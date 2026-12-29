@@ -1,6 +1,6 @@
 # Android development builds in Probe
 
-Authoritative implementation plan · 2026-12-28 · based on `8d2cdae` · **proposed, no Android support shipped**
+Authoritative implementation plan · 2026-12-28 · based on `8d2cdae` · **[source preview](#the-source-preview) works since 2026-12-29, nothing packaged**
 
 This is the single Android implementation plan. [iOS research](MOBILE-IOS.md) is separate.
 
@@ -8,11 +8,47 @@ This is the single Android implementation plan. [iOS research](MOBILE-IOS.md) is
 
 **Scope.** Add native Android targets to the same Mac product, preserving Live, recorded playback, model-free verification, Check fix, regressions and the existing model and billing rules. Developers supply their normal development APK. Start with one tester on one Probe-owned emulator.
 
-**Next session.** Follow [Start here](#start-here). G0 passed for seven unmodified builds. Continue with G1, [device ownership and ADB isolation](#a-private-adb-in-both-directions). Milestone A tests device isolation, network limits, replay reliability, safe recording, sign-in reuse and harness timeouts. Keep experiments outside product code until the [decision gates](#milestone-a-in-order) pass. [Current status](#decision-and-status-record) separates decisions from untested assumptions.
+**Next session.** Follow [Start here](#start-here). G0 passed for seven unmodified builds. The user asked for a working version before the gates were complete, so an opt-in [source preview](#the-source-preview) exists for offline builds. The gates still decide about everything beyond it. Continue with G1, [device ownership and ADB isolation](#a-private-adb-in-both-directions). Milestone A tests device isolation, network limits, replay reliability, safe recording, sign-in reuse and harness timeouts. Keep experiments outside product code until the [decision gates](#milestone-a-in-order) pass. [Current status](#decision-and-status-record) separates decisions from untested assumptions.
 
-[Rules](#rules-that-do-not-bend) · [Evidence](#evidence) · [Workflow](#developer-workflow) · [Contract](#contract-and-storage) · [Builds and devices](#builds-and-devices) · [Sign-in](#sign-in-without-an-sdk) · [Exploration](#exploration) · [Completion and replay](#completion-and-replay) · [Verdicts](#verdicts-and-history) · [Network](#network) · [Recording](#recording-and-privacy) · [Feature coverage](#feature-coverage) · [Evaluation](#evaluation) · [Milestones](#milestones-and-gates) · [Change sets](#change-sets) · [Start here](#start-here) · [Status](#decision-and-status-record)
+[Source preview](#the-source-preview) · [Rules](#rules-that-do-not-bend) · [Evidence](#evidence) · [Workflow](#developer-workflow) · [Contract](#contract-and-storage) · [Builds and devices](#builds-and-devices) · [Sign-in](#sign-in-without-an-sdk) · [Exploration](#exploration) · [Completion and replay](#completion-and-replay) · [Verdicts](#verdicts-and-history) · [Network](#network) · [Recording](#recording-and-privacy) · [Feature coverage](#feature-coverage) · [Evaluation](#evaluation) · [Milestones](#milestones-and-gates) · [Change sets](#change-sets) · [Start here](#start-here) · [Status](#decision-and-status-record)
 
 **Measured** means run on this Mac. **Documented** means supported by the cited source. A **decision** defines the proposed design. An **experiment** needs evidence in A. **Unsupported** means refuse with a reason.
+
+## The source preview
+
+Built on 2026-12-29 at the user's request, ahead of the gates. It stays inside what is already shown to be safe: a private emulator and ADB server as measured in G1, airplane mode, and no build that declares `INTERNET`. What it offers is in [PRODUCT.md](PRODUCT.md#android-preview).
+
+**Needs** a source checkout, a Mac with Apple silicon, 8 GB of free disk space, Android Studio's Java, and in the SDK: emulator 36.1.9, platform tools and build tools 36.0.0, command-line tools 19.0, and the image `system-images;android-34;google_apis_playstore;arm64-v8a`. Other versions are refused with the version that was found. Nothing is downloaded, and the developer's SDK is copied, never changed.
+
+**Differs from the plan below.** It reads the screen with `uiautomator dump` through the private ADB server, not with Appium. A check is one exact text, or whether a text is there. The emulator's on-screen keyboard is off, because it covers controls and hides the app from the recording.
+
+**Run on this Mac**, on Android 14. One run each, so these show that it works, not how often.
+
+| Run | Result |
+|---|---|
+| Broken fixture, written steps, in the desktop UI | Found, verified, recording played back. The corrected build: no longer reproduces |
+| Broken fixture, DeepSeek v4.1 Flash | Found with one tap, titled, verified |
+| Corrected fixture, same instructions | No bug reported |
+| Architecture Samples, unmodified: write a task, look for a text that is not there | Reported, and replayed in 3 of 3 clean starts |
+| Architecture Samples, DeepSeek v4.1 Flash, 8 min | Created a task, checked the list, all filters and the statistics. No bug reported |
+
+A step takes about 15 to 20 s. Most of it is reading the screen several times until it rests.
+
+**Known gaps.** None of them can be told apart by looking longer within reason:
+
+- When a text is missing, a replay cannot tell a lost tap from one that failed, if something unrelated changed at the same moment. It would have to happen in every replay. A saved check has only one.
+- A result that takes longer than the 20 s watch counts as missing.
+- A bug in a message that disappears by itself ends as Verification error.
+
+**Still open:** both Android Studio orders of G1, and G2 to G6. Until G2 passes, networked apps stay out.
+
+Repeat the runs with a folder of fixtures from [build.ts](../fixtures/android/build.ts):
+
+```sh
+PROBE_ANDROID=1 node apps/desktop/test/visual/android-engine.mjs "$FIXTURES"     # browser UI, engine, emulator
+PROBE_ANDROID=1 node apps/desktop/test/visual/android-electron.mjs "$FIXTURES"   # the desktop app
+PROBE_ANDROID=1 pnpm probe android "$FIXTURES/fixture-broken.apk" --journey fixtures/android/one-add.json
+```
 
 ## Rules that do not bend
 
@@ -805,6 +841,8 @@ PROBE_LIVE=1 pnpm eval --model "$MODEL_REF" --clean
 # G0 and G1 each have a runner. Tools and options are in eval/android/report.md:
 PROBE_ANDROID=1 node eval/android/run.ts --gate G0
 PROBE_ANDROID=1 node eval/android/ownership/run.ts --other-platform-tools "$OTHER_PLATFORM_TOOLS" --appium "$APPIUM"
+# G2 to G6 have offline scoring and simulations. Neither can pass a gate:
+node eval/android/gates/cli.ts cases --gate G2
 ```
 
 | Covered by mocks | Only a real emulator shows |
@@ -815,7 +853,7 @@ PROBE_ANDROID=1 node eval/android/ownership/run.ts --other-platform-tools "$OTHE
 
 **Next assignment to paste into a new session**
 
-> Read AGENTS.md, docs/MOBILE-ANDROID.md and eval/android/report.md. G0 passed on run 2. G1 passed the private emulator trial. Continue with the disposable-account procedure in eval/android/report.md, using experiment-owned devices and private SDK copies only. A person must run both real Android Studio orders. Prove both directions of ADB isolation before other device work. Keep untested conditions pending. Record reproducible evidence, blockers and the next gate in the status record. Keep product code unchanged. Do not add a Probe SDK, hooks or app changes.
+> Read AGENTS.md, docs/MOBILE-ANDROID.md and eval/android/report.md. G0 passed on run 2. G1 passed the private emulator trial. Continue with the disposable-account procedure in eval/android/report.md, using experiment-owned devices and private SDK copies only. A person must run both real Android Studio orders. Prove both directions of ADB isolation before other device work. Keep untested conditions pending. Record reproducible evidence, blockers and the next gate in the status record. Do not widen the source preview beyond offline builds. Do not add a Probe SDK, hooks or app changes.
 
 **Checklist for milestone A**
 
@@ -847,17 +885,17 @@ apksigner verify --print-certs "$APK"
 |---|---|---|
 | G0 | **Approved 2026-12-28.** Antigravity passed [run 2](../eval/android/report.md#g0-what-real-development-builds-declare). The lead reproduced all 14 rows using private SDK tools. All 7 required builds matched the build record and 5 declare `INTERNET`. Run 1 remains historical. | Proceed to G1. Network containment requires separate G2 evidence. |
 | G1 | **Pending Android Studio.** The [corrected emulator trial](../eval/android/report.md#corrected-emulator-trial) passed all 116 checks in seven automated cases on 2026-12-28. The lead and Antigravity verified the rows and cleared the Studio test. Physical devices remain unproven and out of scope. | In a disposable standard macOS account, run the automated cases again and [both Android Studio startup orders](../eval/android/report.md#the-part-that-needs-android-studio) with the same checkout and tools. Review the paired evidence before G2. |
-| G2 | Pending | Prove service restrictions on the G1 setup |
-| G3 | Pending | Freeze pairs and run scripted replay against ground truth |
-| G4 | Pending | Measure capture and search for planted secrets |
-| G5 | Pending | Test private login, expiry, restore, upgrade and deletion |
-| G6 | Pending | Run both harnesses through restart and interruption |
+| G2 | Pending. [Offline tools](../eval/android/report.md#g2-to-g6-offline-tools) are ready, with no device evidence | Prove service restrictions on the G1 setup |
+| G3 | Pending. [Offline tools](../eval/android/report.md#g2-to-g6-offline-tools) are ready, with no device evidence | Freeze pairs and run scripted replay against ground truth |
+| G4 | Pending. [Offline tools](../eval/android/report.md#g2-to-g6-offline-tools) are ready, with no device evidence | Measure capture and search for planted secrets |
+| G5 | Pending. [Offline tools](../eval/android/report.md#g2-to-g6-offline-tools) are ready, with no device evidence | Test private login, expiry, restore, upgrade and deletion |
+| G6 | Pending. [Offline tools](../eval/android/report.md#g2-to-g6-offline-tools) are ready, with no device evidence | Run both harnesses through restart and interruption |
 
 These are planning choices unless a row identifies a user requirement. Experimental choices remain conditional on their gates.
 
 | Item | Status, 2026-12-28 |
 |---|---|
-| Android support | **None shipped. Milestone A is in progress. G0 passed. G1 passed the private emulator trial and awaits both real Android Studio startup orders.** |
+| Android support | **An offline [source preview](#the-source-preview), off by default. Nothing packaged. Milestone A is in progress. G0 passed. G1 passed the private emulator trial and awaits both real Android Studio startup orders.** |
 | No app changes for any Probe feature | Decided, by the user |
 | Web and Android contract only, iOS later and separate | Decided |
 | One tester, one slot, one profile at first | Decided |

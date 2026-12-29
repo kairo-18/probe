@@ -1,4 +1,5 @@
 import type { ExplorationMap, Finding, SessionSummary } from '@probe/contract';
+import { isAndroidSession } from '../../lib/android.ts';
 import { runOutcome, runResultText } from '../../lib/run-outcome.ts';
 import { showView } from '../../state/navigation.ts';
 
@@ -31,7 +32,7 @@ export function RunResult({
     >
       <span style={{ flex: '1 1 260px' }}>
         <b style={{ fontWeight: 600 }}>{title}</b>{' '}
-        <span style={{ color: 'var(--tx2)' }}>{runResultText(findings, map)}</span>
+        <span style={{ color: 'var(--tx2)' }}>{runResultText(findings, isAndroidSession(session) ? null : map)}</span>
       </span>
       <button className="b" onClick={() => showView('replay')}>
         Watch recording

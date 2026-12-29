@@ -6,6 +6,7 @@ import { buildTicks, toTickSources } from '../../lib/ticks.ts';
 
 interface TesterTabProps {
   tester: Tester;
+  isAndroid: boolean;
   steps: ProbeEvent[];
   findings: Map<string, Finding>;
   /** Time that the recording strip covers. */
@@ -15,7 +16,7 @@ interface TesterTabProps {
 }
 
 export const TesterTab = memo(function TesterTab(props: TesterTabProps) {
-  const { tester, steps, findings, stripMs, isSelected, tabProps } = props;
+  const { tester, isAndroid, steps, findings, stripMs, isSelected, tabProps } = props;
   const status = TESTER_STATUS[tester.status];
   const tickSources = useMemo(() => toTickSources(steps, findings), [steps, findings]);
   return (
@@ -70,8 +71,10 @@ export const TesterTab = memo(function TesterTab(props: TesterTabProps) {
         {tester.status === 'running' && steps.length
           ? plural(steps.length, 'step') +
             ' · ' +
-            (tester.now.startsWith('observe') ? steps.at(-1)?.path || testerLine(tester) : testerLine(tester))
-          : testerLine(tester)}
+            (tester.now.startsWith('observe')
+              ? steps.at(-1)?.path || testerLine(tester, isAndroid)
+              : testerLine(tester, isAndroid))
+          : testerLine(tester, isAndroid)}
       </span>
       <span aria-hidden="true" style={{ display: 'block', position: 'relative', height: 16, marginTop: 5 }}>
         <Ticks ticks={buildTicks(tickSources, stripMs)} />

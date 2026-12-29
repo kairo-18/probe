@@ -3,6 +3,7 @@ import type { Project } from '@probe/contract';
 import { client, messageOf } from '../../api/client.ts';
 import { FolderField } from '../../components/FolderField.tsx';
 import { ModalOverlay } from '../../components/ModalOverlay.tsx';
+import { isAndroidUrl } from '../../lib/android.ts';
 import { data } from '../../state/data-store.ts';
 import { bareUrl, isDesktopApp } from '../../lib/format.ts';
 import { closeDialog } from '../../state/finding-dialogs.ts';
@@ -24,8 +25,10 @@ export function ProjectDialog({ id }: { id: string }) {
 
 function ProjectForm({ project }: { project: Project }) {
   const { id } = project;
-  /** Only its name can change. An app at another place is another project. */
+  /** Only its name can change. A desktop app at another place, or with another package or signer, is another project. */
   const isDesktop = isDesktopApp(project.url);
+  const isAndroid = isAndroidUrl(project.url);
+  const hasOnlyName = isDesktop || isAndroid;
   const [values, setValues] = useState<ProjectValues>({
     name: project.name,
     path: project.path ?? '',
@@ -47,10 +50,10 @@ function ProjectForm({ project }: { project: Project }) {
 
   const save = (event: FormEvent) => {
     event.preventDefault();
-    const problem = isDesktop ? findNameProblem(values) : findProblem(values);
+    const problem = hasOnlyName ? findNameProblem(values) : findProblem(values);
     if (problem) return setError(problem);
     client()
-      .call('project.update', { id, patch: isDesktop ? { name: values.name.trim() } : toPatch(values) })
+      .call('project.update', { id, patch: hasOnlyName ? { name: values.name.trim() } : toPatch(values) })
       .then((saved) => {
         data.set(({ projects }) => ({
           projects: projects.map((candidate) => (candidate.id === id ? saved : candidate)),
@@ -80,12 +83,13 @@ function ProjectForm({ project }: { project: Project }) {
             Project name
             <input data-focus className="in" {...inputProps('name')} />
           </label>
-          {isDesktop ? (
+          {isDesktop && (
             <label className="lb">
               Electron app
               <input className="in m" value={bareUrl(project.url)} readOnly />
             </label>
-          ) : (
+          )}
+          {!hasOnlyName && (
             <>
               <FolderField value={values.path} onChange={(path) => setValues({ ...values, path })} />
               <label className="lb">

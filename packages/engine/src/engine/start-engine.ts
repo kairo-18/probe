@@ -1,3 +1,4 @@
+import type { OpenAndroidDevice } from '../android/device.ts';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { Browser } from 'playwright-core';
@@ -23,6 +24,7 @@ import { createRpc } from './rpc-handlers.ts';
 
 export interface EngineOptions {
   dataDir: string;
+  openAndroidDevice?: OpenAndroidDevice;
   port?: number;
   /** Clients authenticate with this. Random when left out. */
   token?: string;
@@ -36,12 +38,13 @@ export interface EngineOptions {
 }
 
 export function defaultDataDir() {
-  return process.env.PROBE_DATA_DIR || join(homedir(), 'Library/Application Support/Probe');
+  const folder = process.env.PROBE_ANDROID === '1' ? 'Probe Android Preview' : 'Probe';
+  return process.env.PROBE_DATA_DIR || join(homedir(), 'Library/Application Support', folder);
 }
 
 /** Creates the engine's parts, connects them and starts serving. */
 export async function startEngine(options: EngineOptions) {
-  const { dataDir, verifyReplays } = options;
+  const { dataDir, verifyReplays, openAndroidDevice } = options;
   const token = options.token || crypto.randomUUID();
   const shutdown = new AbortController();
 
@@ -57,21 +60,19 @@ export async function startEngine(options: EngineOptions) {
       sessions.usesProject(projectId) || verifications.usesProject(projectId) || signIns.usesProject(projectId),
   );
   const { getBrowser, openTarget } = targets;
-  const signIns = createSignIns(options, { store, projectServers, shutdown: shutdown.signal, getBrowser });
+  const services = { store, projectServers, shutdown: shutdown.signal };
+  const signIns = createSignIns(options, { ...services, getBrowser });
   const verifications = new VerificationQueue({
-    store,
-    projectServers,
+    ...services,
     signIns,
-    shutdown: shutdown.signal,
     openTarget,
     isSessionActive: (sessionId) => sessions.isActive(sessionId),
   });
   const sessions = new SessionManager({
-    store,
+    ...services,
+    openAndroidDevice,
     harnesses,
-    projectServers,
     signIns,
-    shutdown: shutdown.signal,
     verifyReplays,
     getEngineUrl: () => server.url,
     openTarget,

@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('probe', {
   chooseFolder: () => ipcRenderer.invoke('choose-folder'),
   chooseApp: () => ipcRenderer.invoke('choose-app'),
   chooseFile: () => ipcRenderer.invoke('choose-file'),
+  chooseApk: () => ipcRenderer.invoke('choose-apk'),
   copy: (text: string) => ipcRenderer.invoke('copy', text),
   reveal: (path: string) => ipcRenderer.invoke('reveal', path),
   notify: (notification: { title: string; body: string; findingId?: string; sessionId?: string }) =>

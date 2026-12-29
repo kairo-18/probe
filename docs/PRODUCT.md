@@ -10,7 +10,7 @@ Probe is a local-first desktop app (macOS first) where developers launch autonom
 |---|---|
 | Everything in [FEATURES.md](FEATURES.md) | Cloud sync, accounts, team features |
 | OpenCode and PI harnesses | Codex, Claude Code, Antigravity, direct APIs as *testers* (the adapter allows them later) |
-| Chromium, viewport emulation for tablet and phone | Real devices, Firefox, WebKit, native apps other than Electron |
+| Chromium, viewport emulation for tablet and phone. Offline Android builds as a [preview](#android-preview) | Real devices, Firefox, WebKit, iOS apps, native apps other than Electron and the Android preview |
 | Electron apps on macOS: a project folder or a packaged app, at one window size | Electron apps on Windows and Linux, saved users in desktop apps, menus and dialogs of the system |
 | Apps reachable without login, with a sign-in the user saves once for each user of the app, or via pages a tester can sign in to with details in the instructions | Stored passwords, replays in which several users act, apps that keep the sign-in only in session storage |
 | macOS packaging (unsigned) | Signing, notarization, auto update |
@@ -67,3 +67,21 @@ Every run reports its own findings. The project page lists each defect once: the
 | Not in last run | The last run did not report it. It may not have looked there |
 | Gone | The latest replay, by Check fix or a regression check, no longer shows it |
 | Returned | It was gone and was seen again |
+
+## Android preview
+
+Off unless Probe starts with `PROBE_ANDROID=1`, from a source checkout. It keeps its own data folder, so recordings of web apps stay apart. Web sessions work as before.
+
+| Part | What it does |
+|---|---|
+| New session | **Platform** chooses the Android app. Give the APK, then either written steps with one check, or an AI tester with instructions. Models that are billed per use are refused, because Android runs have no budget |
+| Steps | Tap, type, swipe and back. Typing replaces what the field holds |
+| Checks | The whole text of one control, or whether a text is on the screen. Nothing else is judged |
+| AI tester | Goes on after a mistake or a bug. The app starts again with cleared data after a bug, or when its state is unknown. Up to 5 bugs in a run |
+| Live, Replay, Findings | As for the web, with frames of the app alone. No map, console or requests |
+| Verification | Each bug is replayed from cleared data, without a model, and the result is watched for 20 s. A replay that gets stuck gives no verdict, and neither does one whose expected text was there before the last step |
+| What limited this run | Failed checks after a tap, typing or Back that changed nothing, which cannot be replayed, and crashes. With either, the CLI exits with 2 instead of 0 |
+| **Compare another build** | Replays a bug on a rebuilt APK with the same package and signer. The recorded bug does not change |
+| Saved check | Keeps what the bug expected, and the last verdict with the digest of its build |
+
+Not there yet: apps that use the network, sign-in, several testers, physical devices, landscape and tablets, accented letters, and the packaged app. Screens with password fields, or with text that looks like an email address, card number or token, are not read or recorded.

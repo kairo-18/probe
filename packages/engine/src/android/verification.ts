@@ -1,0 +1,87 @@
+import type { AndroidAction, AndroidJourney, Finding, ProbeEvent, SessionSummary } from '@probe/contract';
+import { asksForPresence } from './journey/find-control.ts';
+import type { AndroidRunner } from './journey/run.ts';
+
+export function makeAndroidFinding(
+  session: SessionSummary,
+  event: ProbeEvent,
+  journey: AndroidJourney,
+  actual: string,
+  planned: number,
+  { index = 1, title }: { index?: number; title?: string } = {},
+): Finding {
+  const { check, actions } = journey;
+  const tester = session.testers[0]!;
+  return {
+    android: journey,
+    id: event.findingId!,
+    label: 'F' + index,
+    sessionId: session.id,
+    testerId: tester.id,
+    testerName: tester.name,
+    eventId: event.id,
+    k: event.k,
+    t: event.t,
+    title:
+      title ||
+      (asksForPresence(check) ? `“${check.expected}” is not on the screen` : 'Unexpected text on ' + check.target),
+    severity: 'Medium',
+    verification: 'Verifying',
+    replays: { planned, completed: 0, reproduced: 0 },
+    runsText: 'Replaying',
+    triage: 'open',
+    sentHistory: [],
+    path: event.path,
+    note: check.target,
+    expected: check.expected,
+    actual,
+    steps: [
+      'Open ' + event.path,
+      ...actions.map(describeStep),
+      asksForPresence(check) ? `Look for “${check.expected}”` : 'Check ' + check.target,
+    ],
+    evidence: [`${check.target}: ${actual}`, 'APK SHA-256 ' + session.android!.digest],
+    where: null,
+    viewport: { w: tester.w, h: tester.h },
+    screenshot: event.screenshot,
+    box: event.box,
+    repro: { actions: [], checks: [] },
+    verificationNote: null,
+    mapNodeId: null,
+    createdAt: Date.now(),
+  };
+}
+
+export function describeStep(action: AndroidAction) {
+  switch (action.kind) {
+    case 'tap':
+      return 'Tap ' + action.target;
+    case 'type':
+      return `Type “${action.text}” into ${action.target}`;
+    case 'swipe':
+      return 'Swipe ' + action.direction;
+    case 'back':
+      return 'Go back';
+  }
+}
+
+export async function verifyAndroid(runner: AndroidRunner, finding: Finding, planned: number) {
+  if (!finding.android) throw Error('Choose an Android finding.');
+  const { reproduced, completed, note } = await runner.replay(finding.android, finding.actual, planned);
+  const wasVerified = finding.verification === 'Verified' || !!finding.wasVerified;
+  const complete = completed === planned && !note;
+  const verification = !complete
+    ? 'Verification error'
+    : reproduced === planned
+      ? 'Verified'
+      : reproduced === 0 && wasVerified
+        ? 'No longer reproduces'
+        : 'Not verified';
+  return {
+    verification,
+    checkedAt: Date.now(),
+    replays: { planned, completed, reproduced },
+    runsText: reproduced + ' of ' + planned + ' replays',
+    verificationNote: note || (!complete ? 'A replay was inconclusive.' : null),
+  } satisfies Partial<Finding>;
+}

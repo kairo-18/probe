@@ -6,8 +6,10 @@ import { findUser } from '../shared/sign-in-users.ts';
 import type { Store } from '../storage/store.ts';
 
 export function resolveTargetUrl(store: Store, target: SessionTarget) {
-  if (target.mode === 'project') return store.get('projects', target.projectId).url;
-  return target.mode === 'electron' ? toElectronAddress(target.path) : target.url;
+  if (target.mode === 'electron') return toElectronAddress(target.path);
+  const url = target.mode === 'project' ? store.get('projects', target.projectId).url : target.url;
+  if (url.startsWith('android:')) throw Error('Choose an APK to run this Android app.');
+  return url;
 }
 
 /** Throws unless testers may open this address, or this desktop app can be started. */

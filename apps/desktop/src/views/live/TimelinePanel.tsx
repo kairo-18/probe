@@ -5,7 +5,9 @@ import { SidePanel } from '../../components/SidePanel.tsx';
 import { StepRow } from '../../components/StepRow.tsx';
 import { useNow } from '../../components/useNow.ts';
 import { VirtualList } from '../../components/VirtualList.tsx';
+import { followsWrittenSteps, isAndroidSession } from '../../lib/android.ts';
 import { canRun, formatClock, hasEnded, reasonText, SEVERITY_COLOR } from '../../lib/format.ts';
+import { isReplayingBug } from '../../lib/live-activity.ts';
 import { isActive, testerClock } from '../../lib/select.ts';
 import { buildTimeline, type TimelineRow } from '../../lib/timeline.ts';
 import { openFinding } from '../../state/navigation.ts';
@@ -33,7 +35,9 @@ export function TimelinePanel(props: TimelineProps) {
     <SidePanel label="Action timeline" resizerLabel="Resize timeline">
       <TimelineHeader />
       <Timeline {...props} />
-      {isActive(props.session) && <SteerForm session={props.session} tester={props.tester} />}
+      {isActive(props.session) && !followsWrittenSteps(props.session) && (
+        <SteerForm session={props.session} tester={props.tester} />
+      )}
     </SidePanel>
   );
 }
@@ -72,7 +76,7 @@ const keyOfRow = (row: TimelineRow) => row.key;
 const togglePinnedStep = (step: ProbeEvent) =>
   ui.set((state) => ({ pinnedStep: state.pinnedStep === step.k ? null : step.k, showAllTesters: false }));
 
-function Timeline({ tester, steps, findings, steers }: TimelineProps) {
+function Timeline({ session, tester, steps, findings, steers }: TimelineProps) {
   const filter = useStore(ui, (state) => state.timelineFilter);
   const pinnedStep = useStore(ui, (state) => state.pinnedStep);
   const rows = useMemo(() => buildTimeline(steps, findings, steers, filter), [steps, findings, steers, filter]);
@@ -92,7 +96,9 @@ function Timeline({ tester, steps, findings, steers }: TimelineProps) {
       resetKey={tester.id + filter + steers.length + isFollowing}
       style={{ flex: 1, padding: '6px 0' }}
     >
-      {isFollowing && tester.status === 'running' && <DecidingRow tester={tester} />}
+      {isFollowing && tester.status === 'running' && (
+        <DecidingRow tester={tester} text={nextStepText(session, tester)} />
+      )}
       {tester.status === 'failed' && (
         <div
           style={{
@@ -155,14 +161,22 @@ const NoteRow = ({ note }: { note: SteerNote }) => (
   </div>
 );
 
-function DecidingRow({ tester }: { tester: Tester }) {
+/** What the tester does between two steps. */
+function nextStepText(session: SessionSummary, tester: Tester): string {
+  if (isAndroidSession(session) && isReplayingBug(tester)) return 'is replaying the bug';
+  return followsWrittenSteps(session) ? 'is following the written steps' : 'is deciding what to do next';
+}
+
+function DecidingRow({ tester, text }: { tester: Tester; text: string }) {
   const now = useNow(true);
   return (
     <div style={{ display: 'flex', gap: 10, padding: '6px 12px 6px 14px', color: 'var(--live)' }}>
       <span className="m" style={{ width: 32, flex: 'none' }}>
         {formatClock(testerClock(tester, now))}
       </span>
-      <span>{tester.name} is deciding what to do next</span>
+      <span>
+        {tester.name} {text}
+      </span>
     </div>
   );
 }

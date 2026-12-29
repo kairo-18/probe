@@ -33,28 +33,71 @@ const toggleItem = <T,>(list: readonly T[], item: T): T[] =>
 export const InstructionsField = ({ formState }: { formState: FormState }) => {
   const hasRosterContext = formState.isRosterExpanded || !!formState.customTesters;
   return (
-    <FormSection title={hasRosterContext ? 'Shared instructions' : 'Instructions'} field="instructions">
+    <InstructionsText
+      title={hasRosterContext ? 'Shared instructions' : 'Instructions'}
+      hint={
+        hasRosterContext
+          ? 'All testers receive these instructions. Individual tasks add to them (or leave blank if every tester has its own task).'
+          : undefined
+      }
+      text={formState.instructions}
+      placeholder="Sign up the way a first-time visitor would, then try to break the form."
+      starters={STARTERS}
+      onChange={(instructions) => editForm({ instructions })}
+    />
+  );
+};
+
+export interface Starter {
+  name: string;
+  instructions: string;
+}
+
+interface InstructionsTextProps {
+  title?: string;
+  /** Shown below the text. */
+  hint?: string;
+  text: string;
+  placeholder: string;
+  starters: Starter[];
+  maxLength?: number;
+  onChange: (text: string) => void;
+}
+
+/** What testers should do, with suggestions while it is empty. */
+export const InstructionsText = ({
+  title = 'Instructions',
+  hint,
+  text,
+  placeholder,
+  starters,
+  maxLength,
+  onChange,
+}: InstructionsTextProps) => {
+  /** The text is there to be edited, so the cursor goes to it. */
+  const startFrom = (instructions: string) => {
+    onChange(instructions);
+    document.querySelector<HTMLElement>('[data-field=instructions] textarea')?.focus();
+  };
+  return (
+    <FormSection title={title} field="instructions">
       <label>
         <span className="sr">Testing instructions</span>
         <textarea
           className="in"
           rows={4}
-          value={formState.instructions}
-          onChange={(event) => editForm({ instructions: event.target.value })}
-          placeholder="Sign up the way a first-time visitor would, then try to break the form."
+          value={text}
+          maxLength={maxLength}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={placeholder}
           style={{ height: 'auto', padding: '9px 10px', resize: 'vertical', lineHeight: 1.5, display: 'block' }}
         />
       </label>
-      {hasRosterContext && (
-        <span style={{ color: 'var(--tx3)', fontSize: 12 }}>
-          All testers receive these instructions. Individual tasks add to them (or leave blank if every tester has its
-          own task).
-        </span>
-      )}
-      {!formState.instructions.trim() && (
+      {hint && <span style={{ color: 'var(--tx3)', fontSize: 12 }}>{hint}</span>}
+      {!text.trim() && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
           <span style={{ color: 'var(--tx3)' }}>Start from</span>
-          {STARTERS.map(({ name, instructions }) => (
+          {starters.map(({ name, instructions }) => (
             <button key={name} type="button" className="b" onClick={() => startFrom(instructions)}>
               {name}
             </button>
@@ -65,7 +108,7 @@ export const InstructionsField = ({ formState }: { formState: FormState }) => {
   );
 };
 
-const STARTERS = [
+const STARTERS: Starter[] = [
   {
     name: 'Explore everything',
     instructions:
@@ -82,12 +125,6 @@ const STARTERS = [
       'Find every form. Send it empty, with very long, negative and odd values, twice in a row, and after going back. Nothing wrong should be accepted, and nothing typed should be lost.',
   },
 ];
-
-/** The text is there to be edited, so the cursor goes to it. */
-function startFrom(instructions: string): void {
-  editForm({ instructions });
-  document.querySelector<HTMLElement>('[data-field=instructions] textarea')?.focus();
-}
 
 export const StrategyFields = ({ formState: { strategies, customTesters } }: { formState: FormState }) => (
   <FormSection title="Strategies" field="strategies" gap={0}>
@@ -212,18 +249,22 @@ export function LimitFields({
           onChange={(newLimit) => editForm({ maxMillionTokens: Number(newLimit.toFixed(2)) })}
         />
       )}
-      <Slider
-        name="Time limit"
-        min={5}
-        max={60}
-        step={maxMinutes % 5 === 0 ? 5 : 'any'}
-        value={maxMinutes}
-        text={maxMinutes + ' min'}
-        onChange={(newLimit) => editForm({ maxMinutes: Math.round(newLimit) })}
-      />
+      <TimeLimit maxMinutes={maxMinutes} onChange={(newLimit) => editForm({ maxMinutes: newLimit })} />
     </FormSection>
   );
 }
+
+export const TimeLimit = ({ maxMinutes, onChange }: { maxMinutes: number; onChange: (maxMinutes: number) => void }) => (
+  <Slider
+    name="Time limit"
+    min={5}
+    max={60}
+    step={maxMinutes % 5 === 0 ? 5 : 'any'}
+    value={maxMinutes}
+    text={maxMinutes + ' min'}
+    onChange={(newLimit) => onChange(Math.round(newLimit))}
+  />
+);
 
 interface SliderProps {
   name: string;

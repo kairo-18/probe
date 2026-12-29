@@ -1,5 +1,6 @@
 import type { ProbeEvent, SessionSummary, Tester } from '@probe/contract';
 import { GlobeIcon, Icon } from '../../components/icons.tsx';
+import { isAndroidSession, packageOf } from '../../lib/android.ts';
 import { canRun, formatClock, formatSize, splitUrl } from '../../lib/format.ts';
 import { useStore } from '../../state/store.ts';
 import { askToStop, toggleTester } from '../../state/testers.ts';
@@ -17,7 +18,10 @@ export function LiveToolbar({
 }) {
   const isPinned = useStore(ui, (state) => state.pinnedStep !== null);
   const showAllTesters = useStore(ui, (state) => state.showAllTesters);
-  const address = splitUrl(step?.url ?? session.targetUrl);
+  const isAndroid = isAndroidSession(session);
+  const address = isAndroid
+    ? { host: packageOf(session.targetUrl), path: '' }
+    : splitUrl(step?.url ?? session.targetUrl);
   return (
     <div
       style={{
@@ -32,7 +36,7 @@ export function LiveToolbar({
       }}
     >
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flex: '1 1 184px', minWidth: 0 }}>
-        <GlobeIcon />
+        {!isAndroid && <GlobeIcon />}
         <span className="m e" title={address.host + address.path} style={{ color: 'var(--tx2)' }}>
           <span style={{ color: 'var(--tx3)' }}>{address.host}</span>
           {address.path}
@@ -51,15 +55,17 @@ export function LiveToolbar({
         {formatSize(tester.w, tester.h)}
       </span>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginLeft: 'auto' }}>
-        <button
-          className={'g' + (showAllTesters ? ' on' : '')}
-          aria-pressed={showAllTesters}
-          onClick={() => ui.set({ showAllTesters: !showAllTesters, pinnedStep: null })}
-          title="G"
-        >
-          <Icon name="grid" />
-          All testers
-        </button>
+        {!isAndroid && (
+          <button
+            className={'g' + (showAllTesters ? ' on' : '')}
+            aria-pressed={showAllTesters}
+            onClick={() => ui.set({ showAllTesters: !showAllTesters, pinnedStep: null })}
+            title="G"
+          >
+            <Icon name="grid" />
+            All testers
+          </button>
+        )}
         {canRun(tester) && <TesterControls tester={tester} />}
       </div>
     </div>

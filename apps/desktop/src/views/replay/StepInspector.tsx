@@ -16,12 +16,16 @@ import { useStore } from '../../state/store.ts';
 import { ui } from '../../state/ui.ts';
 
 const TAB_IDS = ['screenshots', 'toolCall', 'console', 'network'] as const;
+/** Neither is recorded for Android apps. */
+const ANDROID_TAB_IDS = ['screenshots', 'toolCall'] as const;
+type InspectorTab = (typeof TAB_IDS)[number];
 const TAB_NAMES = { screenshots: 'Screenshots', toolCall: 'Tool call', console: 'Console', network: 'Network' };
 
 const entryStyle = { width: '100%', borderRadius: 0, borderBottom: '1px solid var(--line)' } as const;
 
 interface StepInspectorProps {
   sessionId: string;
+  isAndroid: boolean;
   tester: Tester;
   steps: ProbeEvent[];
   stepIndex: number;
@@ -32,9 +36,12 @@ interface StepInspectorProps {
 
 /** Everything recorded about the current step. */
 export function StepInspector(props: StepInspectorProps) {
-  const { sessionId, tester, steps, stepIndex, consoleEntries, requests, noStepText } = props;
-  const selectedTab = useStore(ui, (state) => state.inspectorTab);
-  const tabs = useTabs(TAB_IDS, selectedTab, (inspectorTab) => ui.set({ inspectorTab }), 'inspector');
+  const { sessionId, isAndroid, tester, steps, stepIndex, consoleEntries, requests, noStepText } = props;
+  const tabIds: readonly InspectorTab[] = isAndroid ? ANDROID_TAB_IDS : TAB_IDS;
+  const selectedTab = useStore(ui, ({ inspectorTab }) =>
+    tabIds.includes(inspectorTab) ? inspectorTab : 'screenshots',
+  );
+  const tabs = useTabs(tabIds, selectedTab, (inspectorTab) => ui.set({ inspectorTab }), 'inspector');
   const step = steps[stepIndex];
   const seekToStepOf = (entry: { k: number; t: number }) => seek(steps[entry.k]?.t ?? entry.t);
   return (
@@ -52,7 +59,7 @@ export function StepInspector(props: StepInspectorProps) {
         aria-label="Step inspector"
         style={{ display: 'flex', gap: 1, padding: '5px 8px', flex: 'none' }}
       >
-        {TAB_IDS.map((id) => (
+        {tabIds.map((id) => (
           <button
             key={id}
             {...tabs.tab(id)}
