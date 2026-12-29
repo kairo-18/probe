@@ -36,6 +36,8 @@ export const CODEX_ISOLATION_ARGS = [
   '-c',
   'features.view_image=false',
   '-c',
+  'features.image_generation=false',
+  '-c',
   'features.plugins=false',
   '-c',
   'features.apps=false',
@@ -80,6 +82,7 @@ export interface CodexSessionState {
   threadId?: string;
   activeTurnId?: string;
   completedTurns: Set<string>;
+  abortedTurns: Set<string>;
   pendingStart?: Promise<void>;
   isAborting: boolean;
   onInterrupted?: () => void;
@@ -115,7 +118,7 @@ export async function startCodexSession(path: string, options: SessionOptions): 
     signal: options.signal,
     onExit: (reason) => options.onFailure(reason),
   });
-  const state: CodexSessionState = { completedTurns: new Set(), isAborting: false };
+  const state: CodexSessionState = { completedTurns: new Set(), abortedTurns: new Set(), isAborting: false };
   const rpc = new CodexRpc(process, (method, params) => {
     handleCodexNotification(method, params, { ...options, state });
   });
@@ -271,6 +274,7 @@ function createSessionControls(
       await state.pendingStart?.catch(() => {});
       if (!state.activeTurnId) return;
       const turnId = state.activeTurnId;
+      state.abortedTurns.add(turnId);
       state.isAborting = true;
       const interrupted = new Promise<void>((resolve) => {
         state.onInterrupted = resolve;
@@ -312,7 +316,8 @@ export function handleCodexNotification(method: string, params: any, listeners: 
   const { status, error } = params.turn;
   if (status === 'completed') listeners.onIdle();
   else if (status === 'interrupted') {
-    if (state.isAborting) state.onInterrupted?.();
+    const wasRequested = state.isAborting || (params.turn.id && state.abortedTurns.has(params.turn.id));
+    if (wasRequested) state.onInterrupted?.();
     else listeners.onFailure(error?.message || 'Codex turn interrupted');
   } else if (status === 'failed') listeners.onFailure(error?.message || 'Codex turn failed');
 }

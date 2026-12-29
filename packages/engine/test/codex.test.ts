@@ -37,6 +37,7 @@ test('Codex accounts map ChatGPT login to caution subscription and block API-bil
 
 test('Codex isolation args and thread/start params lock down tools, approvals, and MCP token', () => {
   assert.ok(CODEX_ISOLATION_ARGS.includes('features.view_image=false'));
+  assert.ok(CODEX_ISOLATION_ARGS.includes('features.image_generation=false'));
   assert.ok(CODEX_ISOLATION_ARGS.includes('features.multi_agent_v2=false'));
   assert.ok(CODEX_ISOLATION_ARGS.includes('agents.enabled=false'));
   assert.ok(CODEX_ISOLATION_ARGS.includes('features.hooks=false'));
@@ -110,6 +111,7 @@ test('Codex usage subtracts cached input and routes rate limits and turn notific
   const state: CodexSessionState = {
     threadId: 'thread-1',
     completedTurns: new Set(),
+    abortedTurns: new Set(['turn-2b']),
     isAborting: false,
     onInterrupted: () => heard.push('interrupted'),
   };
@@ -155,6 +157,12 @@ test('Codex usage subtracts cached input and routes rate limits and turn notific
     listeners,
   );
   state.isAborting = false;
+  // Late interrupt arriving after isAborting reset is still recognised by abortedTurns.
+  handleCodexNotification(
+    'turn/completed',
+    { threadId: 'thread-1', turn: { id: 'turn-2b', status: 'interrupted' } },
+    listeners,
+  );
   handleCodexNotification(
     'turn/completed',
     { threadId: 'thread-1', turn: { id: 'turn-3', status: 'interrupted' } },
@@ -177,6 +185,7 @@ test('Codex usage subtracts cached input and routes rate limits and turn notific
     'throttled',
     'usage 60+40',
     'idle',
+    'interrupted',
     'interrupted',
     'failure Codex turn interrupted',
     'failure Usage limit reached',
