@@ -1,4 +1,5 @@
-import type { AndroidBuild, AndroidLaunchInput, ModelInfo, SessionSummary } from '@probe/contract';
+import type { AndroidBuild, AndroidLaunchInput, ModelInfo, SessionSummary, SignInUser } from '@probe/contract';
+import { findOrCreateAndroidProject } from './android-project.ts';
 import { emptyMap } from '../exploration/exploration-map.ts';
 import { createSession } from '../sessions/new-session.ts';
 import type { Store } from '../storage/store.ts';
@@ -22,21 +23,10 @@ export function createAndroidSession(
   build: AndroidBuild,
   request: AndroidLaunchInput,
   model = scripted,
+  user?: SignInUser,
 ): SessionSummary {
-  const { packageName, signer } = build;
-  const targetUrl = 'android://' + packageName + '/' + signer;
-  const project =
-    store.listProjects().find((item) => item.url === targetUrl) ??
-    store.saveProject({
-      id: crypto.randomUUID(),
-      createdAt: Date.now(),
-      url: targetUrl,
-      name: packageName,
-      kind: 'url',
-      path: null,
-      startCommand: null,
-      signIns: [],
-    });
+  const project = findOrCreateAndroidProject(store, build);
+  const targetUrl = project.url;
   const session = createSession({
     input: {
       target: { mode: 'project', projectId: project.id },
@@ -53,13 +43,22 @@ export function createAndroidSession(
     project,
     model,
     testerPlans: [
-      { name: 'Wren', role: 'Android tester', strategy: 'functional', viewport: 'phone', w: 1080, h: 2400 },
+      {
+        name: 'Wren',
+        role: 'Android tester',
+        strategy: 'functional',
+        viewport: 'phone',
+        w: 1080,
+        h: 2400,
+        ...(user ? { signInAs: user.name } : {}),
+      },
     ],
     createdAt: Date.now(),
     usedNames: store.listProjectSessions(project.id).map((item) => item.name),
   });
   session.android = build;
   if (request.localPorts?.length) session.androidLocalPorts = request.localPorts;
+  if (user?.android) session.androidUser = user.android;
   if (request.journey) session.androidJourney = request.journey;
   store.createSessionStorage(session.id, store.settings.recordingsDir, emptyMap());
   return session;

@@ -1,4 +1,5 @@
-import { androidInput, apkPath } from '../android/inputs.ts';
+import { isAndroidAddress } from '../android/android-project.ts';
+import { accountText, androidInput, androidSignInInput, apkPath } from '../android/inputs.ts';
 import { runAndroidRegression, runRegression, saveRegression } from './regressions.ts';
 import { mkdirSync } from 'node:fs';
 import { ZodError } from 'zod';
@@ -63,6 +64,17 @@ export function createRpc(services: RpcServices): CallRpc {
     ...createAppHandlers(services),
     'android.launch': (input) => services.sessions.android.launch(androidInput.parse(input)),
     'android.verify': ({ id, apk }) => services.sessions.android.verify(requiredText.parse(id), apkPath.parse(apk)),
+    'android.signIn.open': (input) => services.sessions.android.openSignIn(androidSignInInput.parse(input)),
+    'android.signIn.closed': async () => {
+      await services.sessions.android.signIns.windowClosed();
+      return null;
+    },
+    'android.signIn.save': ({ accountText: text }) =>
+      services.sessions.android.signIns.save(accountText.optional().parse(text)),
+    'android.signIn.cancel': async () => {
+      await services.sessions.android.signIns.cancel();
+      return null;
+    },
     'android.regression': async (params) => {
       const [id, apk] = [requiredText.parse(params.id), apkPath.parse(params.apk)];
       return runAlone(id, () => runAndroidRegression(services, id, apk));
@@ -147,6 +159,8 @@ function createProjectHandlers({ store }: RpcServices): HandlersFor<'project'> {
       const changes = projectSchema.partial().parse(patch);
       return store.updateProject(id, (before) => {
         if (isElectronAddress(before.url) && changes.url) throw Error('The place of a desktop app cannot be changed.');
+        if (isAndroidAddress(before.url) && changes.url)
+          throw Error('The app of an Android project cannot be changed.');
         const project = { ...before, ...changes };
         if (new URL(project.url).origin === new URL(before.url).origin) return project;
         // Sign-ins only work on the address where they were saved.

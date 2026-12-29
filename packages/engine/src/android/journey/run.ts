@@ -125,6 +125,8 @@ export class AndroidRunner {
     await watchForLateChange(this.watch, (screen) =>
       isReproduced ? compare(screen, journey.check).actual === actual : isSameScreen(before, screen),
     );
+    // A sign-in that ended on the way can look like a bug, and like a corrected one.
+    await untilStopped(this.signal, async () => this.device.confirmUser?.());
     return isReproduced;
   }
 

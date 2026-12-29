@@ -36,11 +36,12 @@ export function makeAndroidFinding(
     expected: check.expected,
     actual,
     steps: [
-      'Open ' + event.path,
+      `Open ${event.path}${tester.signInAs ? ` signed in as ${tester.signInAs}` : ''}`,
       ...actions.map(describeStep),
       asksForPresence(check) ? `Look for “${check.expected}”` : 'Check ' + check.target,
     ],
-    evidence: [`${check.target}: ${actual}`, describeBuild('APK', session.android!)],
+    ...(tester.signInAs ? { signInAs: tester.signInAs } : {}),
+    evidence: [`${check.target}: ${actual}`, describeBuild('APK', session.android!), ...describeUser(session)],
     where: null,
     viewport: { w: tester.w, h: tester.h },
     screenshot: event.screenshot,
@@ -56,6 +57,19 @@ export function makeAndroidFinding(
 export function describeBuild(role: string, { digest, isCodeServed }: AndroidBuild) {
   const gap = isCodeServed ? '. Its code came from a local server, so this does not say which code ran' : '';
   return `${role} SHA-256 ${digest}${gap}`;
+}
+
+/** What Probe knows about who was signed in. */
+function describeUser({ testers: [tester], android, androidUser }: SessionSummary) {
+  if (!androidUser) return [];
+  const confirmation = androidUser.isAccountChecked
+    ? 'every start showed the text that names the account'
+    : 'every start was signed in, but the account itself was not checked';
+  const update =
+    androidUser.buildDigest === android?.digest
+      ? ''
+      : `. The sign-in is from another build, SHA-256 ${androidUser.buildDigest}`;
+  return [`Signed in as ${tester?.signInAs}: ${confirmation}${update}`];
 }
 
 export function describeStep(action: AndroidAction) {

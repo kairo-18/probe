@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import type { SignInUser } from '@probe/contract';
 import { Switch } from '../../components/controls.tsx';
 import { formatAge, plural } from '../../lib/format.ts';
@@ -14,6 +14,7 @@ import {
 } from '../../state/sign-in.ts';
 import { useStore } from '../../state/store.ts';
 import { FormSection } from './FormSection.tsx';
+import { Action, Row } from './SignInRow.tsx';
 
 /** For apps behind a sign-in: each user signs in once, and testers and replays start from there. */
 export function SignInFields({ formState }: { formState: FormState }) {
@@ -144,29 +145,3 @@ function SavedUser({ projectId, user, unusedUserIds, customAssignedCount, isWind
     </Row>
   );
 }
-
-const Row = ({ text, control, children }: { text: ReactNode; control?: ReactNode; children: ReactNode }) => (
-  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px' }}>
-    {control}
-    <span style={{ flex: '1 1 240px', color: 'var(--tx2)' }}>{text}</span>
-    <span style={{ display: 'flex', gap: 8 }}>{children}</span>
-  </div>
-);
-
-const Action = (props: {
-  onClick: () => Promise<void>;
-  isDisabled?: boolean;
-  /** When the text alone does not say to which user it belongs. */
-  label?: string;
-  children: ReactNode;
-}) => (
-  <button
-    type="button"
-    className="b"
-    aria-label={props.label}
-    disabled={props.isDisabled}
-    onClick={() => void props.onClick()}
-  >
-    {props.children}
-  </button>
-);

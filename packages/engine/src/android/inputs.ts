@@ -1,6 +1,7 @@
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import type { AndroidLaunchInput } from '@probe/contract';
+import { userNameSchema } from '../engine/input-schemas.ts';
 import { maskUserText } from '../safety/user-text-secrets.ts';
 import { cleanText as cleanScreenText } from './driver/visible-text.ts';
 import { localPorts } from './local-ports.ts';
@@ -52,6 +53,7 @@ export const androidInput = z
   .strictObject({
     apk: apkPath,
     localPorts: localPorts.optional(),
+    signInId: z.uuid().optional(),
     instructions: z.string().max(8000),
     maxMinutes: z.int().min(5).max(60),
     modelRef: z.string().trim().min(1).optional(),
@@ -61,3 +63,15 @@ export const androidInput = z
     (input) => Boolean(input.modelRef) !== Boolean(input.journey),
     'Choose either a model or an Android journey.',
   ) satisfies z.ZodType<AndroidLaunchInput>;
+
+export const androidSignInInput = z.strictObject({
+  apk: apkPath,
+  localPorts: localPorts.optional(),
+  name: userNameSchema.optional(),
+});
+/** Private by nature, unlike every other text here. */
+export const accountText = z
+  .string()
+  .trim()
+  .min(3, 'Enter at least 3 characters that name the account.')
+  .max(100, 'Enter up to 100 characters that name the account.');

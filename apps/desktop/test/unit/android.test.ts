@@ -8,6 +8,7 @@ import {
   followsWrittenSteps,
   packageOf,
   summarizeComparison,
+  listAndroidUsers,
   toAndroidLaunchInput,
 } from '../../src/lib/android.ts';
 import { sessionViewsOf } from '../../src/lib/session-views.ts';
@@ -15,6 +16,7 @@ import { sessionViewsOf } from '../../src/lib/session-views.ts';
 const journey: AndroidFormValues = {
   apk: ' /builds/app-debug.apk ',
   localPorts: '',
+  signInId: null,
   approach: 'journey',
   instructions: 'Kept while the other approach is chosen',
   steps: [
@@ -121,4 +123,25 @@ test('Android sessions have no map, and web sessions keep all views', () => {
   assert.equal(packageOf(session.targetUrl), 'dev.probe.sample');
   assert.equal(followsWrittenSteps(session), true);
   assert.equal(followsWrittenSteps(model as never), false);
+});
+
+test('a user is launched by ID, and only saved Android users are offered', () => {
+  assert.ok(!('signInId' in toAndroidLaunchInput(journey, null)));
+  assert.equal(toAndroidLaunchInput({ ...journey, signInId: 'ana' }, null).signInId, 'ana');
+  const user = { id: 'ana', name: 'Ana', savedAt: 1 };
+  const android = { localPorts: [], isAccountChecked: false, buildDigest: 'd' };
+  const project = {
+    id: 'notes',
+    name: 'dev.notes',
+    path: null,
+    startCommand: null,
+    url: 'android://dev.notes/signer',
+    kind: 'url' as const,
+    createdAt: 1,
+    signIns: [{ ...user, android }],
+  };
+  const web = { ...project, url: 'http://localhost:3000', signIns: [user] };
+  assert.deepEqual(listAndroidUsers([web, project]), [
+    { projectId: 'notes', packageName: 'dev.notes', user: { ...user, android } },
+  ]);
 });

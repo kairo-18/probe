@@ -1,20 +1,21 @@
 // The installed app: restart it clean, read its screen and act on it, always through the private ADB server.
 // Commands for the device's shell are built from fixed words, whole numbers and names the manifest reader accepted.
 import { execFile } from 'node:child_process';
-import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import type { AndroidAction, Box } from '@probe/contract';
 import { runOnDevice } from '../../../../../eval/android/ownership/adb-server.ts';
 import { confineAdb } from '../../../../../eval/android/ownership/confinement.ts';
-import { adbOf, environmentOf, serialOf } from '../../../../../eval/android/ownership/side.ts';
+import { adbOf, environmentOf, serialOf, temporaryOf } from '../../../../../eval/android/ownership/side.ts';
 import { work } from '../../../../../eval/android/ownership/work.ts';
-import type { AndroidNode, AndroidScreen } from '../device.ts';
-import { APP_ENDED, DeviceError, NOT_SENT, ScreenNotReady } from './device-error.ts';
+import type { AndroidNode, AndroidScreen, SignInSigns } from '../device.ts';
+import { returnToBaseline } from './device-disk.ts';
+import { APP_ENDED, AsksForPassword, DeviceError, NOT_SENT, ScreenNotReady, SIGN_IN_ENDED } from './device-error.ts';
 import { findTarget } from './find-target.ts';
 import type { PreparedDevice } from './prepare-device.ts';
 import { keepAppOnly, toJpeg } from './screen-picture.ts';
-import { readNodes } from './view-tree.ts';
+import { type FirstScreen, isSignedIn } from './sign-in-signs.ts';
+import { listTexts, listTextsAroundFields, readElements, toNodes } from './view-tree.ts';
 import { AppNotInFront, type Front, isCovered, isSameFront, readFront } from './windows.ts';
 
 const run = promisify(execFile);
@@ -25,6 +26,9 @@ const RETRY_MS = 500;
 const FIRST_SCREEN_TIMEOUT_MS = 45_000;
 /** A screen that never comes to rest is used as it is after this time. */
 const REST_TIMEOUT_MS = 10_000;
+/** Long enough for a server to say that it no longer knows the sign-in. */
+const SIGN_IN_REST_MS = 6000;
+const SIGN_IN_TIMEOUT_MS = 45_000;
 const SWIPE_MS = 300;
 /** For the field to get the focus after the tap. */
 const FOCUS_MS = 500;
@@ -38,33 +42,119 @@ interface Observation {
   nodes: AndroidNode[];
   front: Front;
   captures: Buffer[];
+  /** Where the account of the saved user is shown. */
+  hidden: Box[];
 }
 
 export class AppOnDevice {
   private readonly device: PreparedDevice;
+  private readonly signs?: SignInSigns;
+  /** The disk is already as it was saved. */
+  private isUntouched = true;
 
-  constructor(device: PreparedDevice) {
+  /** `signs` belong to the saved user whose state the device was started from. */
+  constructor(device: PreparedDevice, signs?: SignInSigns) {
     this.device = device;
+    this.signs = signs;
   }
 
-  /** Clearing the data also ends the app and takes back its permissions. */
   async reset(): Promise<AndroidScreen> {
-    const { side, build, launcher } = this.device;
-    const cleared = await runOnDevice(side, ['shell', 'pm', 'clear', build.packageName]);
-    if (cleared !== 'Success') throw new DeviceError('Android could not clear the data of the app');
-    const launch = ['-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER'];
-    // The name of a nested class holds a dollar sign, which the device's shell would replace.
-    const started = await runOnDevice(side, ['shell', 'am', 'start', '-W', ...launch, '-n', `'${launcher}'`]);
-    if (!/^Status: (ok|timeout)\s*$/m.test(started)) throw new DeviceError('Android could not start the app');
+    if (this.signs) {
+      await this.returnToUser();
+    } else {
+      await this.clearData();
+      await this.start();
+    }
     await this.waitForFirstScreen();
     return this.read({ withPicture: false });
   }
 
+  /** The app could have changed anything, also what Android keeps for it, so the whole disk goes back. */
+  private async returnToUser() {
+    const { side, guest, update } = this.device;
+    if (!this.isUntouched) {
+      await guest.cutPower();
+      await returnToBaseline(side);
+      await guest.start();
+      await update();
+    }
+    this.isUntouched = false;
+    await this.confirmUser();
+  }
+
+  /** Ends the app and starts it as it is. */
+  async confirmUser() {
+    if (!this.signs) throw new DeviceError('There is no saved user to confirm');
+    await runOnDevice(this.device.side, ['shell', 'am', 'force-stop', this.device.build.packageName]);
+    await this.start();
+    if (!isSignedIn(await this.readFirstScreen(), this.signs)) throw new DeviceError(SIGN_IN_ENDED);
+  }
+
+  /** Clearing the data also ends the app and takes back its permissions. */
+  async clearData() {
+    const { side, build } = this.device;
+    const cleared = await runOnDevice(side, ['shell', 'pm', 'clear', build.packageName]);
+    if (cleared !== 'Success') throw new DeviceError('Android could not clear the data of the app');
+  }
+
+  async start() {
+    const { side, launcher } = this.device;
+    const launch = ['-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER'];
+    // The name of a nested class holds a dollar sign, which the device's shell would replace.
+    const started = await runOnDevice(side, ['shell', 'am', 'start', '-W', ...launch, '-n', `'${launcher}'`]);
+    if (!/^Status: (ok|timeout)\s*$/m.test(started)) throw new DeviceError('Android could not start the app');
+  }
+
+  /**
+   * What the app shows once it has come to rest, in its own words. Only for telling whether somebody is signed in.
+   * An app can show its first screen and then find out that its server no longer knows it, so this takes a while.
+   */
+  readFirstScreen(): Promise<FirstScreen> {
+    return this.whenAtRest(async () => {
+      try {
+        return listTexts((await this.readTree()).elements);
+      } catch (error) {
+        if (error instanceof AsksForPassword) return null;
+        throw error;
+      }
+    });
+  }
+
+  /** After clearData only: a person's sign-in screen is never read, not even the labels on it. */
+  readSignedOutScreen(): Promise<string[]> {
+    return this.whenAtRest(async () =>
+      listTextsAroundFields((await this.dumpTree()).toString('utf8'), this.device.build.packageName),
+    );
+  }
+
+  /**
+   * An app that is still loading is not at rest either. One that never stops moving counts after a while, but only
+   * once it has been readable for as long as every other has to rest: its server may just be answering.
+   */
+  private async whenAtRest<Shown>(look: () => Promise<Shown>): Promise<Shown> {
+    const deadline = Date.now() + SIGN_IN_TIMEOUT_MS;
+    const isOver = () => Date.now() >= deadline;
+    let last: { shown: Shown; since: number; readableSince: number } | null = null;
+    for (;;) {
+      const shown = await this.whenReady(look).catch((error: unknown) => {
+        if (error instanceof ScreenNotReady && !isOver()) return undefined;
+        throw error;
+      });
+      const now = Date.now();
+      if (shown === undefined) last = null;
+      else if (!last) last = { shown, since: now, readableSince: now };
+      else if (JSON.stringify(shown) !== JSON.stringify(last.shown))
+        last = { shown, since: now, readableSince: last.readableSince };
+      if (last && now - (isOver() ? last.readableSince : last.since) >= SIGN_IN_REST_MS) return last.shown;
+      await sleep(RETRY_MS, undefined, { signal: work.signal });
+    }
+  }
+
   async read({ withPicture } = { withPicture: true }): Promise<AndroidScreen> {
-    const { nodes, front, captures } = await this.observe(withPicture);
+    const { nodes, front, captures, hidden } = await this.observe(withPicture);
     if (!withPicture) return { nodes };
-    const picture = keepAppOnly(captures, front);
-    const folder = path.join(this.device.side.folder, 'tmp');
+    const picture = keepAppOnly(captures, front, hidden);
+    const folder = temporaryOf(this.device.side);
     // The picture is extra. The controls alone are a complete answer.
     const jpeg = picture && (await toJpeg(picture, folder, work.signal).catch(() => null));
     work.signal.throwIfAborted();
@@ -118,11 +208,18 @@ export class AppOnDevice {
     throw new DeviceError('The app did not show a usable screen');
   }
 
+  private observe(withPicture: boolean): Promise<Observation> {
+    return this.whenReady(async () => {
+      const { elements, front, captures } = await this.readTree(withPicture);
+      return { ...toNodes(elements, this.signs?.accountText), front, captures };
+    });
+  }
+
   /** A screen that is changing gets a few more chances. A protected one does not. */
-  private async observe(withPicture: boolean): Promise<Observation> {
+  private async whenReady<Result>(look: () => Promise<Result>): Promise<Result> {
     for (let attempt = 1; ; attempt += 1) {
       try {
-        return await this.observeOnce(withPicture);
+        return await look();
       } catch (error) {
         if (!(error instanceof ScreenNotReady)) throw error;
         if (attempt === READ_ATTEMPTS) throw await this.explainAbsence(error);
@@ -131,15 +228,19 @@ export class AppOnDevice {
     }
   }
 
-  private async observeOnce(withPicture: boolean): Promise<Observation> {
+  private async readTree(withPicture = false) {
     const before = await this.readFront();
     const captures = withPicture ? [await this.ask(['exec-out', 'screencap'])] : [];
-    const dump = await this.ask(['exec-out', 'uiautomator', 'dump', '/dev/tty']);
-    const nodes = readNodes(dump.toString('utf8'), this.device.build.packageName);
+    const dump = await this.dumpTree();
+    const elements = readElements(dump.toString('utf8'), this.device.build.packageName);
     if (withPicture) captures.push(await this.ask(['exec-out', 'screencap']));
     const front = await this.readFront();
     if (!isSameFront(before, front)) throw new ScreenNotReady('The screen keeps changing');
-    return { nodes, front, captures };
+    return { elements, front, captures };
+  }
+
+  private dumpTree() {
+    return this.ask(['exec-out', 'uiautomator', 'dump', '/dev/tty']);
   }
 
   private async readFront() {

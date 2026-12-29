@@ -36,11 +36,15 @@ export PROBE_ANDROID=1
 pnpm probe android app-debug.apk --model opencode:opencode-go/deepseek-v4.1-flash --instructions "Add a task and check the list"
 pnpm probe android app-debug.apk --journey steps.json          # no model, example in fixtures/android/one-add.json
 pnpm probe android app-debug.apk --local-port 3000,8081 --journey steps.json   # the app may use these servers of yours
+pnpm probe sign-in app-debug.apk --as Ana --local-port 3000    # sign in once yourself, in an emulator window
+pnpm probe android app-debug.apk --as Ana --journey steps.json # every start and replay is then as Ana
 pnpm probe verify <finding id> --apk rebuilt.apk               # is the bug gone in this build?
 pnpm probe regression <finding id> --save                      # then --apk <file> for each later build
 ```
 
 Close Android Studio's emulators first. In the app, a local server is `localhost` or `10.0.2.2`. For a React Native debug build, start Metro and name its port, usually 8081. Verdicts then apply to the code Metro has at that moment, so do not edit it during a run.
+
+**Apps behind a sign-in:** use a test account on a server of your own. Probe does not look at the window in which you sign in. Saving takes a few minutes, because Probe starts the app three times to see that the sign-in lasts, and about 900 MB per user. A sign-in through the internet, such as with Google, does not work yet.
 
 ## Good to know
 

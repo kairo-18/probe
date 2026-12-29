@@ -5,12 +5,14 @@ import { createAndroidSession } from './session-record.ts';
 import { requireListening } from './local-ports.ts';
 import { AndroidRunner } from './journey/run.ts';
 import { describeBuild, verifyAndroid } from './verification.ts';
-import type { OpenAndroidDevice } from './device.ts';
+import type { OpenAndroidDevice, OpenSignInDevice } from './device.ts';
+import { AndroidSignIns, type SignInRequest } from './sign-in/android-sign-ins.ts';
 
 /** Reserve one emulator from preflight through cleanup, including comparisons. */
 export class AndroidSessions {
   readonly enabled: boolean;
   private readonly services: SessionManagerOptions;
+  readonly signIns: AndroidSignIns;
   private readonly open: OpenAndroidDevice;
   private pending?: Promise<unknown>;
   active?: AndroidRun;
@@ -20,10 +22,27 @@ export class AndroidSessions {
     this.enabled = !!services.openAndroidDevice || process.env.PROBE_ANDROID === '1';
     this.open =
       services.openAndroidDevice ??
-      (async (apk, signal, ports) => {
+      (async (...input) => {
         const { openAndroidDevice } = await import('./driver/open-device.ts');
-        return openAndroidDevice(apk, signal, ports);
+        return openAndroidDevice(...input);
       });
+    const openSignIn: OpenSignInDevice = async (...input) => {
+      const { openSignInDevice } = await import('./driver/open-device.ts');
+      return openSignInDevice(...input);
+    };
+    const { store, shutdown, readSignInKey: readKey, openSignInDevice = openSignIn } = services;
+    this.signIns = new AndroidSignIns({ store, shutdown, readKey, open: openSignInDevice });
+  }
+
+  /** Someone signs in themselves. The emulator is taken until the window is gone. */
+  async openSignIn(request: SignInRequest) {
+    this.requireAvailable();
+    const { opened, closed } = this.signIns.openWindow(request, () => this.requireServers(request.localPorts));
+    this.pending = closed;
+    void closed.then(() => {
+      if (this.pending === closed) this.pending = undefined;
+    });
+    return opened;
   }
 
   launch(request: AndroidLaunchInput) {
@@ -45,11 +64,13 @@ export class AndroidSessions {
       throw Error('Select an available subscription, free or local model for Android.');
     shutdown.throwIfAborted();
     await this.requireServers(request.localPorts);
+    const saved = request.signInId ? await this.signIns.open(request.signInId, request.localPorts) : undefined;
     const controller = new AbortController();
-    const device = await this.open(request.apk, AbortSignal.any([shutdown, controller.signal]), request.localPorts);
+    const signal = AbortSignal.any([shutdown, controller.signal]);
+    const device = await this.open(request.apk, signal, request.localPorts, saved?.state);
     try {
       shutdown.throwIfAborted();
-      const session = createAndroidSession(store, device.build, request, model);
+      const session = createAndroidSession(store, device.build, request, model, saved?.user);
       const active = new AndroidRun(this.services, session, device, controller);
       this.active = active;
       this.pending = active.start(device, request.journey, model).finally(() => {
@@ -86,9 +107,11 @@ export class AndroidSessions {
     const session = store.get('sessions', finding.sessionId);
     if (!finding.android || !session.android || !session.endedAt) throw Error('Choose a completed Android finding.');
     await this.requireServers(session.androidLocalPorts);
-    const limit = AbortSignal.timeout(replayLimitMs(finding.android.actions.length, attempts));
+    const { signInId } = session.testers[0]!;
+    const saved = signInId ? await this.signIns.open(signInId, session.androidLocalPorts) : undefined;
+    const limit = AbortSignal.timeout(replayLimitMs(finding.android.actions.length, attempts, !!saved));
     const signal = AbortSignal.any([shutdown, limit]);
-    const device = await this.open(apk, signal, session.androidLocalPorts);
+    const device = await this.open(apk, signal, session.androidLocalPorts, saved?.state);
     try {
       const { packageName, signer } = device.build;
       if (packageName !== session.android.packageName || signer !== session.android.signer)
@@ -120,8 +143,11 @@ export class AndroidSessions {
   }
 }
 
-/** Generous: it only ends what hangs. An action can take 30 s to settle, and a verdict watches for 20 s more. */
-export function replayLimitMs(actionCount: number, attempts: number) {
-  const [startup, clearStart, action] = [10 * 60_000, 2 * 60_000, 60_000];
+/**
+ * Generous: it only ends what hangs. An action can take 30 s to settle, and a verdict watches for 20 s more.
+ * As a saved user the emulator starts again for every attempt.
+ */
+export function replayLimitMs(actionCount: number, attempts: number, isSignedIn = false) {
+  const [startup, clearStart, action] = [10 * 60_000, (isSignedIn ? 5 : 2) * 60_000, 60_000];
   return startup + attempts * (clearStart + actionCount * action);
 }

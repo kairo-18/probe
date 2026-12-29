@@ -2,25 +2,59 @@
 import type { Box } from '@probe/contract';
 import { type XmlElement, parseXml } from '../../../../../eval/android/manifest-xml.ts';
 import type { AndroidNode } from '../device.ts';
-import { DeviceError, ScreenNotReady } from './device-error.ts';
+import { hideAccount, mayNameAccount } from './account-text.ts';
+import { ID_MARK } from './sign-in-signs.ts';
+import { AsksForPassword, DeviceError, ScreenNotReady } from './device-error.ts';
 import { maskUserText } from '../../safety/user-text-secrets.ts';
 import { cleanText } from './visible-text.ts';
 import { AppNotInFront } from './windows.ts';
 
 const END = '</hierarchy>';
 
+export class PrivateScreen extends DeviceError {}
+
 export function readNodes(dump: string, packageName: string): AndroidNode[] {
+  return toNodes(readElements(dump, packageName)).nodes;
+}
+
+/** `accountText` is replaced everywhere, and `hidden` says where it was, so that a picture can leave it out too. */
+export function toNodes(elements: XmlElement[], accountText?: string) {
+  const isAboutAccount = ({ attributes }: XmlElement) =>
+    accountText !== undefined && readTexts(attributes).some((text) => mayNameAccount(text, accountText));
+  const nodes = elements.map((element) => toNode(element, accountText)).filter(isUseful);
+  return { nodes, hidden: elements.filter(isAboutAccount).map(({ attributes }) => parseBounds(attributes.bounds)) };
+}
+
+/** Everything that names or fills a control, as the app wrote it. For the checks of a sign-in, never for a tester. */
+export function listTexts(elements: XmlElement[]): string[] {
+  const texts = elements.flatMap(({ attributes }) => [
+    ID_MARK + (attributes['resource-id'] ?? ''),
+    ...readTexts(attributes),
+  ]);
+  return [...new Set(texts.filter((text) => text && text !== ID_MARK))];
+}
+
+export function readElements(dump: string, packageName: string): XmlElement[] {
+  const elements = readOwnElements(dump, packageName);
+  if (elements.some(({ attributes }) => attributes.password !== 'false')) throw new AsksForPassword();
+  return elements;
+}
+
+/** The labels around the fields of a sign-in screen, never what a field holds. Only for an app without data. */
+export function listTextsAroundFields(dump: string, packageName: string): string[] {
+  const isField = ({ attributes }: XmlElement) =>
+    attributes.password !== 'false' || attributes.class === 'android.widget.EditText';
+  return listTexts(readOwnElements(dump, packageName).filter((element) => !isField(element)));
+}
+
+function readOwnElements(dump: string, packageName: string) {
   const elements = listElements(parseTree(dump));
   if (elements.length === 0) throw new ScreenNotReady('The screen is empty');
-  if (elements.some(({ attributes }) => attributes.package !== packageName)) {
+  if (elements.some(({ attributes }) => attributes.package !== packageName))
     throw new AppNotInFront('Another app is on the screen');
-  }
-  if (elements.some(({ attributes }) => attributes.password !== 'false')) {
-    throw new DeviceError('This screen asks for a password. Probe does not read it');
-  }
   if (elements.some(({ attributes }) => attributes.class === 'android.widget.ProgressBar'))
     throw new ScreenNotReady('The app is still loading');
-  return elements.map(toNode).filter(isUseful);
+  return elements;
 }
 
 function parseTree(dump: string) {
@@ -43,15 +77,22 @@ function listElements(root: XmlElement): XmlElement[] {
 function safeValue(text: string) {
   const value = cleanText(text);
   if (/\[(?:email|token|number|masked)\]/.test(value) || maskUserText(text) !== text || text.length > 500)
-    throw new DeviceError('This screen may contain private or truncated data. Probe did not record it.');
+    throw new PrivateScreen('This screen may contain private or truncated data. Probe did not record it.');
   return value;
 }
 
-function toNode({ attributes }: XmlElement): AndroidNode {
+function readTexts(attributes: XmlElement['attributes']) {
+  return [attributes.text, attributes['content-desc']].map((text) => decodeEntities(text ?? ''));
+}
+
+function toNode({ attributes }: XmlElement, accountText?: string): AndroidNode {
+  const [text, description] = readTexts(attributes).map((shown) =>
+    safeValue(accountText ? hideAccount(shown, accountText) : shown),
+  ) as [string, string];
   return {
     id: safeValue(decodeEntities(attributes['resource-id'] ?? '')),
-    text: safeValue(decodeEntities(attributes.text ?? '')),
-    description: safeValue(decodeEntities(attributes['content-desc'] ?? '')),
+    text,
+    description,
     box: parseBounds(attributes.bounds),
     enabled: attributes.enabled === 'true',
     clickable: attributes.clickable === 'true',

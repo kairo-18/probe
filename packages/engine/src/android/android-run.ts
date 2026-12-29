@@ -1,4 +1,5 @@
 import { ZodError } from 'zod';
+import { isSignOut } from '../safety/sign-out-controls.ts';
 import { wrapUntrusted } from '../safety/untrusted-content.ts';
 import type {
   AndroidAction,
@@ -22,7 +23,7 @@ import { isSameScreen } from './journey/screen-changes.ts';
 import { ChangedByItself, NoVisibleEffect, StillChanging } from './journey/unsettled.ts';
 import { checkTextTool, checkVisibleTool, cleanText, MAX_ACTIONS, swipe, tap, type } from './inputs.ts';
 import { createRecording, describeAction } from './recording.ts';
-import { androidPrompt, androidTools } from './tools.ts';
+import { androidPromptFor, androidTools } from './tools.ts';
 import { describeStep, makeAndroidFinding, verifyAndroid } from './verification.ts';
 
 /** Each one is replayed from a clean start, which takes minutes. */
@@ -227,7 +228,7 @@ export class AndroidRun {
     let failed = false;
     this.harness = await harnesses.adapterFor(model.harness).start({
       model,
-      systemPrompt: androidPrompt,
+      systemPrompt: androidPromptFor(!!session.androidUser),
       title: 'Probe ' + tester.name,
       signal,
       mcpUrl: getEngineUrl() + '/mcp/' + this.mcpToken,
@@ -302,12 +303,24 @@ export class AndroidRun {
     // The app can have changed or ended while the tester was thinking.
     if (['read_screen', 'check_text', 'check_visible'].includes(name)) await this.runner.confirmScreen();
     if (name === 'check_text' || name === 'check_visible') return this.checkWhileExploring(name, args);
-    if (name === 'tap') await this.perform({ kind: 'tap', ...tap.parse(args) });
+    if (name === 'tap') await this.tapWhileExploring(tap.parse(args).target);
     else if (name === 'type') await this.perform({ kind: 'type', ...type.parse(args) });
     else if (name === 'swipe') await this.perform({ kind: 'swipe', ...swipe.parse(args) });
     else if (name === 'back') await this.perform({ kind: 'back' });
     else if (name !== 'read_screen') throw Error('Unknown Android tool.');
     return describeScreen(this.screen!);
+  }
+
+  /** Signing out can end the saved sign-in on the server too, and with it every replay. Written steps may do it. */
+  private async tapWhileExploring(target: string) {
+    const names = controlsNamed(this.screen!, target).flatMap(({ id, text, description }) => [
+      toWords(id),
+      text,
+      description,
+    ]);
+    if (this.session.androidUser && names.some((controlName) => isSignOut(controlName)))
+      throw Error('Probe does not sign out, because the saved sign-in is used again.');
+    await this.perform({ kind: 'tap', target });
   }
 
   private async checkWhileExploring(name: string, args: Record<string, unknown>) {
@@ -490,6 +503,9 @@ function explainFailure(error: unknown, reason: string) {
   const passing = JSON.stringify(error.passing.map((text) => cleanText(text)));
   return `The action had no lasting visible effect. For a moment the screen showed:\n${wrapUntrusted(passing)}`;
 }
+
+/** `id/sign_out` and `id/signOutButton` name what an icon does. */
+const toWords = (id: string) => id.replaceAll(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ');
 
 function describeMismatch(check: AndroidJourney['check'], actual: string) {
   return asksForPresence(check)

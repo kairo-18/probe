@@ -74,8 +74,9 @@ Off unless Probe starts with `PROBE_ANDROID=1`, from a source checkout. It keeps
 
 | Part | What it does |
 |---|---|
-| New session | **Platform** chooses the Android app. Give the APK, then either written steps with one check, or an AI tester with instructions. Models that are billed per use are refused, because Android runs have no budget |
+| New session | **Platform** chooses the Android app. Give the APK and instructions for an AI tester, which finds its own way like on the web. Or write the exact steps and one check, which needs no model. Models that are billed per use are refused, because Android runs have no budget |
 | Local servers | The app can use up to 5 TCP ports of this computer that the user names, as `localhost` or `10.0.2.2`. It reaches nothing else. Probe checks that limit from inside the emulator before it installs the app. Replays and comparisons get the same ports, and need the servers to run. Their data is not reset. **An app that loads its code from such a server**, such as a React Native debug build, is tested with the code the server has at that moment. The digest of its APK does not cover that code, and Probe says so with the bug, the comparison and the saved check |
+| Sign-in | Someone signs in once in an emulator window, with a test account. Probe does not read, record or log that window. It then starts copies of the device to see that the sign-in lasts, and refuses one that works only once. Every start and every replay of a run as that user begins in the saved state. If the user names a text that shows the account, such as an email address, every start is checked for it, and recordings and models see `[account]` instead. Without one, Probe only checks that the app is signed in, and says so with each bug |
 | Steps | Tap, type, swipe and back. Typing replaces what the field holds |
 | Checks | The whole text of one control, or whether a text is on the screen. Nothing else is judged |
 | AI tester | Goes on after a mistake or a bug. The app starts again with cleared data after a bug, or when its state is unknown. Up to 5 bugs in a run |
@@ -85,4 +86,4 @@ Off unless Probe starts with `PROBE_ANDROID=1`, from a source checkout. It keeps
 | **Compare another build** | Replays a bug on a rebuilt APK with the same package and signer. The recorded bug does not change |
 | Saved check | Keeps what the bug expected, and the last verdict with the digest of its build |
 
-Not there yet: apps that need the internet, sign-in, several testers, physical devices, landscape and tablets, accented letters, and the packaged app. Screens with password fields, or with text that looks like an email address, card number or token, are not read or recorded.
+Not there yet: apps that need the internet, also to sign in, several testers or users at once, physical devices, landscape and tablets, accented letters, and the packaged app. Screens with password fields, or with text that looks like an email address, card number or token, are not read or recorded.

@@ -100,6 +100,7 @@ test('the time for replays grows with the journey', () => {
   const minutes = (actions: number, attempts: number) => replayLimitMs(actions, attempts) / 60_000;
   assert.ok(minutes(1, 1) < 15);
   // 50 s for each action, and 80 s to start and to watch the end.
+  assert.ok(replayLimitMs(1, 3, true) > replayLimitMs(1, 3));
   assert.ok(minutes(50, 3) > (3 * (50 * 50 + 80)) / 60);
 });
 

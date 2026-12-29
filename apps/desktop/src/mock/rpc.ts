@@ -51,6 +51,10 @@ export function createMockRpc(world: MockWorld, onLaunch: () => void): MockRpc {
     'android.launch': refuseAndroid,
     'android.verify': refuseAndroid,
     'android.regression': refuseAndroid,
+    'android.signIn.open': refuseAndroid,
+    'android.signIn.closed': () => null,
+    'android.signIn.save': refuseAndroid,
+    'android.signIn.cancel': () => null,
     'app.bootstrap': () => ({
       version: '0.1.0',
       projects: world.projects,

@@ -1,12 +1,13 @@
 import { ApkField } from '../../components/ApkField.tsx';
 import { SegmentedControl } from '../../components/controls.tsx';
 import { type AndroidFormValues, MAX_INSTRUCTIONS_LENGTH } from '../../lib/android.ts';
-import { androidForm, editAndroidForm } from '../../state/android-form.ts';
+import { androidForm, editAndroidForm, withKnownUser } from '../../state/android-form.ts';
 import { data } from '../../state/data-store.ts';
 import { form, type FormState, selectedModel } from '../../state/form.ts';
 import { useStore } from '../../state/store.ts';
 import { AndroidJourneyFields } from './AndroidJourneyFields.tsx';
 import { AndroidLaunchPanel } from './AndroidLaunchPanel.tsx';
+import { AndroidUserFields } from './AndroidUserFields.tsx';
 import { FormSection } from './FormSection.tsx';
 import { InstructionsText, type Starter, TimeLimit } from './FormSections.tsx';
 import { ModelPicker } from './ModelPicker.tsx';
@@ -15,13 +16,15 @@ import { SessionFormLayout } from './SessionFormLayout.tsx';
 /** Not in the design: tests a development build on an emulator of its own. */
 export function AndroidSessionForm() {
   const formState = useStore(form, wholeForm);
-  const values = useStore(androidForm, allValues);
-  // Selected only to render again: selectedModel reads them from the store.
-  const { harnessState } = useStore(data, ({ harnessState, harnesses, settings }) => ({
+  const formValues = useStore(androidForm, allValues);
+  // Selected only to render again: selectedModel and withKnownUser read them from the store.
+  const { harnessState } = useStore(data, ({ harnessState, harnesses, settings, projects }) => ({
     harnessState,
     harnesses,
     settings,
+    projects,
   }));
+  const values = withKnownUser(formValues);
   const { apk, localPorts, approach, instructions, maxMinutes } = values;
   return (
     <SessionFormLayout
@@ -60,14 +63,15 @@ export function AndroidSessionForm() {
           first. Probe clears the data of the app before each replay, not that of your server.
         </span>
       </FormSection>
+      <AndroidUserFields values={values} />
       <FormSection title="Test with">
         <SegmentedControl
           label="Test with"
           value={approach}
           onSelect={(choice) => editAndroidForm({ approach: choice })}
           options={[
-            { id: 'journey', label: 'Written steps' },
             { id: 'explore', label: 'AI tester' },
+            { id: 'journey', label: 'Written steps' },
           ]}
         />
         <span style={{ color: 'var(--tx2)' }}>

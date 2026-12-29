@@ -179,6 +179,9 @@ test('a picture is kept only when it holds the app alone and did not change mean
   assert.ok(picture, 'only the painted bar differs');
   assert.equal(picture.pixels[0], 0);
   assert.equal(picture.pixels.at(-1), 200);
+  const hiding = keepAppOnly([still, still], front, [{ x: 10, y: 500, w: 20, h: 5 }]);
+  const shownAt = (x: number, y: number) => hiding!.pixels[(y * 1080 + x) * 4];
+  assert.deepEqual([shownAt(10, 500), shownAt(29, 504), shownAt(30, 500), shownAt(10, 505)], [0, 0, 200, 200]);
   const movedApp = Buffer.from(still);
   movedApp.fill(1, movedApp.length - 400);
   assert.ok(!keepAppOnly([still, movedApp], front));

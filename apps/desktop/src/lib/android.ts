@@ -4,7 +4,9 @@ import type {
   AndroidLaunchInput,
   Finding,
   ModelInfo,
+  Project,
   SessionSummary,
+  SignInUser,
 } from '@probe/contract';
 import { isMetered } from './format.ts';
 import { type FormProblem, maskedTextError } from './plan.ts';
@@ -22,6 +24,18 @@ export const packageOf = (url: string): string => url.slice(URL_START.length).sp
 export const followsWrittenSteps = (session: Pick<SessionSummary, 'modelRef'>): boolean =>
   session.modelRef === JOURNEY_MODEL_REF;
 
+export interface AndroidUser {
+  projectId: string;
+  packageName: string;
+  user: SignInUser;
+}
+
+/** Of every app: which one the chosen APK is, only the engine can tell. */
+export const listAndroidUsers = (projects: Project[]): AndroidUser[] =>
+  projects.flatMap(({ id: projectId, url, signIns }) =>
+    signIns.filter(({ android }) => android).map((user) => ({ projectId, packageName: packageOf(url), user })),
+  );
+
 // ---------- form ----------
 export const MAX_ACTIONS = 50;
 export const MAX_TEXT_LENGTH = 300;
@@ -37,6 +51,8 @@ export interface AndroidFormValues {
   apk: string;
   /** As typed: ports with commas or spaces between them. */
   localPorts: string;
+  /** ID of the saved user to test as. Null = signed out. */
+  signInId: string | null;
   /** Written steps with an exact check, or a model that explores by itself. */
   approach: 'journey' | 'explore';
   instructions: string;
@@ -53,7 +69,7 @@ export function apkError(apk: string): string {
   return path.endsWith('.apk') ? '' : 'Choose a file that ends in .apk.';
 }
 
-const splitPorts = (text: string): string[] => text.split(/[\s,]+/).filter(Boolean);
+export const splitPorts = (text: string): string[] => text.split(/[\s,]+/).filter(Boolean);
 
 const MAX_PORTS = 5;
 
@@ -66,12 +82,18 @@ function localPortsError(text: string): string {
   return ports.length > MAX_PORTS ? `Enter up to ${MAX_PORTS} ports.` : '';
 }
 
+/** What a sign-in needs too: the app and its servers. */
+export function androidAppProblem({ apk, localPorts }: AndroidFormValues): FormProblem | null {
+  const apkMessage = apkError(apk);
+  if (apkMessage) return { field: 'apk', message: apkMessage };
+  const portsMessage = localPortsError(localPorts);
+  return portsMessage ? { field: 'localPorts', message: portsMessage } : null;
+}
+
 /** One problem at a time, in the order the form reads. */
 export function androidFormProblem(values: AndroidFormValues, model: ModelInfo | null): FormProblem | null {
-  const apkMessage = apkError(values.apk);
-  if (apkMessage) return { field: 'apk', message: apkMessage };
-  const portsMessage = localPortsError(values.localPorts);
-  if (portsMessage) return { field: 'localPorts', message: portsMessage };
+  const appProblem = androidAppProblem(values);
+  if (appProblem) return appProblem;
   return values.approach === 'journey' ? journeyProblem(values) : explorationProblem(values, model);
 }
 
@@ -109,9 +131,14 @@ export const METERED_MODEL_TEXT =
 
 /** Has either a journey or a model, never both. */
 export function toAndroidLaunchInput(values: AndroidFormValues, model: ModelInfo | null): AndroidLaunchInput {
-  const { apk, approach, instructions, maxMinutes } = values;
+  const { apk, approach, instructions, maxMinutes, signInId } = values;
   const localPorts = splitPorts(values.localPorts).map(Number);
-  const input = { apk: apk.trim(), maxMinutes, ...(localPorts.length ? { localPorts } : {}) };
+  const input = {
+    apk: apk.trim(),
+    maxMinutes,
+    ...(localPorts.length ? { localPorts } : {}),
+    ...(signInId ? { signInId } : {}),
+  };
   if (approach === 'explore') return { ...input, instructions: instructions.trim(), modelRef: model?.ref ?? '' };
   const journey = toJourney(values);
   return { ...input, instructions: describeCheck(journey), journey };

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical"
+    android:padding="24dp">
+
+    <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Your notes" />
+    <TextView android:id="@+id/account" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Loading" />
+    <Button android:id="@+id/add" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Add a note" />
+    <TextView android:id="@+id/status" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="No notes yet" />
+    <Button android:id="@+id/sign_out" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Sign out" />
+</LinearLayout>
