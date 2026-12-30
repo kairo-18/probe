@@ -339,7 +339,11 @@ const checks: Record<string, () => Promise<void>> = {
     await page.waitForTimeout(100);
     assert.equal(paramsOf(opened, 'session.pause').length, 1);
 
-    opened.push({ type: 'session', session: createSession('android:journey', false) });
+    const androidSites: SessionSummary['androidSites'] = [
+      { host: 'api.example.com', port: 443, outcome: 'reached' },
+      { host: '192.168.1.1', port: 80, outcome: 'blocked' },
+    ];
+    opened.push({ type: 'session', session: { ...createSession('android:journey', false), androidSites } });
     await page.getByText('Run complete').first().waitFor();
     assert.equal(await page.getByText('known pages').count(), 0);
     await page.keyboard.press('2');
@@ -349,6 +353,9 @@ const checks: Record<string, () => Promise<void>> = {
     ]);
     // The steps of this launch come back for a rerun.
     await page.keyboard.press('3');
+    await page.getByText('2 connections to sites').click();
+    await page.getByText('192.168.1.1:80 blocked by Probe').waitFor();
+    await page.screenshot({ path: out + '10-sites.png' });
     await page.getByRole('button', { name: 'Set up rerun' }).click();
     assert.equal(await page.getByLabel('APK path').inputValue(), '/builds/app-debug.apk');
     assert.equal(await page.getByLabel('Control to tap in step 2').inputValue(), 'Second');
@@ -361,7 +368,7 @@ const checks: Record<string, () => Promise<void>> = {
       id: 'user-ana',
       name: 'Ana',
       savedAt: now,
-      android: { localPorts: [4100], isAccountChecked: true, buildDigest: 'digest' },
+      android: { localPorts: [4100], hasInternet: true, isAccountChecked: true, buildDigest: 'digest' },
     };
     const running = createSession('android:journey', true);
     const sessions: SessionSummary[] = [];
@@ -390,6 +397,7 @@ const checks: Record<string, () => Promise<void>> = {
     await page.getByText('Choose the APK of a development build.').waitFor();
     await page.getByLabel('APK path').fill('/builds/app-debug.apk');
     await page.getByLabel('Ports of local servers').fill('4100');
+    await page.getByRole('switch', { name: 'Allow internet' }).click();
     await page.getByLabel('Name of the user').press('Enter');
     await page.getByText('Sign in as Ana in the emulator window').waitFor();
     await page.getByLabel(/Text on that screen/).fill(' ana@example.test ');
@@ -403,16 +411,20 @@ const checks: Record<string, () => Promise<void>> = {
     await page.getByRole('button', { name: 'Save sign-in' }).click();
     await page.getByText('in dev.probe.sample.').waitFor();
     assert.deepEqual(paramsOf(opened, 'android.signIn.open'), [
-      { apk: '/builds/app-debug.apk', localPorts: [4100], name: 'Ana' },
+      { apk: '/builds/app-debug.apk', localPorts: [4100], hasInternet: true, name: 'Ana' },
     ]);
     assert.deepEqual(paramsOf(opened, 'android.signIn.save').at(-1), { accountText: 'ana@example.test' });
     const used = page.getByRole('switch', { name: 'Test as Ana' });
     assert.equal(await used.getAttribute('aria-checked'), 'true');
-    // The ports come back with the user.
+    // The network comes back with the user.
+    const internet = page.getByRole('switch', { name: 'Allow internet' });
     await used.click();
+    await internet.click();
+    assert.equal(await internet.getAttribute('aria-checked'), 'false');
     await page.getByLabel('Ports of local servers').fill('');
     await used.click();
     assert.equal(await page.getByLabel('Ports of local servers').inputValue(), '4100');
+    assert.equal(await internet.getAttribute('aria-checked'), 'true');
     await page.waitForTimeout(300);
     await page.screenshot({ path: out + '9-saved-user.png' });
     await page.getByRole('button', { name: 'Written steps' }).click();

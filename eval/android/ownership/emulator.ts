@@ -46,23 +46,39 @@ function toIni(values: Record<string, string>) {
     .join('');
 }
 
-/** `wall` is the sandbox profile it runs under. With an SDK for it, it opens a window for a person who signs in. */
-export function startEmulator(side: Side, wall = confineToThisMac(side), windowSdk?: string): ChildProcess {
+interface EmulatorOptions {
+  /** With an SDK for it, it opens a window for a person who signs in. */
+  windowSdk?: string;
+  /** Of a proxy on this Mac, for every TCP connection of the device. */
+  proxyPort?: number;
+}
+
+/** `wall` is the sandbox profile it runs under. */
+export function startEmulator(
+  side: Side,
+  wall = confineToThisMac(side),
+  { windowSdk, proxyPort }: EmulatorOptions = {},
+): ChildProcess {
   const ports = ['-port', String(side.consolePort), '-grpc', String(side.grpcPort), '-grpc-use-token'];
   const quiet = [...(windowSdk ? [] : ['-no-window']), '-no-audio', '-no-boot-anim', '-no-snapshot', '-no-metrics'];
   // Without Bluetooth and simulated Wi-Fi there is no netsimd, a helper that takes port 6402 for the whole Mac.
   const features = ['-gpu', 'swiftshader_indirect', '-feature', '-BluetoothEmulation,-WiFiPacketStream'];
+  const proxy = proxyPort ? ['-http-proxy', `http://127.0.0.1:${proxyPort}`] : [];
   work.signal.throwIfAborted();
   const program = path.join(sdkOf(side), 'emulator', 'emulator');
-  return spawn('/usr/bin/sandbox-exec', ['-p', wall, program, '-avd', 'g1', ...ports, ...quiet, ...features], {
-    env: {
-      ...environmentOf(side),
-      ...MARK_OF_EMULATOR,
-      ...(windowSdk ? { ANDROID_HOME: windowSdk, ANDROID_SDK_ROOT: windowSdk } : {}),
+  return spawn(
+    '/usr/bin/sandbox-exec',
+    ['-p', wall, program, '-avd', 'g1', ...ports, ...quiet, ...features, ...proxy],
+    {
+      env: {
+        ...environmentOf(side),
+        ...MARK_OF_EMULATOR,
+        ...(windowSdk ? { ANDROID_HOME: windowSdk, ANDROID_SDK_ROOT: windowSdk } : {}),
+      },
+      cwd: side.folder,
+      stdio: 'ignore',
     },
-    cwd: side.folder,
-    stdio: 'ignore',
-  });
+  );
 }
 
 export async function waitForBoot(side: Side, emulator: ChildProcess) {

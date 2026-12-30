@@ -1,6 +1,7 @@
 // The only process that touches Android. Started by worker-link.ts, and does one thing at a time.
 // `work` of the G1 tools is shared by a whole process, which is one reason why each device has a process of its own.
 import type { Writable } from 'node:stream';
+import type { AndroidSite } from '@probe/contract';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { findStranger } from '../../../../../eval/android/ownership/preflight.ts';
 import { createServer } from 'node:net';
@@ -9,12 +10,15 @@ import { createRunFolder } from '../../../../../eval/android/ownership/run-folde
 import { startWatchdog, waitForCleanup } from '../../../../../eval/android/ownership/watchdog.ts';
 import { work } from '../../../../../eval/android/ownership/work.ts';
 import { SetupError } from '../../../../../eval/android/setup-error.ts';
+import type { AppNetwork } from '../app-network.ts';
 import type { AndroidScreen, SavedUser } from '../device.ts';
+import { hideAccount } from './account-text.ts';
 import { AppOnDevice } from './app-on-device.ts';
 import { DeviceError } from './device-error.ts';
 import type { FromWorker, SentScreen, ToWorker, WorkerCalls, WorkerRequest } from './messages.ts';
 import { prepareDevice } from './prepare-device.ts';
 import { SignInWindow } from './sign-in-window.ts';
+import { hideIdentifiers } from './tls-name.ts';
 
 const LOOK_AROUND_MS = 3000;
 const SETTLE_MS = 5000;
@@ -26,6 +30,8 @@ let signInWindow: SignInWindow | null = null;
 let watchdog: { pipe: Writable; reportFile: string } | null = null;
 let queue: Promise<void> = Promise.resolve();
 let isStopping = false;
+let accountText: string | undefined;
+let isSigningIn = false;
 
 process.on('message', (message: ToWorker) => {
   if (message === 'stop') void stop();
@@ -64,14 +70,16 @@ function toSentScreen({ nodes, jpeg }: AndroidScreen): SentScreen {
   return { nodes, ...(jpeg ? { jpegBase64: jpeg.toString('base64') } : {}) };
 }
 
-async function open(input: { apk: string; localPorts: number[]; user?: SavedUser }) {
+async function open(input: { apk: string; network: AppNetwork; user?: SavedUser }) {
+  accountText = input.user?.signs.accountText;
   const prepared = await prepare(input);
   app = new AppOnDevice(prepared, input.user?.signs);
   return prepared.build;
 }
 
 /** `app` stays empty: while a person signs in, no request may read the device. */
-async function openSignIn(input: { apk: string; localPorts: number[] }) {
+async function openSignIn(input: { apk: string; network: AppNetwork }) {
+  isSigningIn = true;
   const prepared = await prepare({ ...input, isVisible: true });
   signInWindow = new SignInWindow(prepared, { enterStep, giveUp });
   await signInWindow.open();
@@ -83,7 +91,7 @@ async function saveSignIn({ target, accountText }: WorkerCalls['saveSignIn']['in
   return signInWindow.save(target, accountText);
 }
 
-async function prepare(input: { apk: string; localPorts: number[]; user?: SavedUser; isVisible?: boolean }) {
+async function prepare(input: { apk: string; network: AppNetwork; user?: SavedUser; isVisible?: boolean }) {
   if (watchdog) throw new DeviceError('The Android device was opened before');
   // The OS releases the lease on worker exit, including crashes. Never connect to the previous owner.
   const lease = createServer((socket) => socket.destroy());
@@ -97,7 +105,7 @@ async function prepare(input: { apk: string; localPorts: number[]; user?: SavedU
   send({ reportFile });
   const { ANDROID_HOME: sdk = '', JAVA_HOME: javaHome = '' } = process.env;
   const watchForStrangers = () => void giveUpBesideStrangers(runFolder);
-  return prepareDevice({ ...input, runFolder, sdk, javaHome }, { enterStep, giveUp, watchForStrangers });
+  return prepareDevice({ ...input, runFolder, sdk, javaHome }, { enterStep, giveUp, watchForStrangers, onSite });
 }
 
 /** Someone may start Android Studio or an emulator meanwhile. A look that fails counts as one. */
@@ -133,6 +141,13 @@ function explain(error: unknown) {
   const cause = work.signal.aborted ? work.signal.reason : error;
   if (cause instanceof DeviceError || cause instanceof SetupError) return cause.message;
   return `Android failed while ${step}`;
+}
+
+/** A name can hold the account, such as `ana.example.test`, or a token. Of a person who signs in nothing is told. */
+function onSite(site: AndroidSite) {
+  if (isSigningIn) return;
+  const host = hideIdentifiers(accountText ? hideAccount(site.host, accountText) : site.host);
+  send({ site: { ...site, host } });
 }
 
 function enterStep(name: string) {

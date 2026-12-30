@@ -1,5 +1,6 @@
 import { wrapUntrusted } from '../safety/untrusted-content.ts';
 import type { AndroidNode, AndroidScreen } from './device.ts';
+import { PRIVATE_TEXT } from './driver/visible-text.ts';
 import { cleanText } from './inputs.ts';
 import { controlsNamed, namesOf, numberName } from './journey/find-control.ts';
 import { isAround, namesBeside } from './journey/names-beside.ts';
@@ -49,9 +50,9 @@ function isWorthNaming(node: AndroidNode, pages: Set<AndroidNode>) {
 
 /** Only for a control that none of its own names tells from the others. */
 function nameApart(node: AndroidNode, screen: AndroidScreen, nameBeside?: string) {
-  const names = namesOf(node).filter((name) => name.trim());
+  const names = namesOf(node).filter((name) => name.trim() && name !== PRIVATE_TEXT);
   if (names.some((name) => isAlone(controlsNamed(screen, name), node))) return {};
-  const shared = node.text || node.description || node.id || nameBeside;
+  const shared = names.at(-1) || nameBeside;
   if (!shared || shared.length > MAX_NAME_LENGTH) return {};
   const alike = controlsNamed(screen, shared);
   if (!alike.includes(node)) return {}; // the words beside a control

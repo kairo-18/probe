@@ -112,6 +112,8 @@ export interface SignInUser {
 export interface AndroidSignIn {
   /** The app needs these local ports in every run as this user. */
   localPorts: number[];
+  /** And the internet, if it had that when the user signed in. */
+  hasInternet?: boolean;
   /** Whether every start is checked for a text that names the account. Otherwise only that the app is signed in. */
   isAccountChecked: boolean;
   /** Where the user signed in. Another build is installed over it, like an update. */
@@ -170,11 +172,22 @@ export interface AndroidJourney {
   check: { target: string; expected: string };
 }
 
+/** Only that there was a connection. What went through it is encrypted, and Probe does not open it. */
+export interface AndroidSite {
+  /** The name that the app asked for, or the address when it gave none. */
+  host: string;
+  port: number;
+  /** `blocked`: in the local network or on this computer. `failed`: no connection was made. */
+  outcome: 'reached' | 'blocked' | 'failed';
+}
+
 export interface AndroidLaunchInput {
   apk: string;
-  /** Ports of servers on this computer that the app may use. It reaches nothing else, not even the internet. */
+  /** Ports of servers on this computer that the app may use. Without `hasInternet` it reaches nothing else. */
   localPorts?: number[];
-  /** Shell command that puts the data of those servers back. Runs on this computer before every start of the app. */
+  /** Lets it reach every public address. Never the local network, or other ports of this computer. Absent = no. */
+  hasInternet?: boolean;
+  /** Shell command that puts the data of its servers back. Runs on this computer before every start of the app. */
   resetCommand?: string;
   /** ID of a saved user of this app. Every start begins in the state that was saved. Absent = signed out. */
   signInId?: string;
@@ -270,6 +283,9 @@ export interface SessionSummary {
   android?: AndroidBuild;
   /** What the app could reach. Replays and comparisons get the same. */
   androidLocalPorts?: number[];
+  androidHasInternet?: boolean;
+  /** Where the device connected to while the tester used the app, without what Android itself did before. */
+  androidSites?: AndroidSite[];
   /** Replays and comparisons run it too. */
   androidResetCommand?: string;
   /** How the user of this run was saved. The tester says who it is. Absent = signed out. */
@@ -634,7 +650,10 @@ export interface RpcMethods {
    * Opens a visible emulator with the app, in which the user signs in. Nothing reads, records or logs it.
    * Creates the project of a new app. `name` as in `signIn.open`. Answers when the window is open.
    */
-  'android.signIn.open': { params: { apk: string; localPorts?: number[]; name?: string }; result: Project };
+  'android.signIn.open': {
+    params: { apk: string; localPorts?: number[]; hasInternet?: boolean; name?: string };
+    result: Project;
+  };
   /** Answers when the window has closed for good, saved or not. At once when there is none. */
   'android.signIn.closed': { params: {}; result: null };
   /**

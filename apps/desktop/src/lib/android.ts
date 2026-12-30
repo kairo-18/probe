@@ -51,6 +51,8 @@ export interface AndroidFormValues {
   apk: string;
   /** As typed: ports with commas or spaces between them. */
   localPorts: string;
+  /** Every public address. Not the local network. */
+  hasInternet: boolean;
   /** Puts the data of the servers back. Empty = none. */
   resetCommand: string;
   /** ID of the saved user to test as. Null = signed out. */
@@ -135,13 +137,16 @@ export const METERED_MODEL_TEXT =
 
 /** Has either a journey or a model, never both. */
 export function toAndroidLaunchInput(values: AndroidFormValues, model: ModelInfo | null): AndroidLaunchInput {
-  const { apk, approach, instructions, maxMinutes, signInId } = values;
+  const { apk, approach, hasInternet, instructions, maxMinutes, signInId } = values;
   const localPorts = splitPorts(values.localPorts).map(Number);
   const input = {
     apk: apk.trim(),
     maxMinutes,
     ...(localPorts.length ? { localPorts } : {}),
-    ...(localPorts.length && values.resetCommand.trim() ? { resetCommand: values.resetCommand.trim() } : {}),
+    ...(hasInternet ? { hasInternet } : {}),
+    ...((localPorts.length || hasInternet) && values.resetCommand.trim()
+      ? { resetCommand: values.resetCommand.trim() }
+      : {}),
     ...(signInId ? { signInId } : {}),
   };
   if (approach === 'explore') return { ...input, instructions: instructions.trim(), modelRef: model?.ref ?? '' };

@@ -2,6 +2,7 @@
 import { type ChildProcess, fork } from 'node:child_process';
 import { readFile, rm } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
+import type { AndroidSite } from '@probe/contract';
 import { DeviceError } from './device-error.ts';
 import type { FromWorker, ToWorker, WorkerCalls } from './messages.ts';
 
@@ -29,6 +30,7 @@ export class WorkerLink {
   private readonly over = Promise.withResolvers<void>();
   private closing: Promise<void> | null = null;
   private lastId = 0;
+  readonly sites: AndroidSite[] = [];
 
   constructor({ node, script, env, isDebugging }: WorkerProgram) {
     this.worker = fork(script, [], {
@@ -104,6 +106,7 @@ export class WorkerLink {
 
   private receive(message: FromWorker) {
     if ('reportFile' in message) this.reportFile = message.reportFile;
+    else if ('site' in message) this.sites.push(message.site);
     else if ('lost' in message) this.close(new DeviceError(message.lost)).catch(() => {});
     else if ('error' in message) this.pending.get(message.id)?.reject(new DeviceError(message.error));
     else this.pending.get(message.id)?.resolve(message.value);

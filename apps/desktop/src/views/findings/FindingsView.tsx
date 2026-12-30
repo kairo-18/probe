@@ -11,6 +11,7 @@ import { data } from '../../state/data-store.ts';
 import { exportAll } from '../../state/finding-dialogs.ts';
 import { useStore } from '../../state/store.ts';
 import { ui } from '../../state/ui.ts';
+import { ContactedSites } from './ContactedSites.tsx';
 import { FindingDetail } from './FindingDetail.tsx';
 import { FindingRow } from './FindingRow.tsx';
 import { SessionReview } from './SessionReview.tsx';
@@ -135,6 +136,7 @@ export function FindingsView({ session }: { session: SessionSummary }) {
                   {outcome} · {plural(allFindings.length, 'finding')}
                 </strong>
                 {reviewNotes.length > 0 && <SessionReview notes={reviewNotes} />}
+                {!!session.androidSites?.length && <ContactedSites sites={session.androidSites} />}
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   {!isAndroid && (
                     <button className="b" onClick={() => showView('map')}>

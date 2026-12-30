@@ -22,6 +22,7 @@ import {
   sdkOf,
   temporaryOf,
 } from '../../../../../eval/android/ownership/side.ts';
+import type { AppNetwork } from '../app-network.ts';
 import { androidAddress } from '../android-project.ts';
 import type { SavedUser } from '../device.ts';
 import { unsealBaseline } from './device-disk.ts';
@@ -43,6 +44,8 @@ export interface PreparedDevice {
   build: AndroidBuild;
   launcher: string;
   guest: Guest;
+  /** What it shows can then take longer to arrive. */
+  isOnline: boolean;
   /** The program that reads the screen, for the device. */
   readerProgram: string;
   /** Puts this build on the device again, over an older one of a saved user. */
@@ -52,7 +55,7 @@ export interface PreparedDevice {
 interface DeviceInput {
   runFolder: string;
   apk: string;
-  localPorts: number[];
+  network: AppNetwork;
   sdk: string;
   javaHome: string;
   user?: SavedUser;
@@ -66,8 +69,8 @@ interface Hooks extends GuestHooks {
 }
 
 export async function prepareDevice(input: DeviceInput, hooks: Hooks): Promise<PreparedDevice> {
-  const { runFolder, localPorts, user, isVisible = false } = input;
-  const side = describeSide(runFolder, localPorts);
+  const { runFolder, network, user, isVisible = false } = input;
+  const side = describeSide(runFolder, network.localPorts);
   hooks.enterStep('checking this Mac');
   await requireFreeSpace(runFolder);
   await requireQuietHost(runFolder, portsOfSlot(side));
@@ -87,14 +90,16 @@ export async function prepareDevice(input: DeviceInput, hooks: Hooks): Promise<P
     hooks.enterStep('opening the saved sign-in');
     await unsealBaseline(side, user);
   }
-  const guest = new Guest(side, localPorts, hooks);
+  const guest = new Guest(side, network, hooks);
   await guest.start({ isVisible });
   hooks.enterStep('installing the app');
   const update = () => install(side, stagedApk, build);
   if (!user) await requireNewName(side, build);
   await update();
+  if (!user) await guest.waitForGoogleServices();
+  guest.startSiteList();
   const { launcher, isTestOnly: _, ...identity } = build;
-  return { side, build: identity, launcher, guest, readerProgram, update };
+  return { side, build: identity, launcher, guest, isOnline: network.hasInternet, readerProgram, update };
 }
 
 /** The setup that G1 measured, reaching no device but its own. Its ADB server also passes on the app's own servers. */
@@ -121,7 +126,7 @@ async function stageApk(apk: string, runFolder: string) {
   return stagedApk;
 }
 
-async function inspectBuild(stagedApk: string, { runFolder, localPorts, sdk, javaHome }: DeviceInput) {
+async function inspectBuild(stagedApk: string, { runFolder, network, sdk, javaHome }: DeviceInput) {
   const [tools, java, scratch] = ['tools', 'java', 'scratch'].map((name) => path.join(runFolder, name)) as [
     string,
     string,
@@ -131,7 +136,7 @@ async function inspectBuild(stagedApk: string, { runFolder, localPorts, sdk, jav
   await cloneJava(javaHome, java);
   for (const part of [BUILD_TOOLS, await findCommandLineTools(sdk)]) await clonePart(sdk, tools, part);
   const inspection = await inspectApk(stagedApk, await findAndroidTools(tools, java, scratch), scratch);
-  return requireEligibleBuild(inspection, localPorts.length > 0);
+  return requireEligibleBuild(inspection, network.localPorts.length > 0);
 }
 
 async function findCommandLineTools(sdk: string) {

@@ -2,7 +2,8 @@ import type { AndroidBuild, AndroidLaunchInput } from '@probe/contract';
 import type { SessionManagerOptions } from '../sessions/session-manager.ts';
 import { AndroidRun } from './android-run.ts';
 import { createAndroidSession } from './session-record.ts';
-import { requireListening } from './local-ports.ts';
+import { type AppNetwork, networkOf, requireNetwork } from './app-network.ts';
+import { guardFor } from './guarded-controls.ts';
 import { AndroidRunner } from './journey/run.ts';
 import { describeBuild, verifyAndroid } from './verification.ts';
 import { withServerReset } from './server-reset.ts';
@@ -38,7 +39,7 @@ export class AndroidSessions {
   /** Someone signs in themselves. The emulator is taken until the window is gone. */
   async openSignIn(request: SignInRequest) {
     this.requireAvailable();
-    const { opened, closed } = this.signIns.openWindow(request, () => this.requireServers(request.localPorts));
+    const { opened, closed } = this.signIns.openWindow(request, () => this.requireNetwork(networkOf(request)));
     this.pending = closed;
     void closed.then(() => {
       if (this.pending === closed) this.pending = undefined;
@@ -64,11 +65,12 @@ export class AndroidSessions {
     )
       throw Error('Select an available subscription, free or local model for Android.');
     shutdown.throwIfAborted();
-    await this.requireServers(request.localPorts);
-    const saved = request.signInId ? await this.signIns.open(request.signInId, request.localPorts) : undefined;
+    const network = networkOf(request);
+    await this.requireNetwork(network);
+    const saved = request.signInId ? await this.signIns.open(request.signInId, network) : undefined;
     const controller = new AbortController();
     const signal = AbortSignal.any([shutdown, controller.signal]);
-    const opened = await this.open(request.apk, signal, request.localPorts, saved?.state);
+    const opened = await this.open(request.apk, signal, network, saved?.state);
     const device = withServerReset(opened, request.resetCommand, signal);
     try {
       shutdown.throwIfAborted();
@@ -108,19 +110,23 @@ export class AndroidSessions {
     const finding = store.get('findings', id);
     const session = store.get('sessions', finding.sessionId);
     if (!finding.android || !session.android || !session.endedAt) throw Error('Choose a completed Android finding.');
-    await this.requireServers(session.androidLocalPorts);
+    const network = networkOf({ localPorts: session.androidLocalPorts, hasInternet: session.androidHasInternet });
+    await this.requireNetwork(network);
     const { signInId } = session.testers[0]!;
-    const saved = signInId ? await this.signIns.open(signInId, session.androidLocalPorts) : undefined;
+    const saved = signInId ? await this.signIns.open(signInId, network) : undefined;
     const limit = AbortSignal.timeout(replayLimitMs(finding.android.actions.length, attempts, !!saved));
     const signal = AbortSignal.any([shutdown, limit]);
-    const opened = await this.open(apk, signal, session.androidLocalPorts, saved?.state);
+    const opened = await this.open(apk, signal, network, saved?.state);
     const device = withServerReset(opened, session.androidResetCommand, signal);
     try {
       const { packageName, signer } = device.build;
       if (packageName !== session.android.packageName || signer !== session.android.signer)
         throw Error('Choose the same Android package signed by the original developer.');
       const runner = new AndroidRunner(device, signal, async () => signal.throwIfAborted());
-      const result = await verifyAndroid(runner, finding, attempts, isSameBuild(device.build, session.android));
+      const result = await verifyAndroid(runner, finding, attempts, {
+        isSameBuild: isSameBuild(device.build, session.android),
+        guard: guardFor(session),
+      });
       signal.throwIfAborted();
       return { finding, result, build: device.build };
     } catch (error) {
@@ -131,8 +137,8 @@ export class AndroidSessions {
     }
   }
 
-  private async requireServers(ports: number[] = []) {
-    await requireListening(ports, Number(new URL(this.services.getEngineUrl()).port));
+  private async requireNetwork(network: AppNetwork) {
+    await requireNetwork(network, Number(new URL(this.services.getEngineUrl()).port));
   }
 
   private requireAvailable() {

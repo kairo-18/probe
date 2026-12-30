@@ -70,8 +70,8 @@ async function setup(context: TestContext, script?: TesterScript) {
     const read = async () => ({
       nodes: [
         { ...node, id: 'dev.notes:id/add', text: 'Add' },
-        { ...node, id: 'dev.notes:id/leave', text: 'Log out' },
-        { ...node, id: 'dev.notes:id/count', text: String(count) },
+        { ...node, id: 'dev.notes:id/leave', text: 'Log out', box: { ...node.box, y: 104 } },
+        { ...node, id: 'dev.notes:id/count', text: String(count), box: { ...node.box, y: 204 } },
       ],
     });
     return {
@@ -269,6 +269,8 @@ test('a user comes with its local ports', async (context) => {
   const [user] = (await signIn('Ana')).signIns;
   const other = { ...launch, signInId: user!.id, localPorts: [port] };
   await assert.rejects(rpc('android.launch', other), /saved with no local ports/);
+  const online = { ...launch, signInId: user!.id, hasInternet: true };
+  await assert.rejects(rpc('android.launch', online), /saved without internet/);
   await assert.rejects(rpc('android.signIn.open', { apk: '/notes.apk', localPorts: [1] }));
   for (const accountText of ['a', 'x'.repeat(101)]) await assert.rejects(rpc('android.signIn.save', { accountText }));
 });
@@ -298,6 +300,7 @@ test('a signed-in tester cannot sign out, but written steps can', async (context
   const [user] = (await signIn('Ana')).signIns;
   const explored = await run({ signInId: user!.id, journey: undefined, modelRef: SCRIPTED_MODEL_REF });
   assert.match(answers[0]!, /does not sign out/);
+  assert.match(explored.review![0]!.text, /^Probe does not sign out.* Not used: Log out\.$/);
   assert.deepEqual(
     explored.findings.map(({ steps }) => steps.length),
     [3],
@@ -307,7 +310,9 @@ test('a signed-in tester cannot sign out, but written steps can', async (context
 });
 
 test('only a signed-in tester hears about the account, and is told to keep it', () => {
-  const [signedOut, signedIn] = [androidPromptFor(false), androidPromptFor(true)];
+  const [signedOut, signedIn] = [false, true].map((isSignedIn) =>
+    androidPromptFor({ isSignedIn, hasInternet: false }),
+  ) as [string, string];
   assert.match(
     signedOut,
     /testing a signed-out Android development app in an isolated.*Do not sign in or handle secrets,/,

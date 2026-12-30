@@ -58,6 +58,7 @@ export function createAndroidSession(
   });
   session.android = build;
   if (request.localPorts?.length) session.androidLocalPorts = request.localPorts;
+  if (request.hasInternet) session.androidHasInternet = true;
   if (user?.android) session.androidUser = user.android;
   if (request.resetCommand) session.androidResetCommand = request.resetCommand;
   if (request.journey) session.androidJourney = request.journey;

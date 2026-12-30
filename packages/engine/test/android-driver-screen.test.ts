@@ -440,17 +440,31 @@ test('only an offline, debuggable build with one launcher and one signer is acce
     requireEligibleBuild({ digest: 'digest', facts: { ...FACTS, ...facts }, failure: null });
   assert.equal(judge({}).launcher, `${APP}/${APP}.MainActivity`);
   const internet = { name: 'android.permission.INTERNET', onlyFromSdk23: true, maxSdkVersion: null };
+  const launcher = FACTS.launchers[0]!;
   const refused: [Partial<ApkFacts>, RegExp][] = [
     [{ isDebuggable: 'unknown' }, /debuggable/],
     [{ isSplit: 'unknown' }, /split/],
     [{ launchers: [] }, /launcher/],
-    [{ launchers: [...FACTS.launchers, ...FACTS.launchers] }, /launcher/],
+    [{ launchers: [launcher, { ...launcher, component: 'dev.other.Main' }] }, /exactly one launcher/],
+    [{ launchers: [{ ...launcher, isEnabled: false }] }, /cannot be started/],
+    [{ launchers: [{ ...launcher, isExported: false }] }, /cannot be started/],
+    [{ launchers: [{ ...launcher, isEnabled: 'unknown' }] }, /cannot be started/],
     [{ signers: ['one', 'two'] }, /signer/],
     [{ abis: ['x86_64'] }, /native code/],
     [{ minSdk: 35 }, /SDK 35/],
     [{ bundledCode: 'not-found' }, /own code/],
   ];
   for (const [facts, reason] of refused) assert.throws(() => judge(facts), reason);
+  // Other icons for the same screen, of which one is chosen.
+  const icon = (name: string, isEnabled: boolean) => ({
+    ...launcher,
+    component: name,
+    aliasOf: launcher.component,
+    isEnabled,
+  });
+  const icons = [icon('a.Red', false), icon('a.Blue', true)];
+  assert.equal(judge({ launchers: icons }).launcher, `${APP}/a.Blue`);
+  assert.equal(judge({ launchers: [launcher, ...icons] }).launcher, `${APP}/${APP}.MainActivity`);
   // The wall contains the network, so asking for it is fine.
   assert.equal(judge({ permissions: [internet] }).packageName, APP);
   const unbundled = { digest: 'digest', facts: { ...FACTS, bundledCode: 'not-found' as const }, failure: null };
@@ -459,10 +473,7 @@ test('only an offline, debuggable build with one launcher and one signer is acce
   assert.throws(() => requireEligibleBuild({ digest: null, facts: null, failure: 'signer-not-verified' }), /inspected/);
 });
 
-test('private values block the whole observation and unfinished screens never settle', () => {
-  for (const text of ['jo@example.com', '4111 1111 1111 1111', 'password: secret123', 'x'.repeat(501)]) {
-    assert.throws(() => readNodes(describeScreen(describeNode({ text })), APP), /private or truncated/);
-  }
+test('unfinished screens never settle', () => {
   assert.throws(() => readNodes(describeScreen(describeNode({ class: 'android.widget.ProgressBar' })), APP), /loading/);
   const nodes = readNodes(describeScreen(describeNode(ADD), describeNode({ text: 'add' })), APP);
   assert.throws(() => findTarget(nodes, 'add'), /Several/);

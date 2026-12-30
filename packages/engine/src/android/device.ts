@@ -1,4 +1,5 @@
-import type { AndroidAction, AndroidBuild, Box } from '@probe/contract';
+import type { AndroidAction, AndroidBuild, AndroidSite, Box } from '@probe/contract';
+import type { AppNetwork } from './app-network.ts';
 
 export interface AndroidNode {
   id: string;
@@ -13,6 +14,11 @@ export interface AndroidNode {
   isChecked?: boolean;
   /** Set for the chosen one of several, such as a tab. */
   isSelected?: boolean;
+  /**
+   * What the control really says, when Probe hides some of it. Only for comparing screens in memory: it must never be
+   * shown to a tester, logged or stored.
+   */
+  hiddenText?: string;
 }
 
 export interface AndroidScreen {
@@ -62,13 +68,15 @@ export interface AndroidDevice {
   pressBack?(): Promise<void>;
   /** Only with a saved user. Starts the app again as it is, and throws unless it is still signed in. */
   confirmUser?(): Promise<void>;
+  /** Only with internet: where it connected to since the app was installed. */
+  sites?(): AndroidSite[];
   close(): Promise<void>;
 }
 
 export type OpenAndroidDevice = (
   apk: string,
   signal: AbortSignal,
-  localPorts?: number[],
+  network?: AppNetwork,
   user?: SavedUser,
 ) => Promise<AndroidDevice>;
 
@@ -82,4 +90,4 @@ export interface SignInDevice {
   close(): Promise<void>;
 }
 
-export type OpenSignInDevice = (apk: string, signal: AbortSignal, localPorts?: number[]) => Promise<SignInDevice>;
+export type OpenSignInDevice = (apk: string, signal: AbortSignal, network?: AppNetwork) => Promise<SignInDevice>;

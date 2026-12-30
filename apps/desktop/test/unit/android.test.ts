@@ -16,6 +16,7 @@ import { sessionViewsOf } from '../../src/lib/session-views.ts';
 const journey: AndroidFormValues = {
   apk: ' /builds/app-debug.apk ',
   localPorts: '',
+  hasInternet: false,
   resetCommand: '',
   signInId: null,
   approach: 'journey',
@@ -145,9 +146,15 @@ test('a row to swipe can be left out, and a control to hold cannot', () => {
   assert.match(problem!.message, /step 1 holds/);
 });
 
+test('the internet is off unless it was switched on', () => {
+  assert.ok(!('hasInternet' in toAndroidLaunchInput(journey, null)));
+  assert.equal(toAndroidLaunchInput({ ...journey, hasInternet: true }, null).hasInternet, true);
+});
+
 test('a server is only reset when there is one', () => {
-  const inputOf = (localPorts: string) =>
-    toAndroidLaunchInput({ ...journey, localPorts, resetCommand: ' ./reset.sh ' }, null);
+  const inputOf = (localPorts: string, hasInternet = false) =>
+    toAndroidLaunchInput({ ...journey, localPorts, hasInternet, resetCommand: ' ./reset.sh ' }, null);
+  assert.equal(inputOf('', true).resetCommand, './reset.sh');
   assert.equal(inputOf('3000').resetCommand, './reset.sh');
   assert.ok(!('resetCommand' in inputOf('')));
 });

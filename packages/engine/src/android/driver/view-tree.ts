@@ -2,11 +2,11 @@
 import type { Box } from '@probe/contract';
 import { type XmlElement, parseXml } from '../../../../../eval/android/manifest-xml.ts';
 import type { AndroidNode } from '../device.ts';
-import { hideAccount, mayNameAccount } from './account-text.ts';
 import { ID_MARK } from './sign-in-signs.ts';
-import { AsksForPassword, DeviceError, ScreenNotReady } from './device-error.ts';
-import { maskUserText } from '../../safety/user-text-secrets.ts';
-import { cleanText } from './visible-text.ts';
+import { AsksForPassword, ScreenNotReady } from './device-error.ts';
+import { hideAccount, mayNameAccount } from './account-text.ts';
+import { type ScreenElement, findPrivate } from './private-controls.ts';
+import { PRIVATE_TEXT, cleanText, isPrivate, normalize } from './visible-text.ts';
 import { AppNotInFront } from './windows.ts';
 
 const END = '</hierarchy>';
@@ -14,23 +14,31 @@ const FIELD = 'android.widget.EditText';
 /** Characters to delete when the app does not say which field has the focus. */
 const MOST_FIELDS = 100;
 
-export class PrivateScreen extends DeviceError {}
-
 export function readNodes(dump: string, packageName: string): AndroidNode[] {
   return toNodes(readElements(dump, packageName)).nodes;
 }
 
-/** `accountText` is replaced everywhere, and `hidden` says where it was, so that a picture can leave it out too. */
+/**
+ * Private controls and `accountText` are hidden, and `hidden` says where they were, for the picture to leave out.
+ * Empty boxes are among them: then nobody knows where the text is.
+ */
 export function toNodes(elements: XmlElement[], accountText?: string) {
-  const isAboutAccount = ({ attributes }: XmlElement) =>
-    accountText !== undefined && readTexts(attributes).some((text) => mayNameAccount(text, accountText));
+  const parts = elements.map(toScreenElement);
+  const hidden = findPrivate(parts, accountText);
   const labels = findOwnLabels(elements);
   const dropped = new Set(labels.values());
-  const nodes = elements
-    .filter((element) => !dropped.has(element))
-    .map((element) => withLabel(toNode(element, accountText), labels.has(element)))
+  const nodes = parts
+    .filter(({ element }) => !dropped.has(element))
+    .map((part) => withLabel(toNode(part, hidden.has(part), accountText), labels.has(part.element)))
     .filter(isUseful);
-  return { nodes, hidden: elements.filter(isAboutAccount).map(({ attributes }) => parseBounds(attributes.bounds)) };
+  const namesAccount = ({ id, text, description }: ScreenElement) =>
+    accountText !== undefined && [id, text, description].some((shown) => mayNameAccount(shown, accountText));
+  return { nodes, hidden: parts.filter((part) => hidden.has(part) || namesAccount(part)).map(({ box }) => box) };
+}
+
+function toScreenElement(element: XmlElement): ScreenElement {
+  const [text = '', description = ''] = readTexts(element.attributes);
+  return { element, id: readId(element.attributes), text, description, box: parseBounds(element.attributes.bounds) };
 }
 
 /**
@@ -118,14 +126,6 @@ function listElements(root: XmlElement): XmlElement[] {
   return root.children.flatMap((child) => [child, ...listElements(child)]);
 }
 
-/** Withholding the tree also withholds both raw captures from recording and model tools. */
-function safeValue(text: string) {
-  const value = cleanText(text);
-  if (/\[(?:email|token|number|masked)\]/.test(value) || maskUserText(text) !== text || text.length > 500)
-    throw new PrivateScreen('This screen may contain private or truncated data. Probe did not record it.');
-  return value;
-}
-
 function readTexts(attributes: XmlElement['attributes']) {
   // The title of a web page is on no screen of an app.
   const text = attributes.class === 'android.webkit.WebView' ? '' : attributes.text;
@@ -141,15 +141,22 @@ function readId(attributes: XmlElement['attributes']) {
   return GENERATED_ID.test(id) ? '' : id;
 }
 
-function toNode({ attributes }: XmlElement, accountText?: string): AndroidNode {
-  const [text, description] = readTexts(attributes).map((shown) =>
-    safeValue(accountText ? hideAccount(shown, accountText) : shown),
-  ) as [string, string];
+/** Its ID stays, so that it can still be used, unless that is private itself. */
+function toNode(
+  { element: { attributes }, id, text, description, box }: ScreenElement,
+  isHidden: boolean,
+  accountText?: string,
+): AndroidNode {
+  const show = (value: string) => cleanText(accountText ? hideAccount(value, accountText) : value);
+  const shownId = isPrivate(id) ? '' : show(id);
+  const texts = isHidden
+    ? { id: shownId, text: text || description ? PRIVATE_TEXT : '', description: '' }
+    : { id: shownId, text: show(text), description: show(description) };
+  const isPartlyHidden = isHidden || [text, description].some((value) => show(value) !== normalize(value));
   return {
-    id: safeValue(readId(attributes)),
-    text,
-    description,
-    box: parseBounds(attributes.bounds),
+    ...texts,
+    ...(isPartlyHidden && (text || description) ? { hiddenText: normalize(`${text}\n${description}`) } : {}),
+    box,
     enabled: attributes.enabled === 'true',
     clickable: attributes.clickable === 'true',
     ...(attributes.class === FIELD ? { isField: true } : {}),

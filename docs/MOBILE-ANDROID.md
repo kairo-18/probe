@@ -8,7 +8,7 @@ This is the single Android implementation plan. [iOS research](MOBILE-IOS.md) is
 
 **Scope.** Add native Android targets to the same Mac product, preserving Live, recorded playback, model-free verification, Check fix, regressions and the existing model and billing rules. Developers supply their normal development APK. Start with one tester on one Probe-owned emulator.
 
-**Next session.** Follow [Start here](#start-here). G0 passed for seven unmodified builds. The user asked for a working version before the gates were complete, so an opt-in [source preview](#the-source-preview) exists for builds that need no internet. The gates still decide about everything beyond it. Continue with G1, [device ownership and ADB isolation](#a-private-adb-in-both-directions). Milestone A tests device isolation, network limits, replay reliability, safe recording, sign-in reuse and harness timeouts. Keep experiments outside product code until the [decision gates](#milestone-a-in-order) pass. [Current status](#decision-and-status-record) separates decisions from untested assumptions.
+**Next session.** Follow [Start here](#start-here). G0 passed for seven unmodified builds. The user asked for a working version before the gates were complete, so an opt-in [source preview](#the-source-preview) exists. The gates still decide about everything beyond it. Continue with G1, [device ownership and ADB isolation](#a-private-adb-in-both-directions). Milestone A tests device isolation, network limits, replay reliability, safe recording, sign-in reuse and harness timeouts. Keep experiments outside product code until the [decision gates](#milestone-a-in-order) pass. [Current status](#decision-and-status-record) separates decisions from untested assumptions.
 
 [Source preview](#the-source-preview) · [Rules](#rules-that-do-not-bend) · [Evidence](#evidence) · [Workflow](#developer-workflow) · [Contract](#contract-and-storage) · [Builds and devices](#builds-and-devices) · [Sign-in](#sign-in-without-an-sdk) · [Exploration](#exploration) · [Completion and replay](#completion-and-replay) · [Verdicts](#verdicts-and-history) · [Network](#network) · [Recording](#recording-and-privacy) · [Feature coverage](#feature-coverage) · [Evaluation](#evaluation) · [Milestones](#milestones-and-gates) · [Change sets](#change-sets) · [Start here](#start-here) · [Status](#decision-and-status-record)
 
@@ -49,8 +49,14 @@ Unmodified debug builds from other developers, tested with DeepSeek v4.1 Flash t
 | [WallosMobile](https://github.com/Grigoriym/Wallosmobile) 1.2.1 | Subscription costs, Jetpack Compose, with a sign-in to a PHP server on this Mac | A text within a longer one was reported missing, and verified. The server kept what each replay added. Ctrl+A did not select in its fields. One run saw the wrong total and moved on | A bug of the app, found and verified in 2 of 2 runs on the later code: the monthly cost on the dashboard stays as it was after a subscription is added, until the app starts again |
 | [Flux](https://github.com/wisamidris77/flux) 0.0.1 | Habit tracker, Flutter, offline | Words of the tester in another order than on the screen were reported missing, and verified | No bug reported. Nameless icons are used through what they stand beside |
 | [Personal Stuff](https://github.com/rh-id/a-personal-stuff) 2.7.0 | Inventory, native views, offline | Nothing | Added, edited and deleted items, and checked counts and totals after each step, in 5 min. No bug reported |
+| [Fread](https://github.com/0xZhangKe/Fread) 1.10.3 | Reader for Mastodon, Bluesky and feeds, Compose, online | A question of Android about notifications hid the app at its first start. One text like an address, or of more than 500 characters, withheld the whole screen, and the app started again each time | With the internet, no account: from 7 min with five restarts to about 4 min with none. Added a live feed, opened an entry, came back to it and changed a setting. No bug reported |
+| [Pro Expense](https://github.com/arduia/ProExpense) 2.0.0-beta01 | Expenses, Compose | Nothing | Added, edited and deleted expenses. All totals right |
+| [Medic Log](https://github.com/rh-id/a-medic-log) 2.6.0 | Health log, native views | In one of two runs a profile was reported missing from the home screen, and verified. That screen never lists any | Profile and note created, edited and found again. No bug reported in three runs |
+| [Fujiten](https://github.com/odrevet/fujiten) 2.0.0 | Dictionary, Flutter, online | A button that did nothing was pressed seven times, and the result did not say so | It is listed. A fault of the app: Download asks for a file that its latest release lacks, gets 404 and shows nothing. So searching was not tested |
+| [Acode](https://github.com/Acode-Foundation/Acode) 1.13.12 nightly | Code editor in a web view, online | Refused because of its 17 home screen icons. A field could not be reached by its label. Icons counted as private text, which hid the settings. Google Play services started anew and took the app with it | File written, setting changed and kept, plugin list loaded |
+| [ntfy](https://github.com/binwiederhier/ntfy-android) 1.26.0 | Notifications, native views, with its public server | Refused because two tools listed a permission differently. A refusal to delete was not told | Subscribed, muted, changed a setting, and deleted the topic when asked to |
 
-**What to expect.** An app works well when it is debuggable, runs offline or against a server on this Mac, and shows results as text. A tester with a small model does not always report what it sees: judge a run without bugs by what it checked. Screens with a password field are not read, so a profile page can stay closed.
+**What to expect.** An app works well when it is debuggable, runs offline, against a server on this Mac or online, and shows results as text. A tester with a small model does not always report what it sees: judge a run without bugs by what it checked. Screens with a password field are not read, so a profile page can stay closed.
 
 **Known gaps.** None of them can be told apart by looking longer within reason:
 
@@ -81,6 +87,32 @@ What it took:
 
 **This does not pass G2.** Not tried: a second machine, link-local and metadata addresses with a listener behind them, WebSocket, redirects and DNS changes, connections from the background, and the scored run of 249 cases. A named server is trusted: what it forwards is outside the wall, and its data is only reset by a command of the user. Everything on that port of this Mac is reachable by TCP. `sandbox-exec` is deprecated by Apple and may go.
 
+### The internet
+
+Off by default, a switch for each run. A sandbox profile can name a port and this Mac, but not an address, so it cannot tell a server online from the router. With the switch on, the emulator therefore gets `-http-proxy`, and its profile leaves it that one port on this Mac and UDP to port 53. [gateway.ts](../packages/engine/src/android/driver/gateway.ts) is the proxy.
+
+What the emulator does with that option, measured on 2026-12-30:
+
+- **Every TCP connection of the device arrives**, by IPv4 and IPv6, whatever the app knows about proxies, with the address and port it wanted. This Mac's own ports arrive as `127.0.0.1`. So the gateway decides by address, and connects to the one it judged.
+- **Port 80 is different.** The emulator accepts the connection itself, and passes each request on with the name of the site. The gateway looks the name up, and uses only an address that is public. A refused request ends without an answer, because one from Probe would look like a failing server.
+- **UDP does not arrive.** The profile denies it but for DNS, so HTTP/3 falls back to TCP. Calls and games that need UDP do not work.
+
+With internet, Google Play services fetches its settings and starts itself anew once, 14 to 20 s after each of 3 fresh devices came up. Android then ends every app that was using it. So Probe waits for that before the app starts for the first time, at most 25 s. If it happens later, the run says that Android ended the app, and not that it crashed.
+
+Public is what is not private, shared, link-local, reserved, or in a network this Mac is in: with IPv6 the devices at home have public addresses. The proof before each start is the same as without internet, and it does notice a gateway that lets everything through.
+
+The list of sites comes from the name that an encrypted connection opens with. Parts of a name that look like a key or an ID are left out. Nothing is decrypted, and nothing else about the traffic is kept. Sites used before the app was installed are left out, because Android and its Google services use the internet from the first second. Some of theirs still come later.
+
+`try-wall.ts --internet`, one run: the two public places were reached, by TCP on port 443 and plain HTTP. Nothing arrived at the 5 listeners, and the app had no connection to the 4 tool ports, the 2 places without a listener, or the router on ports 53, 80 and 443, where it does answer this Mac.
+
+**Limits:**
+
+- An app can send datagrams to port 53 of any address, also at home. A profile cannot name the DNS server alone.
+- A device can have up to 500 connections at a time, and as many plain HTTP requests.
+- A company network or VPN with private addresses counts as local, so a server there is not reached. Neither is any site behind a tool that answers DNS with made-up addresses.
+- A server online that forwards to the local network is not noticed, nor is the public address of the router itself.
+- A sign-in whose server takes each token only once is refused at Save, as before.
+
 **Code from a server.** For a build that needs a development server, the plan below keeps findings *Not verified*, because the code can change. The preview gives verdicts, and says with each that the digest does not cover the code. That is what makes it possible to edit, and then replay a bug on the same APK.
 
 ### Saved users in the preview
@@ -99,9 +131,9 @@ Refused: another package or signer, other local ports or another emulator versio
 
 **Limits:**
 
-- Signing in works only through the named ports of this Mac, so no Google account and no identity provider on the internet.
+- Signing in on a server online needs [the internet](#the-internet), when saving and in every run. Signing in with Google has not been tried: it may refuse an emulator.
 - The account text is hidden where a control shows it, in any case and with any spaces. Another spelling, or a name drawn in a picture, is recorded. Use test accounts.
-- A screen with other private text, or a password field, is still not read.
+- A screen with a password field is still not read. Neither is one with a password or card number in a text. A control with an address is hidden, and the rest of the screen stays.
 - An app that shows its signed-in screen from its own memory passes as signed in until its server answers. Probe waits until the screen has rested for 6 s.
 - An AI tester cannot tap a control that says sign out or log out. Written steps can, and then get no verdict, because the user is gone.
 - About 900 MB per user. The clipboard of the Mac is shared with the emulator while its window is open.
@@ -130,7 +162,7 @@ Repeat the runs with a folder of fixtures from [build.ts](../fixtures/android/bu
 ```sh
 PROBE_ANDROID=1 node apps/desktop/test/visual/android-engine.mjs "$FIXTURES"     # browser UI, engine, emulator
 PROBE_ANDROID=1 node apps/desktop/test/visual/android-electron.mjs "$FIXTURES"   # the desktop app
-PROBE_ANDROID=1 node eval/android/network/try-wall.ts                             # the network wall, also with --offline
+PROBE_ANDROID=1 node eval/android/network/try-wall.ts                             # the network wall, also with --offline or --internet
 PROBE_ANDROID=1 node eval/android/sign-in/try-sign-in.ts                          # saved users, also with --once
 PROBE_ANDROID=1 pnpm probe android "$FIXTURES/fixture-broken.apk" --journey fixtures/android/one-add.json
 ```

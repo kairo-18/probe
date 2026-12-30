@@ -1,5 +1,6 @@
 import type { AndroidAction, AndroidBuild, AndroidJourney, Finding, ProbeEvent, SessionSummary } from '@probe/contract';
 import { asksForPresence } from './journey/find-control.ts';
+import type { ControlGuard } from './guarded-controls.ts';
 import type { AndroidRunner } from './journey/run.ts';
 
 export function makeAndroidFinding(
@@ -89,14 +90,17 @@ export function describeStep(action: AndroidAction) {
 }
 
 /** Another build may start with another screen, so there the first screen says nothing about the data. */
-export async function verifyAndroid(runner: AndroidRunner, finding: Finding, planned: number, isSameBuild = true) {
+export async function verifyAndroid(
+  runner: AndroidRunner,
+  finding: Finding,
+  planned: number,
+  { isSameBuild = true, guard }: { isSameBuild?: boolean; guard?: ControlGuard } = {},
+) {
   if (!finding.android) throw Error('Choose an Android finding.');
-  const { reproduced, completed, note } = await runner.replay(
-    finding.android,
-    finding.actual,
-    planned,
-    isSameBuild ? finding.androidStart : undefined,
-  );
+  const { reproduced, completed, note } = await runner.replay(finding.android, finding.actual, planned, {
+    start: isSameBuild ? finding.androidStart : undefined,
+    guard,
+  });
   const wasVerified = finding.verification === 'Verified' || !!finding.wasVerified;
   const complete = completed === planned && !note;
   const verification = !complete

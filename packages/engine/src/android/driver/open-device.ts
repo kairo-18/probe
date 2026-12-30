@@ -7,6 +7,7 @@
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { OFFLINE } from '../app-network.ts';
 import type { AndroidDevice, AndroidScreen, OpenAndroidDevice, OpenSignInDevice, SavedUser } from '../device.ts';
 import { DeviceError } from './device-error.ts';
 import type { SentScreen } from './messages.ts';
@@ -19,15 +20,15 @@ const SAVE_TIMEOUT_MS = 900_000;
 const STEP_TIMEOUT_MS = 120_000;
 const STUDIO_JAVA = '/Applications/Android Studio.app/Contents/jbr/Contents/Home';
 
-export const openAndroidDevice: OpenAndroidDevice = async (apk, signal, localPorts, user) => {
+export const openAndroidDevice: OpenAndroidDevice = async (apk, signal, network, user) => {
   requireSupportedHost();
-  return openWith(describeWorker(), path.resolve(apk), signal, localPorts, user);
+  return openWith(describeWorker(), path.resolve(apk), signal, network, user);
 };
 
-export const openSignInDevice: OpenSignInDevice = async (apk, signal, localPorts = []) => {
+export const openSignInDevice: OpenSignInDevice = async (apk, signal, network = OFFLINE) => {
   requireSupportedHost();
   const { link, close } = reserveLink(describeWorker(), signal);
-  const input = { apk: path.resolve(apk), localPorts };
+  const input = { apk: path.resolve(apk), network };
   const build = await openOrClose(() => link.call('openSignIn', input, OPEN_TIMEOUT_MS), close);
   return {
     build,
@@ -42,12 +43,12 @@ export async function openWith(
   program: WorkerProgram,
   apk: string,
   signal: AbortSignal,
-  localPorts: number[] = [],
+  network = OFFLINE,
   user?: SavedUser,
 ): Promise<AndroidDevice> {
   const { link, close } = reserveLink(program, signal);
-  const build = await openOrClose(() => link.call('open', { apk, localPorts, user }, OPEN_TIMEOUT_MS), close);
-  return toDevice(link, build, close, !!user);
+  const build = await openOrClose(() => link.call('open', { apk, network, user }, OPEN_TIMEOUT_MS), close);
+  return toDevice(link, build, close, { hasUser: !!user, hasInternet: network.hasInternet });
 }
 
 let isInUse = false;
@@ -85,7 +86,7 @@ function toDevice(
   link: WorkerLink,
   build: AndroidDevice['build'],
   close: () => Promise<void>,
-  hasUser: boolean,
+  { hasUser, hasInternet }: { hasUser: boolean; hasInternet: boolean },
 ): AndroidDevice {
   const confirmUser = async () => {
     await link.call('confirmUser', null, RESET_TIMEOUT_MS);
@@ -104,6 +105,7 @@ function toDevice(
       await link.call('pressBack', null, STEP_TIMEOUT_MS);
     },
     ...(hasUser ? { confirmUser } : {}),
+    ...(hasInternet ? { sites: () => [...link.sites] } : {}),
     close,
   };
 }

@@ -1,9 +1,11 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { AndroidAction, AndroidJourney, Box } from '@probe/contract';
 import type { AndroidDevice, AndroidScreen } from '../device.ts';
-import { asksForPresence, controlsNamed, controlsShowing, findControl, NOT_ON_SCREEN } from './find-control.ts';
+import type { ControlGuard } from '../guarded-controls.ts';
+import { asksForPresence, controlsNamed, findControl, NOT_ON_SCREEN, withoutNumber } from './find-control.ts';
 import { isSameScreen } from './screen-changes.ts';
 import { digestStart } from './start-screen.ts';
+import { HIDDEN_TEXT, controlsShowing, isOpen, requireNotHidden } from './shown-words.ts';
 import {
   FIRST_SWIPE_EFFECT_MS,
   type Patience,
@@ -23,7 +25,7 @@ const MAX_RETREAT = 2;
 const [RETREAT_LIMIT_MS, RETREAT_PAUSE_MS] = [15_000, 500];
 
 const OTHER_DATA =
-  'The app started with another first screen than when this was found. Its server can keep what earlier runs did, which a reset command would undo. Or the screen shows something that changes by itself, such as the time.';
+  'The app started with another first screen than when this was found. Its server can keep what earlier runs did, which a reset command would undo. Or the screen shows something that changes by itself, such as the time. Private text on it can only be compared until Probe closes.';
 
 type JourneyCheck = AndroidJourney['check'];
 
@@ -32,6 +34,13 @@ interface Step {
   action: AndroidAction;
   before: AndroidScreen;
   after: AndroidScreen;
+}
+
+export interface ReplayConditions {
+  /** The digest of the first screen, when another one means other data. */
+  start?: string;
+  /** The names of a control can be others than when it was found. */
+  guard?: ControlGuard;
 }
 
 /**
@@ -133,18 +142,23 @@ export class AndroidRunner {
     journey: AndroidJourney,
     originalActual: string,
     attempts: number,
-    start?: string,
+    conditions: ReplayConditions = {},
   ): Promise<{ reproduced: number; completed: number; note: string | null }> {
-    return this.oneAtATime(() => this.replayAll(journey, originalActual, attempts, start));
+    return this.oneAtATime(() => this.replayAll(journey, originalActual, attempts, conditions));
   }
 
-  private async replayAll(journey: AndroidJourney, originalActual: string, attempts: number, start?: string) {
+  private async replayAll(
+    journey: AndroidJourney,
+    originalActual: string,
+    attempts: number,
+    conditions: ReplayConditions,
+  ) {
     assertCanReplay(journey, originalActual, attempts);
     let [reproduced, completed] = [0, 0];
     let note: string | null = null;
     for (let attempt = 1; attempt <= attempts; attempt++) {
       try {
-        const isReproduced = await this.replayOnce(journey, originalActual, start);
+        const isReproduced = await this.replayOnce(journey, originalActual, conditions);
         completed++;
         if (isReproduced) reproduced++;
       } catch (error) {
@@ -157,11 +171,16 @@ export class AndroidRunner {
   }
 
   /** True when the reported text came back, false when the expected one did. Anything else throws the reason. */
-  private async replayOnce(journey: AndroidJourney, originalActual: string, start?: string): Promise<boolean> {
+  private async replayOnce(
+    journey: AndroidJourney,
+    originalActual: string,
+    { start, guard }: ReplayConditions,
+  ): Promise<boolean> {
     const steps: Step[] = [];
     let before = await this.resetNow();
     if (start && digestStart(before) !== start) throw new Error(OTHER_DATA);
     for (const action of journey.actions) {
+      guard?.(action, before);
       const after = await this.replayAction(action, before);
       if (!after) continue;
       steps.push({ action, before, after });
@@ -283,7 +302,9 @@ function compare(screen: AndroidScreen, check: JourneyCheck): { actual: string; 
     const [match] = controlsShowing(screen, target);
     return { actual: match ? expected : NOT_ON_SCREEN, matches: !!match, box: match?.box ?? null };
   }
-  const { text, box } = findControl(screen, target);
+  const control = findControl(screen, target);
+  const { text, box } = control;
+  if (!isOpen(control)) throw new Error(HIDDEN_TEXT);
   if (!expected || !text) throw new Error('Only a control with visible text can be checked against a text.');
   return { actual: text, matches: text === expected, box };
 }
@@ -318,7 +339,12 @@ function hasTextChanged(before: AndroidScreen, after: AndroidScreen, check: Jour
   const { target } = check;
   if (asksForPresence(check))
     return controlsShowing(before, target).length === 0 || controlsShowing(after, target).length === 0;
-  if (controlsNamed(before, target).length === 0) return true;
-  const textBefore = findControl(before, target).text;
+  if (controlsNamed(before, target).length === 0) {
+    requireNotHidden(before, withoutNumber(target));
+    return true;
+  }
+  const controlBefore = findControl(before, target);
+  if (!isOpen(controlBefore)) throw new Error(HIDDEN_TEXT);
+  const textBefore = controlBefore.text;
   return controlsNamed(after, target).every(({ text }) => text !== textBefore);
 }

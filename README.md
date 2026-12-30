@@ -28,7 +28,7 @@ pnpm probe verify F1        # exits 0 for no reproduction, 1 for any reproductio
 
 ## Android apps, preview
 
-Tests a development build on an emulator that only Probe uses. The app reaches no internet, only the ports of local servers you name. It needs a source checkout, a Mac with Apple silicon, and Android Studio with the versions named in [the Android plan](docs/MOBILE-ANDROID.md#the-source-preview). Your app needs no changes.
+Tests a development build on an emulator that only Probe uses. The app reaches only the ports of local servers you name, and the internet if you allow it. It needs a source checkout, a Mac with Apple silicon, and Android Studio with the versions named in [the Android plan](docs/MOBILE-ANDROID.md#the-source-preview). Your app needs no changes.
 
 ```sh
 PROBE_ANDROID=1 pnpm dev      # New session then offers "Android app, preview"
@@ -37,6 +37,7 @@ pnpm probe android app-debug.apk --model opencode:opencode-go/deepseek-v4.1-flas
 pnpm probe android app-debug.apk --journey steps.json          # no model, example in fixtures/android/one-add.json
 pnpm probe android app-debug.apk --local-port 3000,8081 --journey steps.json   # the app may use these servers of yours
 pnpm probe android app-debug.apk --local-port 3000 --reset-command ./reset-data.sh --model <ref>   # the server starts over with the app
+pnpm probe android app-debug.apk --internet --model <ref>      # the app may use the internet, but not your home network
 pnpm probe sign-in app-debug.apk --as Ana --local-port 3000    # sign in once yourself, in an emulator window
 pnpm probe android app-debug.apk --as Ana --journey steps.json # every start and replay is then as Ana
 pnpm probe verify <finding id> --apk rebuilt.apk               # is the bug gone in this build?
@@ -45,7 +46,9 @@ pnpm probe regression <finding id> --save                      # then --apk <fil
 
 Close Android Studio's emulators first. In the app, a local server is `localhost` or `10.0.2.2`. For a React Native debug build, start Metro and name its port, usually 8081. Verdicts then apply to the code Metro has at that moment, so do not edit it during a run.
 
-**Apps behind a sign-in:** use a test account on a server of your own. Probe does not look at the window in which you sign in. Saving takes a few minutes, because Probe starts the app three times to see that the sign-in lasts, and about 900 MB per user. With a reset command, save the data of the server after you signed in, or the reset ends the sign-in. A sign-in through the internet, such as with Google, does not work yet.
+**Apps that need the internet:** switch on *Allow internet*, or pass `--internet`. What the tester does online is real, so use a test account and, better, a test server. A user that was saved with the internet gets it in every run. Online data changes, so a replay ends without a verdict more often.
+
+**Apps behind a sign-in:** use a test account. Probe does not look at the window in which you sign in. Saving takes a few minutes, because Probe starts the app three times to see that the sign-in lasts, and about 900 MB per user. With a reset command, save the data of the server after you signed in, or the reset ends the sign-in. A sign-in on a server online needs `--internet` too. Signing in with Google has not been tried.
 
 ## Good to know
 

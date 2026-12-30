@@ -20,27 +20,36 @@ const PORT_ATTEMPTS = 20;
 const SILENCE_MS = 5000;
 const GREETING = 'probe';
 
+interface Reach {
+  ports: number[];
+  /** With internet: the only port, because the emulator then passes every connection on to Probe. See gateway.ts. */
+  gatewayPort?: number;
+}
+
 /**
  * `ports` are the only ones the device can open a connection to, by TCP and only on this Mac.
  * The rules are complete by themselves: an `allow` with a filter, taken over from another profile, would win over the
  * `deny` here wherever it stands. Other ports of the emulator itself are refused too, such as its console, and so is
  * the ADB server, where an app could give commands to the device.
  */
-export function confineGuest(side: Side, ports: number[]) {
+export function confineGuest(side: Side, { ports, gatewayPort }: Reach) {
+  const reachable = gatewayPort ? [gatewayPort] : ports;
   return [
     ...confineFiles(side),
     '(deny network-outbound)',
     // Without its ADB server the emulator would start one, which looks like a tool of the developer.
     '(deny network-bind (local ip "*:5037"))',
     `(deny process-exec (literal ${JSON.stringify(adbOf(side))}))`,
-    ...ports.map((port) => `(allow network-outbound (remote tcp "localhost:${port}"))`),
+    ...reachable.map((port) => `(allow network-outbound (remote tcp "localhost:${port}"))`),
+    // Names are looked up at the DNS servers of this Mac, often the router. A profile cannot name an address.
+    ...(gatewayPort ? ['(allow network-outbound (remote udp "*:53"))'] : []),
   ].join('\n');
 }
 
 /** With a window the emulator would save settings beside those of the developer's own, whatever its home folder is. */
-export function confineWindow(side: Side, ports: number[]) {
+export function confineWindow(side: Side, reach: Reach) {
   const settings = ['agent', 'daemon'].map((name) => `(global-name "com.apple.cfprefsd.${name}")`).join(' ');
-  return [confineGuest(side, ports), `(deny mach-lookup ${settings})`].join('\n');
+  return [confineGuest(side, reach), `(deny mach-lookup ${settings})`].join('\n');
 }
 
 /**
@@ -105,13 +114,15 @@ export async function proveWall(
 }
 
 /** The network of the device comes up a few seconds after it has started, and IPv6 not together with IPv4. */
-async function waitForArrival(tryAgain: () => Promise<void>, { greetings }: Witness, attempts: number) {
+async function waitForArrival(tryAgain: () => Promise<void>, { arrivals, greetings }: Witness, attempts: number) {
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     await tryAgain();
     await sleep(ARRIVAL_MS);
     if (greetings() > 0) return;
   }
-  throw new DeviceError('The network limits of the emulator could not be checked, so Probe did not start the app');
+  throw new DeviceError('The network limits of the emulator could not be checked, so Probe did not start the app', {
+    cause: Error(`${arrivals()} connections came, none with the word`),
+  });
 }
 
 interface Witness {

@@ -7,6 +7,7 @@ import { form, type FormState, selectedModel } from '../../state/form.ts';
 import { useStore } from '../../state/store.ts';
 import { AndroidJourneyFields } from './AndroidJourneyFields.tsx';
 import { AndroidLaunchPanel } from './AndroidLaunchPanel.tsx';
+import { AndroidNetworkFields } from './AndroidNetworkFields.tsx';
 import { AndroidUserFields } from './AndroidUserFields.tsx';
 import { FormSection } from './FormSection.tsx';
 import { InstructionsText, type Starter, TimeLimit } from './FormSections.tsx';
@@ -25,7 +26,7 @@ export function AndroidSessionForm() {
     projects,
   }));
   const values = withKnownUser(formValues);
-  const { apk, localPorts, resetCommand, approach, instructions, maxMinutes } = values;
+  const { apk, approach, instructions, maxMinutes } = values;
   return (
     <SessionFormLayout
       problem={formState.problem}
@@ -45,41 +46,9 @@ export function AndroidSessionForm() {
           isInvalid={formState.problem?.field === 'apk'}
           onChange={(path) => editAndroidForm({ apk: path })}
         />
-        <span style={{ color: 'var(--tx2)' }}>A debug build on this computer. It runs without internet.</span>
+        <span style={{ color: 'var(--tx2)' }}>A debug build on this computer.</span>
       </FormSection>
-      <FormSection title="Local servers" field="localPorts" gap={8}>
-        <label>
-          <span className="sr">Ports of local servers</span>
-          <input
-            className="in m"
-            value={localPorts}
-            aria-invalid={formState.problem?.field === 'localPorts'}
-            onChange={(event) => editAndroidForm({ localPorts: event.target.value })}
-            placeholder="None, or ports such as 3000, 8081"
-          />
-        </label>
-        <span style={{ color: 'var(--tx2)' }}>
-          The app can use these ports of this computer, as localhost or 10.0.2.2, and nothing else. Start the servers
-          first.
-        </span>
-        {localPorts.trim() && (
-          <label className="lb">
-            Command that resets their data, if there is one
-            <input
-              className="in m"
-              value={resetCommand}
-              maxLength={1000}
-              onChange={(event) => editAndroidForm({ resetCommand: event.target.value })}
-              placeholder="cp ~/shop/clean.db ~/shop/app.db"
-            />
-            <span style={{ color: 'var(--tx2)' }}>
-              Runs in your home folder before every start of the app, so that each replay meets the same data. If the
-              app has a sign-in, let it bring back data from after you signed in. Without it, a replay that starts with
-              other data gives no verdict.
-            </span>
-          </label>
-        )}
-      </FormSection>
+      <AndroidNetworkFields values={values} isInvalid={formState.problem?.field === 'localPorts'} />
       <AndroidUserFields values={values} />
       <FormSection title="Test with">
         <SegmentedControl

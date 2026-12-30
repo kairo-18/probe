@@ -10,7 +10,7 @@ import { DeviceError } from './device-error.ts';
 import type { GuestHooks } from './guest.ts';
 import { type PreparedDevice, TOOLS } from './prepare-device.ts';
 import { findSigns } from './sign-in-signs.ts';
-import { PrivateScreen } from './view-tree.ts';
+import { PrivateScreen } from './private-controls.ts';
 
 export class SignInWindow {
   private readonly device: PreparedDevice;
@@ -97,12 +97,12 @@ export class SignInWindow {
   }
 }
 
-/** Probe does not record private text, so a first screen with some would end every run. */
+/** Probe does not read a screen with a password or card number, so as the first one it would end every run. */
 async function requireReadable(app: AppOnDevice) {
   await app.read({ withPicture: false }).catch((error: unknown) => {
     if (!(error instanceof PrivateScreen)) throw error;
     throw new DeviceError(
-      'The first screen shows an email address or other private text. Enter the text that names the account, so that Probe can hide it',
+      'The first screen shows a password, a card number or a very long text, and Probe does not read such a screen. Open another one before you save',
       { cause: error },
     );
   });
