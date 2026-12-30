@@ -1,12 +1,13 @@
 import { ApkField } from '../../components/ApkField.tsx';
 import { SegmentedControl } from '../../components/controls.tsx';
 import { type AndroidFormValues, MAX_INSTRUCTIONS_LENGTH } from '../../lib/android.ts';
-import { androidForm, editAndroidForm } from '../../state/android-form.ts';
+import { androidForm, editAndroidForm, withKnownUser } from '../../state/android-form.ts';
 import { data } from '../../state/data-store.ts';
 import { form, type FormState, selectedModel } from '../../state/form.ts';
 import { useStore } from '../../state/store.ts';
 import { AndroidJourneyFields } from './AndroidJourneyFields.tsx';
 import { AndroidLaunchPanel } from './AndroidLaunchPanel.tsx';
+import { AndroidUserFields } from './AndroidUserFields.tsx';
 import { FormSection } from './FormSection.tsx';
 import { InstructionsText, type Starter, TimeLimit } from './FormSections.tsx';
 import { ModelPicker } from './ModelPicker.tsx';
@@ -15,14 +16,16 @@ import { SessionFormLayout } from './SessionFormLayout.tsx';
 /** Not in the design: tests a development build on an emulator of its own. */
 export function AndroidSessionForm() {
   const formState = useStore(form, wholeForm);
-  const values = useStore(androidForm, allValues);
-  // Selected only to render again: selectedModel reads them from the store.
-  const { harnessState } = useStore(data, ({ harnessState, harnesses, settings }) => ({
+  const formValues = useStore(androidForm, allValues);
+  // Selected only to render again: selectedModel and withKnownUser read them from the store.
+  const { harnessState } = useStore(data, ({ harnessState, harnesses, settings, projects }) => ({
     harnessState,
     harnesses,
     settings,
+    projects,
   }));
-  const { apk, localPorts, approach, instructions, maxMinutes } = values;
+  const values = withKnownUser(formValues);
+  const { apk, localPorts, resetCommand, approach, instructions, maxMinutes } = values;
   return (
     <SessionFormLayout
       problem={formState.problem}
@@ -57,17 +60,35 @@ export function AndroidSessionForm() {
         </label>
         <span style={{ color: 'var(--tx2)' }}>
           The app can use these ports of this computer, as localhost or 10.0.2.2, and nothing else. Start the servers
-          first. Probe clears the data of the app before each replay, not that of your server.
+          first.
         </span>
+        {localPorts.trim() && (
+          <label className="lb">
+            Command that resets their data, if there is one
+            <input
+              className="in m"
+              value={resetCommand}
+              maxLength={1000}
+              onChange={(event) => editAndroidForm({ resetCommand: event.target.value })}
+              placeholder="cp ~/shop/clean.db ~/shop/app.db"
+            />
+            <span style={{ color: 'var(--tx2)' }}>
+              Runs in your home folder before every start of the app, so that each replay meets the same data. If the
+              app has a sign-in, let it bring back data from after you signed in. Without it, a replay that starts with
+              other data gives no verdict.
+            </span>
+          </label>
+        )}
       </FormSection>
+      <AndroidUserFields values={values} />
       <FormSection title="Test with">
         <SegmentedControl
           label="Test with"
           value={approach}
           onSelect={(choice) => editAndroidForm({ approach: choice })}
           options={[
-            { id: 'journey', label: 'Written steps' },
             { id: 'explore', label: 'AI tester' },
+            { id: 'journey', label: 'Written steps' },
           ]}
         />
         <span style={{ color: 'var(--tx2)' }}>

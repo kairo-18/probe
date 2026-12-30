@@ -66,6 +66,14 @@ export function isCovered({ focused, visible }: Front, point: { x: number; y: nu
   return !contains(focused.box, point) || above.some(({ isTouchable, box }) => isTouchable && contains(box, point));
 }
 
+/** The middle, or else another part that a person could touch: a row at the bottom can be half under a system bar. */
+export function findTouchPoint(front: Front, { x, y, w, h }: Box) {
+  const points = [0.5, 0.25, 0.75, 0.1, 0.9].flatMap((down) =>
+    [0.5, 0.25, 0.75].map((across) => ({ x: Math.floor(x + w * across), y: Math.floor(y + h * down) })),
+  );
+  return points.find((point) => !isCovered(front, point));
+}
+
 function contains({ x, y, w, h }: Box, point: { x: number; y: number }) {
   return point.x >= x && point.x < x + w && point.y >= y && point.y < y + h;
 }

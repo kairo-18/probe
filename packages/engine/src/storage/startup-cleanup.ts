@@ -8,6 +8,7 @@ export function cleanUpAfterLastRun(store: Store) {
   endInterruptedSessions(store);
   endInterruptedVerifications(store);
   removeExpiredSessions(store);
+  store.removeAbandonedSealedDevices();
 }
 
 function endInterruptedSessions(store: Store) {

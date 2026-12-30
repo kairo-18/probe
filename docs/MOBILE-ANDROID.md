@@ -16,11 +16,11 @@ This is the single Android implementation plan. [iOS research](MOBILE-IOS.md) is
 
 ## The source preview
 
-Built on 2026-12-29 at the user's request, ahead of the gates. It stays inside what is already shown to be safe: a private emulator and ADB server as measured in G1, and [a wall around its network](#the-network-wall). What it offers is in [PRODUCT.md](PRODUCT.md#android-preview).
+Built on 2026-12-29 at the user's request, ahead of the gates. It stays inside what is already shown to be safe: a private emulator and ADB server as measured in G1, and [a wall around its network](#the-network-wall). [Saved users](#saved-users-in-the-preview) came on the same day. What it offers is in [PRODUCT.md](PRODUCT.md#android-preview).
 
 **Needs** a source checkout, a Mac with Apple silicon, 8 GB of free disk space, Android Studio's Java, and in the SDK: emulator 36.1.9, platform tools and build tools 36.0.0, command-line tools 19.0, and the image `system-images;android-34;google_apis_playstore;arm64-v8a`. Other versions are refused with the version that was found. Nothing is downloaded, and the developer's SDK is copied, never changed.
 
-**Differs from the plan below.** It reads the screen with `uiautomator dump` through the private ADB server, not with Appium. A check is one exact text, or whether a text is there. The emulator's on-screen keyboard is off, because it covers controls and hides the app from the recording.
+**Differs from the plan below.** It reads the screen with the classes of `uiautomator`, not with Appium: [a small program](../packages/engine/src/android/driver/screen-reader/ScreenReader.java) stays on the device and answers in about 15 ms, where the command needs 2 s. It is compiled for each run with the private copies of Java and the build tools, starts with the first question, and so never runs while a person signs in. A check is one exact text, or whether some words are there. The emulator's on-screen keyboard is off, because it covers controls and hides the app from the recording.
 
 **Run on this Mac**, on Android 14. One run each, so these show that it works, not how often.
 
@@ -36,12 +36,26 @@ Built on 2026-12-29 at the user's request, ahead of the gates. It stays inside w
 | [Network fixture](../fixtures/android-network/MainActivity.java) with a server on this Mac | Loaded from it, a mismatch was found and verified |
 | Architecture Samples, DeepSeek v4.1 Flash, 8 min | Created a task, checked the list, all filters and the statistics. No bug reported |
 
-A step takes about 15 to 20 s. Most of it is reading the screen several times until it rests.
+A step takes about 5 s while exploring and 9 s in a replay. Nearly all of it is waiting for late effects. The runs above are from before that: a step took 15 to 20 s.
+
+### Real apps
+
+Unmodified debug builds from other developers, tested with DeepSeek v4.1 Flash through OpenCode Go. Each was run, what went wrong was fixed in Probe, and it was run again. Single runs of 10 to 17 min.
+
+| App | What it is | What it showed about Probe | After the fixes |
+|---|---|---|---|
+| [Jellyfin](https://github.com/jellyfin/jellyfin-android) 2.7.3 | Media client in a web view, with a sign-in to a server on this Mac | Readings took 2 s each. A link and its label were two controls of one name, and everything counted as clickable | From 40 steps in 15 min, stuck, to 70 in 10 min, finished. 25 settings changed, 14 checks after coming back. No bug reported |
+| [Alkaa](https://github.com/igorescodro/alkaa) 3.4.2 | To-do app, Jetpack Compose, offline | Checkboxes without any name could not be used | Tasks completed, and counted right in the statistics. No bug reported |
+| [WallosMobile](https://github.com/Grigoriym/Wallosmobile) 1.2.1 | Subscription costs, Jetpack Compose, with a sign-in to a PHP server on this Mac | A text within a longer one was reported missing, and verified. The server kept what each replay added. Ctrl+A did not select in its fields. One run saw the wrong total and moved on | A bug of the app, found and verified in 2 of 2 runs on the later code: the monthly cost on the dashboard stays as it was after a subscription is added, until the app starts again |
+| [Flux](https://github.com/wisamidris77/flux) 0.0.1 | Habit tracker, Flutter, offline | Words of the tester in another order than on the screen were reported missing, and verified | No bug reported. Nameless icons are used through what they stand beside |
+| [Personal Stuff](https://github.com/rh-id/a-personal-stuff) 2.7.0 | Inventory, native views, offline | Nothing | Added, edited and deleted items, and checked counts and totals after each step, in 5 min. No bug reported |
+
+**What to expect.** An app works well when it is debuggable, runs offline or against a server on this Mac, and shows results as text. A tester with a small model does not always report what it sees: judge a run without bugs by what it checked. Screens with a password field are not read, so a profile page can stay closed.
 
 **Known gaps.** None of them can be told apart by looking longer within reason:
 
 - When a text is missing, a replay cannot tell a lost tap from one that failed, if something unrelated changed at the same moment. It would have to happen in every replay. A saved check has only one.
-- A result that takes longer than the 20 s watch counts as missing.
+- A result that takes longer than the 20 s watch counts as missing. In a replay, one that comes more than 7 s after its action, and after something else had changed, can be credited to the next action.
 - A bug in a message that disappears by itself ends as Verification error.
 
 ### The network wall
@@ -65,9 +79,49 @@ What it took:
 - **The listeners decide by themselves.** Each is tried from this Mac before and after: another port by TCP, IPv6 and UDP, and this Mac's address in the local network by TCP and UDP.
 - **For the other places the app says whether it got a connection.** The emulator's console, device port and gRPC and the private ADB server are open while it runs, so a refusal means something. Nothing listens at the address outside or at the undeclared port on the device's own loopback, so those two show little.
 
-**This does not pass G2.** Not tried: a second machine, link-local and metadata addresses with a listener behind them, WebSocket, redirects and DNS changes, connections from the background, and the scored run of 249 cases. A named server is trusted: what it forwards is outside the wall, and its data is not reset between replays. Everything on that port of this Mac is reachable by TCP. `sandbox-exec` is deprecated by Apple and may go.
+**This does not pass G2.** Not tried: a second machine, link-local and metadata addresses with a listener behind them, WebSocket, redirects and DNS changes, connections from the background, and the scored run of 249 cases. A named server is trusted: what it forwards is outside the wall, and its data is only reset by a command of the user. Everything on that port of this Mac is reachable by TCP. `sandbox-exec` is deprecated by Apple and may go.
 
 **Code from a server.** For a build that needs a development server, the plan below keeps findings *Not verified*, because the code can change. The preview gives verdicts, and says with each that the digest does not cover the code. That is what makes it possible to edit, and then replay a bug on the same APK.
+
+### Saved users in the preview
+
+The first form of [Storing it](#storing-it), the disk without memory, holds on this Mac: after a clean shutdown, a copy of the disk in another folder comes up signed in, and a token encrypted with an Android Keystore key can still be read. The ADB key has to move along, because a device that has started once accepts no other.
+
+1. **Window.** A visible emulator behind [the same wall](#the-network-wall). From the start of the app until Save, Probe asks the device for nothing: no screen, tree, log or model. The output of the emulator goes nowhere. A stand-in for `adb` keeps the emulator from opening a dialog about the wall.
+2. **Save** shuts the device down and starts its disk again without a window, twice, each time from the same copy. Both must be signed in. The second one then starts with cleared data. What both signed-in starts show and the cleared one does not is the sign of being signed in. Later at least a quarter of that has to be there, and nothing that only the cleared start showed. Of a screen with a password field, only the labels of the cleared start are read, never a field.
+3. **Storage.** The disk becomes one AES-256-GCM file with a key of its own. That key is encrypted with the Keychain key, bound to the user ID, like a web sign-in. While a device is in use, its disk and temporary files are in an encrypted volume whose passphrase only the running process knows.
+4. **Every start as the user** goes back to the saved disk, starts the emulator cold, proves the wall, installs the tested build as an update and looks for the signs. That takes about 40 s.
+5. **After each replay** the app starts once more and has to be signed in still. Otherwise there is no verdict: an ended sign-in can look like a bug, and like a corrected one.
+
+Refused: another package or signer, other local ports or another emulator version than when it was saved, an older build, a user that was removed even if the name is back, another account when renewing, a first screen that is the same signed in and out, and a sign-in that lasts for one start.
+
+**Differs from the plan.** The state is one encrypted file, not a disk image per user, and only the volume in use is an image. Findings of a user whose account is not checked can be verified, and say so. A newer build is installed over the state in every run, not only when a bug is compared.
+
+**Limits:**
+
+- Signing in works only through the named ports of this Mac, so no Google account and no identity provider on the internet.
+- The account text is hidden where a control shows it, in any case and with any spaces. Another spelling, or a name drawn in a picture, is recorded. Use test accounts.
+- A screen with other private text, or a password field, is still not read.
+- An app that shows its signed-in screen from its own memory passes as signed in until its server answers. Probe waits until the screen has rested for 6 s.
+- An AI tester cannot tap a control that says sign out or log out. Written steps can, and then get no verdict, because the user is gone.
+- About 900 MB per user. The clipboard of the Mac is shared with the emulator while its window is open.
+
+[try-sign-in.ts](../eval/android/sign-in/try-sign-in.ts) tries it with an ordinary app and a server on this Mac:
+
+| Two users of one app, a run each. One run of the script | Result |
+|---|---|
+| Bug behind the sign-in, found as Ana and replayed 3 times | Verified. The server saw only her, at all 7 starts |
+| Corrected build as Ben, installed over the build he signed in on | No bug. The server saw only him |
+| The same bug on the corrected build, 3 replays | No longer reproduces, as Ana |
+| The server forgets everybody | No verdict: *The saved sign-in no longer works* |
+| Passwords, tokens and addresses, looked for while a person signs in, during both runs and in the data of Probe | Nothing found. The encrypted volume and copies of the SDK and Java are left out. The Keychain is replaced by a fixed key |
+| Both users removed | No device left |
+
+With `--once` the server takes each token a single time, as RFC 9700 recommends. That sign-in is refused at Save, and nobody is saved. Through the command line, with the real Keychain, DeepSeek v4.1 Flash found the bug as Ana and it was verified in 1 of 1 replays.
+
+The whole script passed once with 3 replays. After the last changes to the driver it passed again with 1. Saving took about 100 s after the click, and a replay about 100 s.
+
+**This does not pass G5.** Not tried: a token that expires during a replay, a person instead of a script, crashes during a save, one-time codes, an identity provider in a browser, and the evidence rows of the gate.
 
 **Still open:** both Android Studio orders of G1, and G2 to G6.
 
@@ -77,6 +131,7 @@ Repeat the runs with a folder of fixtures from [build.ts](../fixtures/android/bu
 PROBE_ANDROID=1 node apps/desktop/test/visual/android-engine.mjs "$FIXTURES"     # browser UI, engine, emulator
 PROBE_ANDROID=1 node apps/desktop/test/visual/android-electron.mjs "$FIXTURES"   # the desktop app
 PROBE_ANDROID=1 node eval/android/network/try-wall.ts                             # the network wall, also with --offline
+PROBE_ANDROID=1 node eval/android/sign-in/try-sign-in.ts                          # saved users, also with --once
 PROBE_ANDROID=1 pnpm probe android "$FIXTURES/fixture-broken.apk" --journey fixtures/android/one-add.json
 ```
 

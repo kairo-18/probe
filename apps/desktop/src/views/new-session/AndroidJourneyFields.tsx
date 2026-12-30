@@ -15,6 +15,7 @@ import { FormSection } from './FormSection.tsx';
 const KINDS: { id: AndroidAction['kind']; label: string }[] = [
   { id: 'tap', label: 'Tap' },
   { id: 'type', label: 'Type' },
+  { id: 'hold', label: 'Hold' },
   { id: 'swipe', label: 'Swipe' },
   { id: 'back', label: 'Back' },
 ];
@@ -22,6 +23,7 @@ const DIRECTIONS = ['up', 'down', 'left', 'right'] as const;
 const BLANK_ACTIONS: Record<AndroidAction['kind'], AndroidAction> = {
   tap: { kind: 'tap', target: '' },
   type: { kind: 'type', target: '', text: '' },
+  hold: { kind: 'hold', target: '' },
   swipe: { kind: 'swipe', direction: 'up' },
   back: { kind: 'back' },
 };
@@ -128,10 +130,10 @@ function StepFields({ step, index, steps, isInvalid }: StepFieldsProps) {
         options={KINDS}
       />
       <span style={{ flex: '1 1 160px', minWidth: 0 }}>
-        {action.kind === 'tap' && (
+        {(action.kind === 'tap' || action.kind === 'hold') && (
           <input
             className="in m"
-            aria-label={`Control to tap in step ${number}`}
+            aria-label={`Control to ${action.kind} in step ${number}`}
             aria-invalid={isInvalid}
             value={action.target}
             maxLength={MAX_TEXT_LENGTH}
@@ -162,12 +164,23 @@ function StepFields({ step, index, steps, isInvalid }: StepFieldsProps) {
           </span>
         )}
         {action.kind === 'swipe' && (
-          <SegmentedControl
-            label={`Direction of step ${number}`}
-            value={action.direction}
-            onSelect={(direction) => change({ ...action, direction })}
-            options={DIRECTIONS.map((direction) => ({ id: direction, label: direction }))}
-          />
+          <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+            <SegmentedControl
+              label={`Direction of step ${number}`}
+              value={action.direction}
+              onSelect={(direction) => change({ ...action, direction })}
+              options={DIRECTIONS.map((direction) => ({ id: direction, label: direction }))}
+            />
+            <input
+              className="in m"
+              aria-label={`Row to swipe in step ${number}, if not the whole app`}
+              value={action.target ?? ''}
+              maxLength={MAX_TEXT_LENGTH}
+              onChange={(event) => change({ ...action, target: event.target.value || undefined })}
+              placeholder="Row, or empty for the app"
+              style={{ flex: '1 1 150px' }}
+            />
+          </span>
         )}
       </span>
       <span style={{ display: 'flex' }}>

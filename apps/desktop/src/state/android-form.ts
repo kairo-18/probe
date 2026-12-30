@@ -4,6 +4,7 @@ import {
   type AndroidFormValues,
   androidFormProblem,
   followsWrittenSteps,
+  listAndroidUsers,
   type JourneyStep,
   toAndroidLaunchInput,
 } from '../lib/android.ts';
@@ -25,7 +26,9 @@ const blankJourney = () => ({
 export const androidForm = createStore<AndroidFormValues>({
   apk: '',
   localPorts: '',
-  approach: 'journey',
+  resetCommand: '',
+  signInId: null,
+  approach: 'explore',
   instructions: '',
   maxMinutes: 10,
   ...blankJourney(),
@@ -41,7 +44,7 @@ const launchedInputs = new Map<string, AndroidLaunchInput>();
 
 export async function launchAndroidSession(): Promise<void> {
   if (form.get().launching) return;
-  const values = androidForm.get();
+  const values = withKnownUser(androidForm.get());
   const model = selectedModel(form.get());
   const problem = androidFormProblem(values, model);
   if (problem) {
@@ -60,6 +63,12 @@ export async function launchAndroidSession(): Promise<void> {
     form.set({ launching: false });
   }
 }
+
+/** The user can be removed elsewhere, and the form then shows nobody. */
+export const withKnownUser = (values: AndroidFormValues): AndroidFormValues =>
+  listAndroidUsers(data.get().projects).some(({ user }) => user.id === values.signInId)
+    ? values
+    : { ...values, signInId: null };
 
 const isAndroidOn = (): boolean => {
   const { androidEnabled } = data.get();
@@ -82,6 +91,8 @@ export function prepareAndroidRetry(session: SessionSummary): void {
   androidForm.set({
     apk: known?.apk ?? '',
     localPorts: (session.androidLocalPorts ?? []).join(', '),
+    resetCommand: session.androidResetCommand ?? '',
+    signInId: savedUserOf(session),
     approach: isJourney ? 'journey' : 'explore',
     instructions: isJourney ? '' : session.instructions,
     maxMinutes: Math.max(5, Math.min(60, session.maxMinutes)),
@@ -92,6 +103,12 @@ export function prepareAndroidRetry(session: SessionSummary): void {
     ...(known ? {} : { problem: { field: 'apk', message: missingText(isJourney && !journey) } }),
   });
   showView('new');
+}
+
+/** Null for one who was removed since: nobody else is the same user. */
+function savedUserOf({ androidUser, testers }: SessionSummary): string | null {
+  const signInId = androidUser && testers[0]?.signInId;
+  return listAndroidUsers(data.get().projects).some(({ user }) => user.id === signInId) ? signInId! : null;
 }
 
 /** A bug keeps the steps that led to it. */

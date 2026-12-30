@@ -8,6 +8,8 @@ export interface SessionOptions {
   mcpToken: string;
   title: string;
   signal: AbortSignal;
+  /** After this the harness repeats a request that got no answer. Absent = as long as the harness waits by itself. */
+  longestSilenceMs?: number;
   onUsage: (usage: Usage) => void;
   /** The model ended its turn. */
   onIdle: () => void;

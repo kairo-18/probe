@@ -12,6 +12,7 @@ import type {
   ViewportName,
 } from '@probe/contract';
 import { msToFirstVerifiedBug } from '../findings/first-verified-bug.ts';
+import { shellQuote } from '../shared/shell-quote.ts';
 import type { CliOptions } from './command-line.ts';
 import { type CommandContext, printOutput, toColumns } from './commands.ts';
 
@@ -33,7 +34,17 @@ export async function runSession(context: CommandContext, targetUrl?: string) {
 
 export async function runAndroid(context: CommandContext, apk: string) {
   const { rpc, options } = context;
-  const allowed = new Set(['journey', 'local-port', 'model', 'max-minutes', 'instructions', 'json', 'verify']);
+  const allowed = new Set([
+    'journey',
+    'local-port',
+    'model',
+    'max-minutes',
+    'instructions',
+    'json',
+    'verify',
+    'as',
+    'reset-command',
+  ]);
   if (Object.keys(options).some((key) => !allowed.has(key))) throw Error('Unsupported option for Android.');
   let journey;
   if (options.journey !== undefined) {
@@ -43,9 +54,12 @@ export async function runAndroid(context: CommandContext, apk: string) {
       throw Error('Choose a readable Android journey JSON file.');
     }
   }
+  const { signInId, localPorts } = await chooseAndroidUser(context);
   const { id } = await rpc('android.launch', {
     apk: resolve(apk),
-    localPorts: parsePorts(options['local-port']),
+    localPorts,
+    resetCommand: options['reset-command'] && startHere(options['reset-command']),
+    signInId,
     journey,
     modelRef: options.model,
     instructions: options.instructions ?? '',
@@ -57,6 +71,28 @@ export async function runAndroid(context: CommandContext, apk: string) {
     process.exitCode = session.findings.some((finding) => finding.verification === 'Verified') ? 1 : 2;
   else process.exitCode = session.review?.length ? 2 : 0;
 }
+
+/** The local ports of a saved user are known, so they can be left out. */
+async function chooseAndroidUser({ rpc, options }: CommandContext) {
+  const localPorts = parsePorts(options['local-port']);
+  if (options.as === undefined) return { localPorts };
+  const { projects } = await rpc('app.bootstrap', {});
+  const saved = projects.flatMap(({ name: app, signIns }) =>
+    signIns.filter(({ android }) => android).map((user) => ({ app, user })),
+  );
+  // The ID tells users of the same name apart, one for each app.
+  const matches = saved.filter(({ user }) => [user.id, user.name.toLowerCase()].includes(options.as!.toLowerCase()));
+  const [match] = matches;
+  if (!match) throw Error(`There is no saved Android user ${options.as}. Use probe sign-in <app.apk> first.`);
+  if (matches.length > 1) {
+    const choices = matches.map(({ app, user }) => `${user.id} (${app})`).join(', ');
+    throw Error(`Several apps have a user ${options.as}. Use --as with one of these: ${choices}`);
+  }
+  return { signInId: match.user.id, localPorts: localPorts ?? match.user.android?.localPorts };
+}
+
+/** The engine runs it elsewhere, but `./reset.sh` means this folder. */
+const startHere = (command: string) => `cd ${shellQuote(process.cwd())} || exit\n${command}`;
 
 /** `--local-port 3000,8081`, or the option twice. */
 export function parsePorts(values?: string[]) {

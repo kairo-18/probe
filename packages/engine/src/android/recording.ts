@@ -8,9 +8,13 @@ import type { AndroidScreen } from './device.ts';
 
 export function describeAction(action: AndroidAction) {
   if (action.kind === 'tap') return { verb: 'tap', target: action.target } as const;
+  if (action.kind === 'hold') return { verb: 'tap', target: action.target, detail: 'Held for a second' } as const;
   if (action.kind === 'type') return { verb: 'type', target: action.target, detail: action.text } as const;
   if (action.kind === 'back') return { verb: 'go back', target: 'Back' } as const;
-  return { verb: 'scroll to', target: 'Swipe ' + action.direction } as const;
+  return {
+    verb: 'scroll to',
+    target: `Swipe ${action.direction}${action.target ? ` on ${action.target}` : ''}`,
+  } as const;
 }
 
 interface Step {

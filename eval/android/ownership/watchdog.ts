@@ -4,8 +4,10 @@
 import { spawn } from 'node:child_process';
 import { link, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { stopOwned } from './processes.ts';
 import { type FolderIdentity, identifyFolder, isReportFile, isSameFolder } from './run-folder.ts';
+import { detachVolumes } from './private-volume.ts';
 import { waitUntil } from './wait-until.ts';
 
 export interface CleanupReport {
@@ -55,12 +57,26 @@ export async function cleanUp(identity: FolderIdentity, stop = stopOwned): Promi
     report.stopped = (await stop(identity.folder)).length === 0;
     // Again, because stopping takes a while.
     if (!report.stopped || !(await isSameFolder(identity))) return report;
-    await rm(identity.folder, { recursive: true, force: true, maxRetries: 5 });
+    // Their passphrase is gone with their owner. Deleting through a mounted one could fail half way.
+    await removeWithVolumes(identity.folder);
     report.removed = true;
   } catch {
     // Reported as what was not done. Whoever waits must hear about it at once.
   }
   return report;
+}
+
+/** One can still be mounting: macOS does that in a process of its own, which does not end with the owner. */
+async function removeWithVolumes(folder: string) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await detachVolumes(folder);
+      return await rm(folder, { recursive: true, force: true, maxRetries: 5 });
+    } catch (error) {
+      if (attempt === 5) throw error;
+    }
+    await sleep(1000);
+  }
 }
 
 /** Appears as a whole, and never replaces a file that is there. */
