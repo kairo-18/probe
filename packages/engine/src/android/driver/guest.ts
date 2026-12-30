@@ -11,9 +11,13 @@ import {
 import { startEmulator, waitForBoot } from '../../../../../eval/android/ownership/emulator.ts';
 import type { Side } from '../../../../../eval/android/ownership/side.ts';
 import { waitUntil } from '../../../../../eval/android/ownership/wait-until.ts';
+import type { AndroidSite } from '@probe/contract';
+import { type AppNetwork, OFFLINE } from '../app-network.ts';
 import { DeviceError } from './device-error.ts';
+import { type Gateway, openGateway } from './gateway.ts';
 import { insist } from './insist.ts';
 import { confineGuest, confineWindow, openWitnesses, proveWall, tryInShellOf } from './network-wall.ts';
+import { SiteList } from './site-list.ts';
 import { createWindowSdk } from './window-sdk.ts';
 
 const SHUTDOWN_TIMEOUT_MS = 60_000;
@@ -22,28 +26,37 @@ export interface GuestHooks {
   enterStep: (name: string) => void;
   /** The device ended without being asked to. */
   giveUp: (reason: DeviceError) => void;
+  /** The device used the internet. Each site is told once. */
+  onSite?: (site: AndroidSite) => void;
 }
 
 export class Guest {
   private readonly side: Side;
-  private readonly localPorts: number[];
+  private readonly network: AppNetwork;
+  private readonly sites: SiteList;
+  private gateway?: Gateway;
   private readonly hooks: GuestHooks;
   private emulator: ChildProcess | null = null;
   private hasServer = false;
 
-  constructor(side: Side, localPorts: number[], hooks: GuestHooks) {
+  constructor(side: Side, network: AppNetwork = OFFLINE, hooks: GuestHooks) {
     this.side = side;
-    this.localPorts = localPorts;
+    this.network = network;
+    this.sites = new SiteList((site) => hooks.onSite?.(site));
     this.hooks = hooks;
   }
 
   /** From the disk of the device as it is. */
   async start({ isVisible = false } = {}) {
-    const { side, localPorts, hooks } = this;
+    const { side, network, hooks } = this;
+    const { localPorts, hasInternet } = network;
     hooks.enterStep('starting the emulator');
     const witnesses = await openWitnesses(localPorts);
     try {
-      await this.boot([...localPorts, witnesses.allowed.port], isVisible);
+      const ports = [...localPorts, witnesses.allowed.port];
+      this.gateway?.close();
+      if (hasInternet) this.gateway = await openGateway({ localPorts: ports, onSite: (site) => this.sites.add(site) });
+      await this.boot(ports, isVisible);
       hooks.enterStep('checking the network limits');
       // A disk that was used without servers is still in airplane mode, where silence would prove nothing.
       await insist(() => runOnDevice(side, ['shell', 'cmd', 'connectivity', 'airplane-mode', 'disable']));
@@ -52,6 +65,11 @@ export class Guest {
       witnesses.closeOthers();
     }
     await this.connectServers();
+  }
+
+  /** Leaves out what Android itself connected to until now. */
+  startSiteList() {
+    this.sites.start();
   }
 
   /** As a person would, so that everything the app saved is on the disk. */
@@ -98,8 +116,10 @@ export class Guest {
       server.once('exit', () => hooks.giveUp(new DeviceError('The private ADB server ended')));
       this.hasServer = true;
     }
-    const wall = isVisible ? confineWindow(side, ports) : confineGuest(side, ports);
-    const emulator = startEmulator(side, wall, isVisible ? await createWindowSdk(side) : undefined);
+    const reach = { ports, gatewayPort: this.gateway?.port };
+    const wall = isVisible ? confineWindow(side, reach) : confineGuest(side, reach);
+    const windowSdk = isVisible ? await createWindowSdk(side) : undefined;
+    const emulator = startEmulator(side, wall, { windowSdk, proxyPort: reach.gatewayPort });
     this.emulator = emulator;
     emulator.once('exit', () => {
       if (this.emulator === emulator) hooks.giveUp(new DeviceError('The emulator ended'));
@@ -115,8 +135,9 @@ export class Guest {
 
   /** `localhost` in the app is the device itself. This is what React Native and others use to reach their server. */
   private async connectServers() {
-    if (this.localPorts.length === 0) return goOffline(this.side);
-    for (const port of this.localPorts) await runOnDevice(this.side, ['reverse', `tcp:${port}`, `tcp:${port}`]);
+    const { localPorts, hasInternet } = this.network;
+    if (localPorts.length === 0 && !hasInternet) return goOffline(this.side);
+    for (const port of localPorts) await runOnDevice(this.side, ['reverse', `tcp:${port}`, `tcp:${port}`]);
   }
 }
 
@@ -139,6 +160,10 @@ async function settleDevice(side: Side) {
   await removeScreenKeyboard(side);
   // Android would warn about a network without internet, over the app.
   await runOnDevice(side, ['shell', 'settings', 'put', 'global', 'captive_portal_mode', '0']);
+  // Android would try the router for encrypted names, which the wall refuses.
+  await runOnDevice(side, ['shell', 'settings', 'put', 'global', 'private_dns_mode', 'off']);
+  // It would download newer versions of itself and of Google's apps all the time. Without an account it is no use.
+  await runOnDevice(side, ['shell', 'pm', 'disable-user', '--user', '0', 'com.android.vending']);
   await closeErrorDialogs(side);
 }
 

@@ -31,6 +31,7 @@ export async function openAndroidSignIn(userName: string): Promise<void> {
     const project = await client().call('android.signIn.open', {
       apk: values.apk.trim(),
       ...(localPorts.length ? { localPorts } : {}),
+      ...(values.hasInternet ? { hasInternet: true } : {}),
       ...(userName ? { name: userName } : {}),
     });
     rememberProject(project);
@@ -61,10 +62,13 @@ function selectNewest(project: Project): void {
   if (saved) testAs(saved);
 }
 
-/** The ports belong to the user: the app would not find its server without them. */
+/** What the app reaches belongs to the user: it would not find its server otherwise. */
 export function testAs(user: AndroidUser['user'] | null): void {
   if (!user) editAndroidForm({ signInId: null });
-  else editAndroidForm({ signInId: user.id, localPorts: (user.android?.localPorts ?? []).join(', ') });
+  else {
+    const { localPorts = [], hasInternet = false } = user.android ?? {};
+    editAndroidForm({ signInId: user.id, localPorts: localPorts.join(', '), hasInternet });
+  }
 }
 
 export const cancelAndroidSignIn = (): Promise<void> => run(() => client().call('android.signIn.cancel', {}));

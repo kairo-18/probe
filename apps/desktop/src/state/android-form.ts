@@ -26,6 +26,7 @@ const blankJourney = () => ({
 export const androidForm = createStore<AndroidFormValues>({
   apk: '',
   localPorts: '',
+  hasInternet: false,
   resetCommand: '',
   signInId: null,
   approach: 'explore',
@@ -91,6 +92,7 @@ export function prepareAndroidRetry(session: SessionSummary): void {
   androidForm.set({
     apk: known?.apk ?? '',
     localPorts: (session.androidLocalPorts ?? []).join(', '),
+    hasInternet: !!session.androidHasInternet,
     resetCommand: session.androidResetCommand ?? '',
     signInId: savedUserOf(session),
     approach: isJourney ? 'journey' : 'explore',

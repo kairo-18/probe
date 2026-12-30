@@ -68,35 +68,6 @@ const NUMBERED_NAME = /^(.+) \[(\d{1,3}) of (\d{1,3})\]$/;
 export const numberName = (name: string, number: number, count: number) => `${name} [${number} of ${count}]`;
 export const withoutNumber = (target: string) => NUMBERED_NAME.exec(target)?.[1] ?? target;
 
-/**
- * For presence checks: what a person can see or hear. A resource id is neither. The words can be a part of a longer
- * text, such as "$311.88" in "Yearly cost: $311.88", but not of another word or amount.
- */
-export function controlsShowing(screen: AndroidScreen, shown: string) {
-  const words = toWordPattern(shown);
-  return screen.nodes.filter(
-    ({ box, text, description }) =>
-      box.w > 0 && box.h > 0 && [text, description].some((seen) => seen === shown || words.test(seen)),
-  );
-}
-
-/** "-$10.00", "5%", "2/5" and "$5" are other amounts than "$10.00" and "5". */
-function toWordPattern(shown: string) {
-  const startsWithNumber = /^\p{Sc}?\p{N}/u.test(shown);
-  const before = [
-    ...(/^[\p{L}\p{N}]/u.test(shown) ? [String.raw`[\p{L}\p{N}\p{M}_]`] : []),
-    ...(startsWithNumber ? [String.raw`[-−+]`, String.raw`\p{N}[.,:/]`] : []),
-    ...(/^\p{N}/u.test(shown) ? [String.raw`\p{Sc}`] : []),
-  ];
-  const after = [
-    ...(/[\p{L}\p{N}]$/u.test(shown) ? [String.raw`[\p{L}\p{N}\p{M}_]`] : []),
-    ...(/\p{N}$/u.test(shown) ? [String.raw`[.,:/]\p{N}`, String.raw`\s?%`] : []),
-  ];
-  const start = before.length ? `(?<!${before.join('|')})` : '';
-  const end = after.length ? `(?!${after.join('|')})` : '';
-  return new RegExp(start + RegExp.escape(shown) + end, 'u');
-}
-
 export function namesOf({ id, text, description }: AndroidNode) {
   const separator = id.indexOf(':id/');
   const shortId = separator < 0 ? id : id.slice(separator + ':id/'.length);

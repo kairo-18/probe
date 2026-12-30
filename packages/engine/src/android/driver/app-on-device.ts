@@ -14,6 +14,7 @@ import { returnToBaseline } from './device-disk.ts';
 import { APP_ENDED, AsksForPassword, DeviceError, NOT_SENT, ScreenNotReady, SIGN_IN_ENDED } from './device-error.ts';
 import { findTarget } from './find-target.ts';
 import type { PreparedDevice } from './prepare-device.ts';
+import { grantPermissions } from './permissions.ts';
 import { ScreenReader } from './screen-reader.ts';
 import { keepAppOnly, toJpeg } from './screen-picture.ts';
 import { type FirstScreen, isSignedIn } from './sign-in-signs.ts';
@@ -24,7 +25,7 @@ const run = promisify(execFile);
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 const COMMAND_TIMEOUT_MS = 30_000;
 /** For a screen that is loading or changing. Another app in front seldom goes by itself. */
-const [PATIENCE_MS, PATIENCE_ELSEWHERE_MS] = [12_000, 4000];
+const [PATIENCE_MS, PATIENCE_ONLINE_MS, PATIENCE_ELSEWHERE_MS] = [12_000, 25_000, 4000];
 const RETRY_MS = 500;
 const FIRST_SCREEN_TIMEOUT_MS = 45_000;
 /** A screen that never comes to rest is used as it is after this time. */
@@ -114,7 +115,8 @@ export class AppOnDevice {
   }
 
   async start() {
-    const { side, launcher } = this.device;
+    const { side, launcher, build } = this.device;
+    await grantPermissions(side, build.packageName);
     const launch = ['-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER'];
     // The name of a nested class holds a dollar sign, which the device's shell would replace.
     const started = await runOnDevice(side, ['shell', 'am', 'start', '-W', ...launch, '-n', `'${launcher}'`]);
@@ -277,7 +279,8 @@ export class AppOnDevice {
         return await look();
       } catch (error) {
         if (!(error instanceof ScreenNotReady)) throw error;
-        const patienceMs = error instanceof AppNotInFront ? PATIENCE_ELSEWHERE_MS : PATIENCE_MS;
+        const loadingMs = this.device.isOnline ? PATIENCE_ONLINE_MS : PATIENCE_MS;
+        const patienceMs = error instanceof AppNotInFront ? PATIENCE_ELSEWHERE_MS : loadingMs;
         if (Date.now() - startedAt >= patienceMs) throw await this.explainAbsence(error);
       }
       await sleep(RETRY_MS, undefined, { signal: work.signal });

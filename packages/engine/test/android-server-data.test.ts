@@ -7,7 +7,7 @@ import test, { type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { AndroidLaunchInput } from '@probe/contract';
 import type { OpenAndroidDevice } from '../src/android/device.ts';
-import { controlsShowing } from '../src/android/journey/find-control.ts';
+import { controlsShowing } from '../src/android/journey/shown-words.ts';
 import { isReworded } from '../src/android/journey/reworded.ts';
 import { digestStart } from '../src/android/journey/start-screen.ts';
 import { withServerReset } from '../src/android/server-reset.ts';

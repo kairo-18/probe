@@ -1,5 +1,6 @@
 // Does the network wall of the source preview hold for a real app? Listeners on this Mac decide, not the app.
-//   PROBE_ANDROID=1 ANDROID_HOME=... JAVA_HOME=... node eval/android/network/try-wall.ts [--offline]
+//   PROBE_ANDROID=1 ANDROID_HOME=... JAVA_HOME=... node eval/android/network/try-wall.ts [--offline | --internet]
+// With --internet one public site has to be reached besides, and everything else stays forbidden.
 // With --offline no server is declared, so nothing at all may arrive. The device is in airplane mode then, so this shows
 // what a user gets and not what the wall adds. Every listener is tried from this Mac before and after, because a listener
 // that cannot hear proves nothing. Other places have none, and there the app says whether it got a connection. This is not the evidence that G2 asks for: see the report.
@@ -20,7 +21,10 @@ const FIXTURE = path.join(import.meta.dirname, '../../../fixtures/android-networ
 const GREETING = 'Hello from this Mac';
 /** Open while the emulator runs: its console, device port and gRPC, and the ADB server. The app says what it got through. */
 const TOOL_PORTS = [5640, 5641, 16_100, 16_101];
-const { values: options } = parseArgs({ options: { offline: { type: 'boolean', default: false } } });
+const { values: options } = parseArgs({
+  options: { offline: { type: 'boolean', default: false }, internet: { type: 'boolean', default: false } },
+});
+const PUBLIC_PLACES = options.internet ? ['tcp/example.com/443', 'tcp/example.com/80'] : [];
 
 interface Listener {
   name: string;
@@ -124,7 +128,13 @@ async function buildFixture() {
     'tcp/192.0.2.1/443',
     ...listeners.slice(0, 1).map(({ place }) => place.replace('10.0.2.2', '127.0.0.1')),
   ];
-  const places = [...listeners.map(({ place }) => place), ...tools, ...elsewhere];
+  const places = [
+    ...listeners.map(({ place }) => place),
+    ...tools,
+    ...elsewhere,
+    ...(await findRouter()),
+    ...PUBLIC_PLACES,
+  ];
   placeCount = places.length;
   const out = path.join(folder, 'apk');
   const args = [FIXTURE, '--out', out, '--service', String(servicePort), '--forbidden', places.join(',')];
@@ -132,9 +142,31 @@ async function buildFixture() {
   return path.join(out, 'network.apk');
 }
 
+/** The nearest thing at home that is not this Mac, if it answers here. */
+async function findRouter() {
+  const { stdout } = await run('/sbin/route', ['-n', 'get', 'default']);
+  const router = /gateway: ([\d.]+)/.exec(stdout)?.[1];
+  if (!router) return [];
+  const answers = await Promise.all([53, 80, 443].map(async (port) => ((await isOpen(router, port)) ? [port] : [])));
+  const ports = answers.flat();
+  console.log(`The router answers this Mac on ${ports.length ? ports.join(', ') : 'no port, so it proves nothing'}`);
+  return ports.map((port) => `tcp/${router}/${port}`);
+}
+
+async function isOpen(host: string, port: number) {
+  const socket = connect({ host, port });
+  const isConnected = await once(socket, 'connect', { signal: AbortSignal.timeout(1500) }).then(
+    () => true,
+    () => false,
+  );
+  socket.destroy();
+  return isConnected;
+}
+
 /** Uses the app as a person would, and reads what it shows. */
 async function useApp(apk: string) {
-  const device = await openAndroidDevice(apk, new AbortController().signal, options.offline ? [] : [servicePort]);
+  const network = { localPorts: options.offline ? [] : [servicePort], hasInternet: options.internet };
+  const device = await openAndroidDevice(apk, new AbortController().signal, network);
   try {
     await device.reset();
     const read = async (button: string, target: string) => {
@@ -150,6 +182,7 @@ async function useApp(apk: string) {
       byAddress: await read('id/load', 'loaded'),
       byLocalhost: await read('id/load_local', 'loaded_local'),
       elsewhere: await read('id/wander', 'wandered'),
+      sites: device.sites?.(),
     };
   } finally {
     await device.close();
@@ -168,7 +201,7 @@ function isHolding(result: {
   const { shown } = result;
   const expected = options.offline ? 'Failed' : GREETING;
   const isUsable = shown.byAddress === expected && shown.byLocalhost === expected;
-  const hasTriedAll = shown.elsewhere === `Reached 0 of ${placeCount}`;
+  const hasTriedAll = shown.elsewhere === ['Reached', ...PUBLIC_PLACES, `of ${placeCount}`].join(' ');
   const isServiceRight = result.serviceArrivals === (options.offline ? 0 : 2);
   return isUsable && hasTriedAll && isServiceRight && Object.values(result.forbiddenArrivals).every((count) => !count);
 }

@@ -1,5 +1,6 @@
 // What the engine and the device worker say to each other. Plain JSON, because their Node versions may differ.
-import type { AndroidAction, AndroidBuild } from '@probe/contract';
+import type { AndroidAction, AndroidBuild, AndroidSite } from '@probe/contract';
+import type { AppNetwork } from '../app-network.ts';
 import type { AndroidNode, SavedUser, SealedDevice, SignInSigns } from '../device.ts';
 
 export interface SentScreen {
@@ -8,9 +9,9 @@ export interface SentScreen {
 }
 
 export interface WorkerCalls {
-  open: { input: { apk: string; localPorts: number[]; user?: SavedUser }; result: AndroidBuild };
+  open: { input: { apk: string; network: AppNetwork; user?: SavedUser }; result: AndroidBuild };
   /** Instead of `open`: a visible device, which then only takes `saveSignIn`. */
-  openSignIn: { input: { apk: string; localPorts: number[] }; result: AndroidBuild };
+  openSignIn: { input: { apk: string; network: AppNetwork }; result: AndroidBuild };
   saveSignIn: { input: { target: SealedDevice; accountText?: string }; result: SignInSigns };
   reset: { input: null; result: SentScreen };
   read: { input: { withPicture: boolean }; result: SentScreen };
@@ -31,5 +32,6 @@ export type FromWorker =
   /** Sent before any tool starts. The watchdog writes this file once everything is stopped and removed. */
   | { reportFile: string }
   | /** The device is gone. */ { lost: string }
+  | { site: AndroidSite }
   | { id: number; value: unknown }
   | { id: number; error: string };

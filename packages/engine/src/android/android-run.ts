@@ -1,5 +1,4 @@
 import { ZodError } from 'zod';
-import { isSignOut } from '../safety/sign-out-controls.ts';
 import { wrapUntrusted } from '../safety/untrusted-content.ts';
 import type {
   AndroidAction,
@@ -16,6 +15,7 @@ import type { SessionManagerOptions } from '../sessions/session-manager.ts';
 import { elapsedMs, setTesterStatus } from '../tester/tester-clock.ts';
 import { APP_ENDED, NOT_SENT } from './driver/device-error.ts';
 import { describeScreen } from './describe-screen.ts';
+import { guardFor } from './guarded-controls.ts';
 import type { AndroidDevice, AndroidNode, AndroidScreen } from './device.ts';
 import { asksForPresence, controlsNamed, findControl, namesOf, withoutNumber } from './journey/find-control.ts';
 import { AndroidRunner, isScroll } from './journey/run.ts';
@@ -145,8 +145,15 @@ export class AndroidRun {
       setTesterStatus(tester, status, status === 'done' ? 'Finished' : tester.statusReason || 'Stopped');
       session.bugCount = store.countOpenBugs(session.id);
       session.review = this.notes;
+      if (device.sites) session.androidSites = device.sites();
       store.saveSession(session);
     }
+  }
+
+  /** What the app shows can then come from elsewhere, and be another the next time. */
+  private get hasOutsideData() {
+    const { androidLocalPorts, androidHasInternet } = this.session;
+    return !!androidLocalPorts || !!androidHasInternet;
   }
 
   private markUnfinishedReplays() {
@@ -224,7 +231,7 @@ export class AndroidRun {
       journey,
       actual,
       verifyReplays ?? store.settings.verifyReplays,
-      { index, title: title && cleanText(title), start: this.session.androidLocalPorts && this.firstScreen },
+      { index, title: title && cleanText(title), start: this.hasOutsideData ? this.firstScreen : undefined },
     );
     store.saveNewFinding(finding);
     this.findingIds.push(finding.id);
@@ -237,7 +244,9 @@ export class AndroidRun {
     this.tester.now = 'Replaying the Android journey';
     store.saveSession(this.session);
     const finding = store.get('findings', id);
-    const result = await verifyAndroid(this.runner, finding, finding.replays.planned);
+    const result = await verifyAndroid(this.runner, finding, finding.replays.planned, {
+      guard: guardFor(this.session),
+    });
     this.signal.throwIfAborted();
     store.updateFinding(id, (current) => Object.assign(current, result));
   }
@@ -248,7 +257,7 @@ export class AndroidRun {
     let failed = false;
     this.harness = await harnesses.adapterFor(model.harness).start({
       model,
-      systemPrompt: androidPromptFor(!!session.androidUser),
+      systemPrompt: androidPromptFor({ isSignedIn: !!session.androidUser, hasInternet: !!session.androidHasInternet }),
       title: 'Probe ' + tester.name,
       signal,
       longestSilenceMs: LONGEST_SILENCE_MS,
@@ -349,26 +358,18 @@ export class AndroidRun {
       await this.openApp();
       return `These were ${MAX_ACTIONS} steps since the last start, and a bug found now could not be replayed. The app was started again with cleared data, and your last call was not done.\n${describeScreen(this.screen!)}`;
     }
-    if (name === 'tap' || name === 'hold') await this.pressWhileExploring(name, tap.parse(args).target);
-    else if (name === 'type') await this.perform({ kind: 'type', ...type.parse(args) });
+    if (name === 'tap' || name === 'hold') await this.performGuarded({ kind: name, ...tap.parse(args) });
+    else if (name === 'type') await this.performGuarded({ kind: 'type', ...type.parse(args) });
     else if (name === 'swipe') await this.perform({ kind: 'swipe', ...swipe.parse(args) });
     else if (name === 'back') await this.perform({ kind: 'back' });
     else if (name !== 'read_screen') throw Error('Unknown Android tool.');
     return describeScreen(this.screen!);
   }
 
-  /** Signing out can end the saved sign-in on the server too, and with it every replay. Written steps may do it. */
-  private async pressWhileExploring(kind: 'tap' | 'hold', target: string) {
-    const own = controlsNamed(this.screen!, target).flatMap(({ id, text, description }) => [
-      toWords(id),
-      text,
-      description,
-    ]);
-    // An icon without a name goes by the words beside it.
-    const names = [...own, target];
-    if (this.session.androidUser && names.some((controlName) => isSignOut(controlName)))
-      throw Error('Probe does not sign out, because the saved sign-in is used again.');
-    await this.perform({ kind, target });
+  /** Signing out, for example, can end the saved sign-in on the server too, and with it every replay. */
+  private async performGuarded(action: AndroidAction) {
+    guardFor(this.session)?.(action, this.screen!);
+    await this.perform(action);
   }
 
   private async checkWhileExploring(name: string, args: Record<string, unknown>) {
@@ -585,7 +586,6 @@ function explainFailure(error: unknown, reason: string) {
 }
 
 /** `id/sign_out` and `id/signOutButton` name what an icon does. */
-const toWords = (id: string) => id.replaceAll(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ');
 
 function describeMismatch(check: AndroidJourney['check'], actual: string) {
   return asksForPresence(check)

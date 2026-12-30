@@ -31,7 +31,7 @@ test(
   async (context) => {
     const [named, other, other6] = [await listen(context), await listen(context), await listen(context, '::1')];
     const { probe } = describeSides('/private/tmp/probe-wall-test', 0, 5640);
-    const wall = confineGuest(probe, [named.port]);
+    const wall = confineGuest(probe, { ports: [named.port] });
     const connect = (profile: string, host: string, port: number) =>
       spawnSync('/usr/bin/sandbox-exec', ['-p', profile, '/usr/bin/nc', '-zv', '-G', '2', host, String(port)], {
         encoding: 'utf8',
@@ -80,7 +80,7 @@ test(
       await sleep(50);
       return arrivals;
     };
-    assert.equal(await send(confineGuest(probe, [port])), 0);
+    assert.equal(await send(confineGuest(probe, { ports: [port] })), 0);
     assert.equal(await send('(version 1)(allow default)'), 1, 'without the wall it arrives');
   },
 );
@@ -157,8 +157,8 @@ test('a run and its comparisons get the same ports, and need the server to be th
     now += durationMs;
   });
   const opened: (number[] | undefined)[] = [];
-  const openAndroidDevice: OpenAndroidDevice = async (_apk, _signal, ports) => {
-    opened.push(ports);
+  const openAndroidDevice: OpenAndroidDevice = async (_apk, _signal, network) => {
+    opened.push(network?.localPorts);
     let count = 0;
     const node = { enabled: true, clickable: true, description: '', box: { x: 2, y: 4, w: 30, h: 12 } };
     const read = async () => ({ nodes: [{ ...node, id: 'a:id/add', text: String(count) }] });

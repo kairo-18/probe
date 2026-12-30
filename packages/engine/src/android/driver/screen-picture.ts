@@ -27,8 +27,9 @@ export function parseCapture(bytes: Buffer): Picture | null {
   return { width, height, channels: 4, pixels: Buffer.from(bytes.subarray(bytes.length - size)) };
 }
 
-/** `hidden` is painted over too. Null when it cannot be shown that the picture holds the app alone. */
+/** `hidden` is painted over too. Null when it cannot be shown that the picture holds the app alone, without that. */
 export function keepAppOnly(captures: Buffer[], front: Front, hidden: Box[] = []): Picture | null {
+  if (hidden.some(({ w, h }) => w <= 0 || h <= 0)) return null;
   const foreign = front.visible.filter(({ packageName }) => packageName !== front.focused.packageName);
   const [first, second] = captures.map(parseCapture);
   if (!first || !second || first.width !== second.width) return null;

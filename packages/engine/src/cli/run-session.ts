@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type {
+  AndroidSite,
   CustomTesterInput,
   LaunchInput,
   Project,
@@ -44,6 +45,7 @@ export async function runAndroid(context: CommandContext, apk: string) {
     'verify',
     'as',
     'reset-command',
+    'internet',
   ]);
   if (Object.keys(options).some((key) => !allowed.has(key))) throw Error('Unsupported option for Android.');
   let journey;
@@ -54,10 +56,11 @@ export async function runAndroid(context: CommandContext, apk: string) {
       throw Error('Choose a readable Android journey JSON file.');
     }
   }
-  const { signInId, localPorts } = await chooseAndroidUser(context);
+  const { signInId, localPorts, hasInternet } = await chooseAndroidUser(context);
   const { id } = await rpc('android.launch', {
     apk: resolve(apk),
     localPorts,
+    hasInternet,
     resetCommand: options['reset-command'] && startHere(options['reset-command']),
     signInId,
     journey,
@@ -72,10 +75,10 @@ export async function runAndroid(context: CommandContext, apk: string) {
   else process.exitCode = session.review?.length ? 2 : 0;
 }
 
-/** The local ports of a saved user are known, so they can be left out. */
+/** What the app of a saved user may reach is known, so it can be left out. */
 async function chooseAndroidUser({ rpc, options }: CommandContext) {
   const localPorts = parsePorts(options['local-port']);
-  if (options.as === undefined) return { localPorts };
+  if (options.as === undefined) return { localPorts, hasInternet: options.internet };
   const { projects } = await rpc('app.bootstrap', {});
   const saved = projects.flatMap(({ name: app, signIns }) =>
     signIns.filter(({ android }) => android).map((user) => ({ app, user })),
@@ -88,7 +91,12 @@ async function chooseAndroidUser({ rpc, options }: CommandContext) {
     const choices = matches.map(({ app, user }) => `${user.id} (${app})`).join(', ');
     throw Error(`Several apps have a user ${options.as}. Use --as with one of these: ${choices}`);
   }
-  return { signInId: match.user.id, localPorts: localPorts ?? match.user.android?.localPorts };
+  const { android } = match.user;
+  return {
+    signInId: match.user.id,
+    localPorts: localPorts ?? android?.localPorts,
+    hasInternet: options.internet ?? android?.hasInternet,
+  };
 }
 
 /** The engine runs it elsewhere, but `./reset.sh` means this folder. */
@@ -188,7 +196,7 @@ async function waitForResult({ rpc }: CommandContext, id: string) {
 }
 
 function describeResult(session: SessionDetail) {
-  const { id, endReason, events, testers, findings, review } = session;
+  const { id, endReason, events, testers, findings, review, androidSites } = session;
   return [
     `${id} ${endReason} ${events.length} steps`,
     describeFirstVerifiedBug(session),
@@ -197,9 +205,15 @@ function describeResult(session: SessionDetail) {
         `${tester.name}${tester.signInAs ? ' as ' + tester.signInAs : ''} ${tester.status} ${tester.statusReason || ''}`,
     ),
     ...findings.map((finding) => toColumns(finding.label, finding.verification, finding.title)),
+    ...(androidSites?.length
+      ? ['Sites, those of Google services on the emulator too:', ...androidSites.map(describeSite)]
+      : []),
     ...(review?.length ? ['What limited this run:', ...review.map((note) => '- ' + note.text)] : []),
   ];
 }
+
+const describeSite = ({ host, port, outcome }: AndroidSite) =>
+  `- ${host.includes(':') ? `[${host}]` : host}:${port}${outcome === 'reached' ? '' : ` ${outcome}`}`;
 
 function describeFirstVerifiedBug(session: SessionDetail) {
   const milliseconds = msToFirstVerifiedBug(session);

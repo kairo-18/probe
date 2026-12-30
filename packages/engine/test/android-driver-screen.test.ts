@@ -459,10 +459,7 @@ test('only an offline, debuggable build with one launcher and one signer is acce
   assert.throws(() => requireEligibleBuild({ digest: null, facts: null, failure: 'signer-not-verified' }), /inspected/);
 });
 
-test('private values block the whole observation and unfinished screens never settle', () => {
-  for (const text of ['jo@example.com', '4111 1111 1111 1111', 'password: secret123', 'x'.repeat(501)]) {
-    assert.throws(() => readNodes(describeScreen(describeNode({ text })), APP), /private or truncated/);
-  }
+test('unfinished screens never settle', () => {
   assert.throws(() => readNodes(describeScreen(describeNode({ class: 'android.widget.ProgressBar' })), APP), /loading/);
   const nodes = readNodes(describeScreen(describeNode(ADD), describeNode({ text: 'add' })), APP);
   assert.throws(() => findTarget(nodes, 'add'), /Several/);

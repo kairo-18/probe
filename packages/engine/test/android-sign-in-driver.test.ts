@@ -132,7 +132,6 @@ test('the account is hidden from controls and pictures, and nothing else is', ()
     `<node package="dev.app" password="false" enabled="true" clickable="false" resource-id="" ${values}/>`;
   const dump = `<?xml version="1.0"?><hierarchy rotation="0">${node('text="Signed in as ana@example.test" content-desc="" bounds="[0,10][200,60]"')}${node('text="Notes" content-desc="Of ana@example.test" bounds="[0,60][200,90]"')}${node('text="Add" content-desc="" bounds="[0,90][200,120]"')}</hierarchy>`;
   const elements = readElements(dump, 'dev.app');
-  assert.throws(() => toNodes(elements), /private/);
   const { nodes, hidden } = toNodes(elements, 'ana@example.test');
   assert.deepEqual(
     nodes.map(({ text, description }) => [text, description]),
@@ -147,7 +146,12 @@ test('the account is hidden from controls and pictures, and nothing else is', ()
     { x: 0, y: 60, w: 200, h: 30 },
   ]);
   assert.ok(listTexts(elements).includes('Of ana@example.test'));
-  assert.throws(() => toNodes(elements, 'ben@example.test'), /private/);
+  // An address of anybody else is hidden too, in the same places.
+  for (const other of [undefined, 'ben@example.test']) {
+    const about = toNodes(elements, other);
+    assert.doesNotMatch(JSON.stringify(about.nodes.map(({ text, description }) => [text, description])), /ana/);
+    assert.deepEqual(about.hidden, hidden);
+  }
 });
 
 test('an early command is tried again, and one that never works still fails', async () => {
@@ -171,7 +175,7 @@ test('the sign-in screen of an app without data gives its labels, never what a f
 
 test('a window has the same wall as every other device, and nothing more allowed', () => {
   const { probe } = describeSides('/private/tmp/probe-g1-run.abcdef', 0, 5640);
-  const [wall, window] = [confineGuest(probe, [3000]), confineWindow(probe, [3000])];
+  const [wall, window] = [confineGuest(probe, { ports: [3000] }), confineWindow(probe, { ports: [3000] })];
   assert.ok(window.startsWith(wall));
   assert.match(window.slice(wall.length), /^\n\(deny mach-lookup [^\n]*\)$/);
 });

@@ -42,6 +42,7 @@ async function saveAndroidSignIn(context: CommandContext, apk: string) {
   await rpc('android.signIn.open', {
     apk: resolve(apk),
     localPorts: parsePorts(options['local-port']),
+    hasInternet: options.internet,
     name: options.as,
   });
   const terminal = createInterface({ input: process.stdin, output: process.stderr });

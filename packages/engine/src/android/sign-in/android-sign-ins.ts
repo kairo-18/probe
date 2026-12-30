@@ -9,6 +9,7 @@ import type { ReadEncryptionKey } from '../../sign-in/encryption-key.ts';
 import type { Store } from '../../storage/store.ts';
 import type { OpenSignInDevice, SavedUser, SignInDevice, SignInSigns } from '../device.ts';
 import { findOrCreateAndroidProject } from '../android-project.ts';
+import { type AppNetwork, networkOf } from '../app-network.ts';
 
 export interface AndroidSignInsOptions {
   store: Store;
@@ -24,7 +25,7 @@ interface SavedSignIn {
 }
 
 interface OpenedWindow {
-  localPorts: number[];
+  network: AppNetwork;
   /** Who signs in. Absent = a new user without a name of its own. */
   userName?: string;
   cancellation: AbortController;
@@ -38,6 +39,7 @@ interface OpenedWindow {
 export interface SignInRequest {
   apk: string;
   localPorts?: number[];
+  hasInternet?: boolean;
   name?: string;
 }
 
@@ -57,14 +59,15 @@ export class AndroidSignIns {
    * `closed` settles when the emulator is gone. Nothing else may use Android before.
    * A cancel counts from now on, so also while `prepare` runs.
    */
-  openWindow({ apk, localPorts = [], name }: SignInRequest, prepare: () => Promise<void>) {
+  openWindow({ apk, name, ...request }: SignInRequest, prepare: () => Promise<void>) {
     const { shutdown, open, store } = this.options;
-    const window: OpenedWindow = { localPorts, userName: name, cancellation: new AbortController() };
+    const network = networkOf(request);
+    const window: OpenedWindow = { network, userName: name, cancellation: new AbortController() };
     this.current = window;
     const signal = AbortSignal.any([shutdown, window.cancellation.signal]);
     const opening = prepare().then(() => {
       signal.throwIfAborted();
-      return open(apk, signal, localPorts);
+      return open(apk, signal, network);
     });
     const opened = opening.then(async (device) => {
       try {
@@ -128,7 +131,12 @@ export class AndroidSignIns {
       id: known?.id ?? crypto.randomUUID(),
       name: known?.name ?? name,
       savedAt: Date.now(),
-      android: { localPorts: window.localPorts, isAccountChecked: !!account, buildDigest: device.build.digest },
+      android: {
+        localPorts: window.network.localPorts,
+        ...(window.network.hasInternet ? { hasInternet: true } : {}),
+        isAccountChecked: !!account,
+        buildDigest: device.build.digest,
+      },
     };
     const file = store.sealedDevicePath(user);
     await createPrivateFolder(path.dirname(file));
@@ -174,18 +182,14 @@ export class AndroidSignIns {
 
   // ---------- the saved users ----------
 
-  /** The state that a run as this user starts from. `localPorts` are those of the run. */
-  async open(userId: string, localPorts: number[] = []): Promise<{ user: SignInUser; state: SavedUser }> {
+  /** The state that a run as this user starts from. `network` is that of the run. */
+  async open(userId: string, network: AppNetwork): Promise<{ user: SignInUser; state: SavedUser }> {
     const { store, readKey } = this.options;
     const project = store.listProjects().find(({ signIns }) => signIns.some(({ id }) => id === userId));
     const user = project?.signIns.find(({ id }) => id === userId);
     if (!project || !user?.android)
       throw Error('The saved user was removed. One added later may be another account, so test again with that.');
-    const needed = user.android.localPorts;
-    if (!isSameSet(needed, localPorts))
-      throw Error(
-        `${user.name} was saved with ${needed.length ? `local ports ${needed.join(', ')}` : 'no local ports'}. Use the same, or sign in again.`,
-      );
+    requireSameNetwork(user.name, networkOf(user.android), network);
     const { dataKey, signs } = this.read(user, await readKey());
     const state = { file: store.sealedDevicePath(user), dataKey, owner: user.id, signs, appAddress: project.url };
     return { user, state };
@@ -199,6 +203,19 @@ export class AndroidSignIns {
       throw Error(`The saved sign-in of ${user.name} could not be read. Remove it and sign in again.`, { cause });
     }
   }
+}
+
+/** Otherwise the app could not reach the server that knows its sign-in, and would look signed out. */
+function requireSameNetwork(name: string, needed: AppNetwork, { localPorts, hasInternet }: AppNetwork) {
+  const saved = needed.localPorts;
+  if (!isSameSet(saved, localPorts))
+    throw Error(
+      `${name} was saved with ${saved.length ? `local ports ${saved.join(', ')}` : 'no local ports'}. Use the same, or sign in again.`,
+    );
+  if (needed.hasInternet !== hasInternet)
+    throw Error(
+      `${name} was saved ${needed.hasInternet ? 'with' : 'without'} internet. Switch it ${needed.hasInternet ? 'on' : 'off'}, or sign in again.`,
+    );
 }
 
 const isSameSet = (one: number[], other: number[]) =>
