@@ -40,7 +40,7 @@ export const androidTools: Record<string, ToolDefinition> = {
   },
   check_visible: {
     description:
-      'Check that a text which should be on the screen now is there, exactly as written, alone or within a longer text. Swipe to it first if it could be further down. If it is missing, that is reported as a bug under `title`, and the app starts again with cleared data.',
+      'Check that a text which should be on the screen now is there, exactly as written, alone or within a longer text. Swipe to it first if it could be further down. If it is missing, you are asked whether this is the right screen. Checked again, it is reported as a bug under `title`, and the app starts again with cleared data.',
     input: checkVisibleTool,
     acceptsRemark: false,
   },

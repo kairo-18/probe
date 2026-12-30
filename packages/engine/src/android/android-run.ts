@@ -15,7 +15,7 @@ import type { SessionManagerOptions } from '../sessions/session-manager.ts';
 import { elapsedMs, setTesterStatus } from '../tester/tester-clock.ts';
 import { NOT_SENT, isAppGone } from './driver/device-error.ts';
 import { describeScreen } from './describe-screen.ts';
-import { guardFor } from './guarded-controls.ts';
+import { ControlRefused, guardFor } from './guarded-controls.ts';
 import type { AndroidDevice, AndroidNode, AndroidScreen } from './device.ts';
 import { asksForPresence, controlsNamed, findControl, namesOf, withoutNumber } from './journey/find-control.ts';
 import { AndroidRunner, isScroll } from './journey/run.ts';
@@ -63,6 +63,10 @@ export class AndroidRun {
     string,
     { action: AndroidAction; count: number; event?: ProbeEvent; isButton: boolean }
   >();
+  /** Texts that were missing once. */
+  private readonly askedAgain = new Set<string>();
+  /** What Probe would not use, by the reason. */
+  private readonly refusals = new Map<string, string[]>();
   /** What a developer has to look at without a verdict. */
   private readonly notes: ReviewNote[] = [];
   /** What the tester is trying, until it is recorded. */
@@ -150,6 +154,7 @@ export class AndroidRun {
       setTesterStatus(tester, status, status === 'done' ? 'Finished' : tester.statusReason || 'Stopped');
       session.bugCount = store.countOpenBugs(session.id);
       this.noteDeadButtons();
+      this.noteRefusals();
       session.review = this.notes;
       if (device.sites) session.androidSites = device.sites();
       store.saveSession(session);
@@ -375,8 +380,34 @@ export class AndroidRun {
 
   /** Signing out, for example, can end the saved sign-in on the server too, and with it every replay. */
   private async performGuarded(action: AndroidAction) {
-    guardFor(this.session)?.(action, this.screen!);
+    try {
+      guardFor(this.session)?.(action, this.screen!);
+    } catch (error) {
+      // Otherwise nobody would know why a part of the instructions was left out.
+      if (error instanceof ControlRefused) this.rememberRefusal(error.message, targetOf(action)!);
+      throw error;
+    }
     await this.perform(action);
+  }
+
+  /**
+   * A text can be missing because the tester is on the wrong screen, and every replay would confirm that. Only somebody
+   * who knows what the screen is for can tell, so the tester has to say it twice.
+   */
+  private askAgain(text: string) {
+    this.askedAgain.add(text);
+    return `Nothing was recorded yet: ${JSON.stringify(text)} is not on this screen. Is this the screen that should show it? A home screen or menu often does not, and the app may have a screen of its own for it: then open that and check there. If this screen should show it, check it again now, and it is reported as a bug.\n${describeScreen(this.screen!)}`;
+  }
+
+  /** A tester often tries the same button by several names. */
+  private rememberRefusal(reason: string, target: string) {
+    const targets = this.refusals.get(reason) ?? [];
+    const isKnown = targets.some((other) => other.toLowerCase() === target.toLowerCase());
+    if (!isKnown) this.refusals.set(reason, [...targets, target]);
+  }
+
+  private noteRefusals() {
+    for (const [reason, targets] of this.refusals) this.note(`${reason} Not used: ${targets.slice(0, 5).join(', ')}.`);
   }
 
   private async checkWhileExploring(name: string, args: Record<string, unknown>) {
@@ -390,6 +421,7 @@ export class AndroidRun {
     const { matches } = this.runner.check(check);
     if (!matches && asksForPresence(check) && isReworded(this.screen!, check.target))
       return `Nothing was checked. All of these words are on the screen, but not as one text like this. Check one text exactly as read_screen shows it.\n${describeScreen(this.screen!)}`;
+    if (!matches && asksForPresence(check) && !this.askedAgain.has(check.target)) return this.askAgain(check.target);
     const isOnlyNoted = !!this.ignoredAction;
     const answer = await this.check(check, title);
     if (matches) return answer;

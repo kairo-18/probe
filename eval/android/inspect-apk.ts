@@ -132,9 +132,13 @@ export function readPermissionList(text: string) {
     });
 }
 
+/** Android gives the second one to every app that asks for the first. The list says so, and the manifest does not. */
+const IMPLIED = new Map([['android.permission.WRITE_EXTERNAL_STORAGE', 'android.permission.READ_EXTERNAL_STORAGE']]);
+
 /** The list leaves out uses-permission-sdk-23, so only the manifest shows those. Anything else has to match. */
 export function isSamePermissions(declared: Permission[], listed: string[]) {
   const all = new Set(declared.map(({ name }) => name));
   const expected = declared.filter(({ onlyFromSdk23 }) => !onlyFromSdk23).map(({ name }) => name);
-  return listed.every((name) => all.has(name)) && expected.every((name) => listed.includes(name));
+  const implied = new Set([...all].map((name) => IMPLIED.get(name)));
+  return listed.every((name) => all.has(name) || implied.has(name)) && expected.every((name) => listed.includes(name));
 }

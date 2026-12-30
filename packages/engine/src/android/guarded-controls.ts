@@ -6,7 +6,9 @@ import type { AndroidNode, AndroidScreen } from './device.ts';
 import { controlsNamed } from './journey/find-control.ts';
 import { isAround } from './journey/names-beside.ts';
 
-/** Throws for a control that is refused, by the names it has at that moment. */
+export class ControlRefused extends Error {}
+
+/** Throws ControlRefused by the names that the control has at that moment. */
 export type ControlGuard = (action: AndroidAction, screen: AndroidScreen) => void;
 
 export function guardFor(session: SessionSummary): ControlGuard | undefined {
@@ -24,9 +26,11 @@ export function guardFor(session: SessionSummary): ControlGuard | undefined {
           .flatMap(namesOf)
       : [action.target, ...controls.flatMap((control) => namesAround(control, screen))];
     if (androidUser && names.some((name) => isSignOut(name)))
-      throw Error('Probe does not sign out, because the saved sign-in is used again.');
+      throw new ControlRefused('Probe does not sign out, because the saved sign-in is used again.');
     if (androidHasInternet && names.some((name) => isForbiddenDestructiveControl(name, instructions)))
-      throw Error('Probe does not use controls that delete something online unless the instructions ask for it.');
+      throw new ControlRefused(
+        'Probe does not use controls that delete something online unless the instructions ask for it.',
+      );
   };
 }
 

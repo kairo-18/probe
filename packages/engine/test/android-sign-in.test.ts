@@ -300,6 +300,7 @@ test('a signed-in tester cannot sign out, but written steps can', async (context
   const [user] = (await signIn('Ana')).signIns;
   const explored = await run({ signInId: user!.id, journey: undefined, modelRef: SCRIPTED_MODEL_REF });
   assert.match(answers[0]!, /does not sign out/);
+  assert.match(explored.review![0]!.text, /^Probe does not sign out.* Not used: Log out\.$/);
   assert.deepEqual(
     explored.findings.map(({ steps }) => steps.length),
     [3],

@@ -109,7 +109,9 @@ test('one run types, reports several bugs and replays each from its own clean st
   const { session, calls } = await explore(context, async (call) => {
     await call('type', { target: 'id/title', text: 'Buy milk' });
     await call('tap', { target: 'Save' });
-    const reported = await call('check_visible', { text: 'Buy milk', title: 'A saved task has no title' });
+    const missing = { text: 'Buy milk', title: 'A saved task has no title' };
+    assert.match(await call('check_visible', missing), /Nothing was recorded yet.*Is this the screen/s);
+    const reported = await call('check_visible', missing);
     assert.match(reported, /recorded.*started again/s);
     assert.match(reported, /0 tasks/);
     await call('tap', { target: 'Save' });
@@ -195,6 +197,7 @@ test('a mismatch after an action without effect is noted, never reported as a bu
   const { session, calls } = await explore(context, async (call) => {
     await call('type', { target: 'id/title', text: 'Milk' });
     assert.match(await call('tap', { target: 'Decoration' }), /no visible effect/);
+    await call('check_visible', { text: 'Saved' });
     const answer = await call('check_visible', { text: 'Saved' });
     assert.match(answer, /cannot be replayed.*started again/s);
     // From the clean start on, bugs count again.
@@ -211,11 +214,23 @@ test('a mismatch after an action without effect is noted, never reported as a bu
   assert.equal(session.events.find(({ k }) => k === note!.at?.k)?.verb, 'check');
 });
 
+test('a text that is missing is only a bug once the tester says that it belongs there', async (context) => {
+  const { session } = await explore(context, async (call) => {
+    await call('tap', { target: 'Save' });
+    assert.match(await call('check_visible', { text: 'Profile of Ana' }), /Nothing was recorded yet/);
+    await call('check_text', { target: 'id/count', expected: '2 tasks' });
+    await call('finish');
+  });
+  assert.equal(session.findings.length, 0);
+  assert.deepEqual(session.review, []);
+});
+
 test('words of the tester in another order are no missing text', async (context) => {
   const { session } = await explore(context, async (call) => {
     await call('tap', { target: 'Save' });
     assert.match(await call('check_visible', { text: 'Tasks 2' }), /Nothing was checked.*another|not as one text/s);
-    assert.match(await call('check_visible', { text: '3 tasks' }), /recorded/);
+    await call('check_visible', { text: '3 tasks' });
+    assert.match(await call('check_visible', { text: '3 tasks' }), /Mismatch recorded/);
     await call('finish');
   });
   assert.deepEqual(
@@ -294,6 +309,7 @@ test('a message of the app reaches the tester only as untrusted text', async (co
 test('a dead first action does not hide the check that fails after it', async (context) => {
   const { session } = await explore(context, async (call) => {
     await call('tap', { target: 'Decoration' });
+    await call('check_visible', { text: 'Saved' });
     assert.match(await call('check_visible', { text: 'Saved' }), /cannot be replayed/);
     await call('finish');
   });

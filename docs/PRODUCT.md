@@ -82,11 +82,11 @@ Off unless Probe starts with `PROBE_ANDROID=1`, from a source checkout. It keeps
 | Sign-in | Someone signs in once in an emulator window, with a test account. Probe does not read, record or log that window. It then starts copies of the device to see that the sign-in lasts, and refuses one that works only once. Every start and every replay of a run as that user begins in the saved state. If the user names a text that shows the account, such as an email address, every start is checked for it, and recordings and models see `[account]` instead. Without one, Probe only checks that the app is signed in, and says so with each bug |
 | Steps | Tap, hold, type, swipe and back. A swipe goes over the app or one row. Typing replaces what the field holds |
 | Names | A control goes by its text, description or ID. One without any goes by what it stands beside, as in `checkbox beside Buy milk`, and several alike by number, as in `Edit [2 of 3]`, counted from the top |
-| Checks | The whole text of one control, or whether some words are on the screen, also within a longer text. Nothing else is judged |
+| Checks | The whole text of one control, or whether some words are on the screen, also within a longer text. Nothing else is judged. When words are missing, an AI tester is asked once whether this is the right screen, and only a second check reports it |
 | AI tester | Goes on after a mistake or a bug. The app starts again with cleared data after a bug, or when its state is unknown. Up to 5 bugs in a run |
 | Live, Replay, Findings | As for the web, with frames of the app alone. No map, console or requests |
 | Verification | Each bug is replayed from cleared data, without a model, and the result is watched for 20 s. A replay that gets stuck gives no verdict, and neither does one whose expected text was there before the last step |
-| What limited this run | Failed checks after a tap, typing or Back that changed nothing, which cannot be replayed, buttons that did nothing more than once, and crashes. With either, the CLI exits with 2 instead of 0 |
+| What limited this run | Failed checks after a tap, typing or Back that changed nothing, which cannot be replayed, buttons that did nothing more than once, controls that Probe would not use because they delete or sign out, and crashes. With either, the CLI exits with 2 instead of 0 |
 | **Compare another build** | Replays a bug on a rebuilt APK with the same package and signer. The recorded bug does not change |
 | Saved check | Keeps what the bug expected, and the last verdict with the digest of its build |
 
