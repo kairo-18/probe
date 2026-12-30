@@ -1,32 +1,34 @@
 // From an APK to a running emulator with the app installed. Private copies of the installed SDK and Java, a new AVD,
 // a private ADB server on its own port, and nothing downloaded. Refused builds never reach the emulator.
 import { constants } from 'node:fs';
-import { chmod, copyFile, mkdir, stat, statfs } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, stat, statfs, symlink } from 'node:fs/promises';
 import path from 'node:path';
 import type { AndroidBuild } from '@probe/contract';
 import { findAndroidTools } from '../../../../../eval/android/android-tools.ts';
 import { inspectApk } from '../../../../../eval/android/inspect-apk.ts';
-import {
-  askToConnect,
-  listsOnlyOwnDevice,
-  runAdb,
-  runOnDevice,
-  startServer,
-} from '../../../../../eval/android/ownership/adb-server.ts';
-import { IMAGE, createDevice, startEmulator, waitForBoot } from '../../../../../eval/android/ownership/emulator.ts';
+import { runAdb, runOnDevice } from '../../../../../eval/android/ownership/adb-server.ts';
+import { IMAGE, createDevice } from '../../../../../eval/android/ownership/emulator.ts';
 import { digestFiles } from '../../../../../eval/android/ownership/identity.ts';
 import { requireQuietHost } from '../../../../../eval/android/ownership/preflight.ts';
+import { createPrivateVolume } from '../../../../../eval/android/ownership/private-volume.ts';
 import { PROBE_TOOLS, cloneFolder, cloneJava, readVersion } from '../../../../../eval/android/ownership/setup.ts';
 import {
   type Side,
+  avdFolderOf,
   createFolders,
   describeSides,
   homeOf,
   portsOfSlot,
   sdkOf,
+  temporaryOf,
 } from '../../../../../eval/android/ownership/side.ts';
+import type { AppNetwork } from '../app-network.ts';
+import { androidAddress } from '../android-project.ts';
+import type { SavedUser } from '../device.ts';
+import { unsealBaseline } from './device-disk.ts';
 import { DeviceError } from './device-error.ts';
-import { confineGuest, openWitnesses, proveWall, tryInShellOf } from './network-wall.ts';
+import { Guest, type GuestHooks } from './guest.ts';
+import { buildScreenReader } from './screen-reader.ts';
 import { type EligibleBuild, requireEligibleBuild } from './eligible-build.ts';
 
 /** Outside 5554 to 5585, which every ADB server scans by itself. */
@@ -41,26 +43,34 @@ export interface PreparedDevice {
   side: Side;
   build: AndroidBuild;
   launcher: string;
+  guest: Guest;
+  /** What it shows can then take longer to arrive. */
+  isOnline: boolean;
+  /** The program that reads the screen, for the device. */
+  readerProgram: string;
+  /** Puts this build on the device again, over an older one of a saved user. */
+  update: () => Promise<void>;
 }
 
 interface DeviceInput {
   runFolder: string;
   apk: string;
-  localPorts: number[];
+  network: AppNetwork;
   sdk: string;
   javaHome: string;
+  user?: SavedUser;
+  /** For a person who signs in. */
+  isVisible?: boolean;
 }
 
-interface Hooks {
-  enterStep: (name: string) => void;
-  giveUp: (reason: DeviceError) => void;
+interface Hooks extends GuestHooks {
   /** Called once this Mac was found free of other Android tools. */
   watchForStrangers: () => void;
 }
 
 export async function prepareDevice(input: DeviceInput, hooks: Hooks): Promise<PreparedDevice> {
-  const { runFolder, localPorts } = input;
-  const side = describeSide(runFolder, localPorts);
+  const { runFolder, network, user, isVisible = false } = input;
+  const side = describeSide(runFolder, network.localPorts);
   hooks.enterStep('checking this Mac');
   await requireFreeSpace(runFolder);
   await requireQuietHost(runFolder, portsOfSlot(side));
@@ -68,23 +78,28 @@ export async function prepareDevice(input: DeviceInput, hooks: Hooks): Promise<P
   hooks.enterStep('inspecting the APK');
   const stagedApk = await stageApk(input.apk, runFolder);
   const build = await inspectBuild(stagedApk, input);
+  if (user) requireSameOrigin(user, build);
+  const readerProgram = await buildScreenReader(
+    runFolder,
+    path.join(runFolder, 'java'),
+    path.join(runFolder, 'tools', BUILD_TOOLS),
+  );
   hooks.enterStep('copying the emulator');
-  await copyDeviceTools(side, input.sdk);
-  hooks.enterStep('starting the emulator');
-  const witnesses = await openWitnesses(localPorts);
-  try {
-    await boot(side, confineGuest(side, [...localPorts, witnesses.allowed.port]), hooks.giveUp);
-    hooks.enterStep('checking the network limits');
-    await proveWall(tryInShellOf(side), witnesses);
-  } finally {
-    witnesses.closeOthers();
+  await copyDeviceTools(side, input.sdk, isVisible || !!user);
+  if (user) {
+    hooks.enterStep('opening the saved sign-in');
+    await unsealBaseline(side, user);
   }
-  await settleDevice(side);
-  await connectServers(side, localPorts);
+  const guest = new Guest(side, network, hooks);
+  await guest.start({ isVisible });
   hooks.enterStep('installing the app');
-  await install(side, stagedApk, build);
+  const update = () => install(side, stagedApk, build);
+  if (!user) await requireNewName(side, build);
+  await update();
+  if (!user) await guest.waitForGoogleServices();
+  guest.startSiteList();
   const { launcher, isTestOnly: _, ...identity } = build;
-  return { side, build: identity, launcher };
+  return { side, build: identity, launcher, guest, isOnline: network.hasInternet, readerProgram, update };
 }
 
 /** The setup that G1 measured, reaching no device but its own. Its ADB server also passes on the app's own servers. */
@@ -113,7 +128,7 @@ async function stageApk(apk: string, runFolder: string) {
   return stagedApk;
 }
 
-async function inspectBuild(stagedApk: string, { runFolder, localPorts, sdk, javaHome }: DeviceInput) {
+async function inspectBuild(stagedApk: string, { runFolder, network, sdk, javaHome }: DeviceInput) {
   const [tools, java, scratch] = ['tools', 'java', 'scratch'].map((name) => path.join(runFolder, name)) as [
     string,
     string,
@@ -123,7 +138,7 @@ async function inspectBuild(stagedApk: string, { runFolder, localPorts, sdk, jav
   await cloneJava(javaHome, java);
   for (const part of [BUILD_TOOLS, await findCommandLineTools(sdk)]) await clonePart(sdk, tools, part);
   const inspection = await inspectApk(stagedApk, await findAndroidTools(tools, java, scratch), scratch);
-  return requireEligibleBuild(inspection, localPorts.length > 0);
+  return requireEligibleBuild(inspection, network.localPorts.length > 0);
 }
 
 async function findCommandLineTools(sdk: string) {
@@ -142,10 +157,21 @@ async function clonePart(sdk: string, target: string, part: string) {
   await cloneFolder(path.join(sdk, part), path.join(target, part));
 }
 
-async function copyDeviceTools(side: Side, sdk: string) {
+/** `isPrivate`: somebody's sign-in will be on the disk. */
+async function copyDeviceTools(side: Side, sdk: string, isPrivate: boolean) {
   for (const [part, expected] of Object.entries(PINNED)) {
     const found = await readVersion(path.join(sdk, part));
     if (found !== expected) throw new DeviceError(`Needs ${part} ${expected}, found ${found ?? 'none'}`);
+  }
+  if (isPrivate) {
+    await mkdir(side.folder, { recursive: true, mode: 0o700 });
+    await createPrivateVolume(avdFolderOf(side));
+    // A crashed emulator would leave its memory in one of these.
+    for (const folder of [homeOf(side), temporaryOf(side)]) {
+      const inVolume = path.join(avdFolderOf(side), `private-${path.basename(folder)}`);
+      await mkdir(inVolume, { mode: 0o700 });
+      await symlink(inVolume, folder);
+    }
   }
   await createFolders(side);
   for (const part of Object.keys(PINNED)) await clonePart(sdk, sdkOf(side), part);
@@ -154,68 +180,31 @@ async function copyDeviceTools(side: Side, sdk: string) {
   await createDevice(side);
 }
 
-async function boot(side: Side, wall: string, giveUp: Hooks['giveUp']) {
-  const server = await startServer(side);
-  server.once('exit', () => giveUp(new DeviceError('The private ADB server ended')));
-  const emulator = startEmulator(side, wall);
-  emulator.once('exit', () => giveUp(new DeviceError('The emulator ended')));
-  const introduction = introduceEmulator(side);
-  try {
-    await waitForBoot(side, emulator);
-  } finally {
-    clearInterval(introduction);
-  }
-  if (!(await listsOnlyOwnDevice(side))) throw new DeviceError('The private ADB server lists another device');
-}
-
-/** An emulator tells its ADB server that it exists. The wall stops it, so Probe says it instead. */
-function introduceEmulator(side: Side) {
-  return setInterval(() => void askToConnect(side), 2000);
-}
-
-/** `localhost` in the app is the device itself. This is what React Native and others use to reach their server. */
-async function connectServers(side: Side, localPorts: number[]) {
-  if (localPorts.length === 0) return goOffline(side);
-  for (const port of localPorts) await runOnDevice(side, ['reverse', `tcp:${port}`, `tcp:${port}`]);
-}
-
-/** Awake, upright and without animations, which the screen reader would wait for. */
-async function settleDevice(side: Side) {
-  const settings = [
-    ['global', 'window_animation_scale', '0'],
-    ['global', 'transition_animation_scale', '0'],
-    ['global', 'animator_duration_scale', '0'],
-    ['system', 'accelerometer_rotation', '0'],
-  ];
-  for (const setting of settings) await runOnDevice(side, ['shell', 'settings', 'put', ...setting]);
-  await runOnDevice(side, ['shell', 'svc', 'power', 'stayon', 'true']);
-  await runOnDevice(side, ['shell', 'wm', 'dismiss-keyguard']);
-  await removeScreenKeyboard(side);
-  // Android would warn about a network without internet, over the app.
-  await runOnDevice(side, ['shell', 'settings', 'put', 'global', 'captive_portal_mode', '0']);
-}
-
-/** The app can then tell that it is offline, as it would on a phone. The wall does not depend on this. */
-async function goOffline(side: Side) {
-  await runOnDevice(side, ['shell', 'cmd', 'connectivity', 'airplane-mode', 'enable']);
-  const airplaneMode = await runOnDevice(side, ['shell', 'cmd', 'connectivity', 'airplane-mode']);
-  if (airplaneMode !== 'enabled') throw new DeviceError('The emulator did not go offline');
-}
-
-/** Probe types like a connected keyboard. The one on the screen would cover controls, and the picture of the app. */
-async function removeScreenKeyboard(side: Side) {
-  const names = await runOnDevice(side, ['shell', 'ime', 'list', '-a', '-s']);
-  const packages = new Set([...names.matchAll(/^([\w.]+)\//gm)].map(([, name]) => name!));
-  for (const name of packages) await runOnDevice(side, ['shell', 'pm', 'disable-user', '--user', '0', name]);
-}
-
-async function install(side: Side, stagedApk: string, { packageName, digest, isTestOnly }: EligibleBuild) {
+async function requireNewName(side: Side, { packageName }: EligibleBuild) {
   const packages = await runOnDevice(side, ['shell', 'pm', 'list', 'packages']);
   if (packages.split(/\r?\n/).includes(`package:${packageName}`)) {
     throw new DeviceError('This build has the name of an app that belongs to Android');
   }
+}
+
+/** Keeps the data of an older build, like an update on a phone. */
+async function install(side: Side, stagedApk: string, { digest, isTestOnly }: EligibleBuild) {
   if ((await digestFiles([stagedApk])) !== digest) throw new DeviceError('The private copy of the APK changed');
   // An incremental install would leave a helper process of ADB running.
-  const options = ['--no-incremental', ...(isTestOnly ? ['-t'] : [])];
-  await runOnDevice(side, ['install', ...options, stagedApk]);
+  const options = ['--no-incremental', '-r', ...(isTestOnly ? ['-t'] : [])];
+  await runOnDevice(side, ['install', ...options, stagedApk]).catch((error: { stderr?: unknown }) => {
+    if (!String(error.stderr).includes('INSTALL_FAILED_VERSION_DOWNGRADE')) throw error;
+    throw new DeviceError('This build is older than the one the user signed in on. Sign in again on this build');
+  });
+}
+
+/** The state of a device can only be read by the versions that wrote it. */
+export const TOOLS = Object.entries(PINNED).join(' ');
+
+/** Before the state of the user is opened. */
+function requireSameOrigin({ signs, appAddress }: SavedUser, build: EligibleBuild) {
+  if (appAddress !== androidAddress(build))
+    throw new DeviceError('The saved user belongs to another app, or to a build of another signer');
+  if (signs.tools !== TOOLS)
+    throw new DeviceError('This user was saved with another version of the emulator. Sign in again from New session');
 }

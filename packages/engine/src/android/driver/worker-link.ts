@@ -3,6 +3,7 @@ import { type ChildProcess, fork } from 'node:child_process';
 import { lstat, readFile, rm } from 'node:fs/promises';
 import { userInfo } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
+import type { AndroidSite } from '@probe/contract';
 import { DeviceError } from './device-error.ts';
 import type { FromWorker, ToWorker, WorkerCalls } from './messages.ts';
 
@@ -27,8 +28,10 @@ export class WorkerLink {
   private readonly pending = new Map<number, PendingCall>();
   private reportFile: string | null = null;
   private failure: Error | null = null;
+  private readonly over = Promise.withResolvers<void>();
   private closing: Promise<void> | null = null;
   private lastId = 0;
+  readonly sites: AndroidSite[] = [];
 
   constructor({ node, script, env, isDebugging }: WorkerProgram) {
     this.worker = fork(script, [], {
@@ -45,6 +48,11 @@ export class WorkerLink {
       };
       this.worker.once('exit', end).once('error', end);
     });
+  }
+
+  /** Resolves when no call can succeed any more. */
+  get ended() {
+    return this.over.promise;
   }
 
   call<Method extends keyof WorkerCalls>(
@@ -99,7 +107,8 @@ export class WorkerLink {
 
   private receive(message: FromWorker) {
     if ('reportFile' in message) this.reportFile = message.reportFile;
-    else if ('fatal' in message) this.fail(new DeviceError(message.fatal));
+    else if ('site' in message) this.sites.push(message.site);
+    else if ('lost' in message) this.close(new DeviceError(message.lost)).catch(() => {});
     else if ('error' in message) this.pending.get(message.id)?.reject(new DeviceError(message.error));
     else this.pending.get(message.id)?.resolve(message.value);
   }
@@ -107,6 +116,7 @@ export class WorkerLink {
   /** The first reason counts. Calls that are waiting, and all later ones, get it. */
   private fail(error: Error) {
     this.failure ??= error;
+    this.over.resolve();
     for (const { reject } of this.pending.values()) reject(this.failure);
   }
 }

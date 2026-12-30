@@ -61,6 +61,7 @@ try {
   const address = `?fresh&engine=${encodeURIComponent(engine.url)}&token=${engine.token}`;
   await page.goto(web.resolvedUrls.local[0] + address);
   await page.getByRole('button', { name: 'Android app, preview' }).click();
+  await page.getByRole('button', { name: 'Written steps' }).click();
   await page.getByLabel('APK path').fill(BROKEN_APK);
   await page.getByLabel('Control to tap in step 1').fill('id/add');
   await page.getByLabel('Control to read').fill('id/items');

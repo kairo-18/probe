@@ -1,4 +1,6 @@
 import type { HarnessId, HarnessInfo, ModelInfo, Settings } from '@probe/contract';
+import { listClaudeModels, startClaudeSession } from './claude-code.ts';
+import { listCodexModels, startCodexSession } from './codex.ts';
 import { findExecutable } from './executables.ts';
 import type { HarnessAdapter, HarnessSession, SessionOptions } from './harness-adapter.ts';
 import { readHarnessOutput } from './harness-process.ts';
@@ -7,20 +9,35 @@ import { listPiModels, startPiSession } from './pi.ts';
 
 interface HarnessDriver {
   id: HarnessId;
+  binary: string;
   label: string;
   listModels: (path: string, signal?: AbortSignal) => Promise<ModelInfo[]>;
   startSession: (path: string, options: SessionOptions) => Promise<HarnessSession>;
 }
 
 const drivers: HarnessDriver[] = [
-  { id: 'opencode', label: 'OpenCode', listModels: listOpenCodeModels, startSession: startOpenCodeSession },
-  { id: 'pi', label: 'PI', listModels: listPiModels, startSession: startPiSession },
+  {
+    id: 'opencode',
+    binary: 'opencode',
+    label: 'OpenCode',
+    listModels: listOpenCodeModels,
+    startSession: startOpenCodeSession,
+  },
+  { id: 'pi', binary: 'pi', label: 'PI', listModels: listPiModels, startSession: startPiSession },
+  {
+    id: 'claude-code',
+    binary: 'claude',
+    label: 'Claude Code',
+    listModels: listClaudeModels,
+    startSession: startClaudeSession,
+  },
+  { id: 'codex', binary: 'codex', label: 'Codex', listModels: listCodexModels, startSession: startCodexSession },
 ];
 
 /** An adapter for every harness Probe supports, installed or not. */
 export function createHarnessAdapters(paths: Settings['harnessPaths'], shutdown?: AbortSignal): HarnessAdapter[] {
   return drivers.map((driver) => {
-    const path = findExecutable(paths[driver.id] || driver.id);
+    const path = findExecutable(paths[driver.id] || driver.binary);
     return {
       id: driver.id,
       detect: () => detectHarness(driver, path, shutdown),

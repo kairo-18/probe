@@ -7,52 +7,73 @@
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import type { AndroidDevice, AndroidScreen, OpenAndroidDevice } from '../device.ts';
+import { OFFLINE } from '../app-network.ts';
+import type { AndroidDevice, AndroidScreen, OpenAndroidDevice, OpenSignInDevice, SavedUser } from '../device.ts';
 import { DeviceError } from './device-error.ts';
 import type { SentScreen } from './messages.ts';
 import { WorkerLink, type WorkerProgram } from './worker-link.ts';
 
 const OPEN_TIMEOUT_MS = 300_000;
 const RESET_TIMEOUT_MS = 240_000;
+/** Three starts, and one more when the window opens again. */
+const SAVE_TIMEOUT_MS = 900_000;
 const STEP_TIMEOUT_MS = 120_000;
 const STUDIO_JAVA = '/Applications/Android Studio.app/Contents/jbr/Contents/Home';
 
-export const openAndroidDevice: OpenAndroidDevice = async (apk, signal, localPorts) => {
+export const openAndroidDevice: OpenAndroidDevice = async (apk, signal, network, user) => {
   requireSupportedHost();
-  return openWith(describeWorker(), path.resolve(apk), signal, localPorts);
+  return openWith(describeWorker(), path.resolve(apk), signal, network, user);
 };
 
-let isInUse = false;
+export const openSignInDevice: OpenSignInDevice = async (apk, signal, network = OFFLINE) => {
+  requireSupportedHost();
+  const { link, close } = reserveLink(describeWorker(), signal);
+  const input = { apk: path.resolve(apk), network };
+  const build = await openOrClose(() => link.call('openSignIn', input, OPEN_TIMEOUT_MS), close);
+  return {
+    build,
+    closed: link.ended,
+    save: (target, accountText) => link.call('saveSignIn', { target, accountText }, SAVE_TIMEOUT_MS),
+    close,
+  };
+};
 
 /** Apart from openAndroidDevice so that tests can pass a worker that touches no device. */
 export async function openWith(
   program: WorkerProgram,
   apk: string,
   signal: AbortSignal,
-  localPorts: number[] = [],
+  network = OFFLINE,
+  user?: SavedUser,
 ): Promise<AndroidDevice> {
+  const { link, close } = reserveLink(program, signal);
+  const build = await openOrClose(() => link.call('open', { apk, network, user }, OPEN_TIMEOUT_MS), close);
+  return toDevice(link, build, close, { hasUser: !!user, hasInternet: network.hasInternet });
+}
+
+let isInUse = false;
+
+function reserveLink(program: WorkerProgram, signal: AbortSignal) {
   signal.throwIfAborted();
   if (isInUse) throw new DeviceError('Another Android session is still open. Probe runs one at a time');
+  const link = new WorkerLink(program);
   isInUse = true;
-  let link: WorkerLink;
-  try {
-    link = new WorkerLink(program);
-  } catch (error) {
-    isInUse = false;
-    throw error;
-  }
   const stopOnAbort = () => link.close(signal.reason as Error).catch(() => {}); // close() reports it to the caller
   signal.addEventListener('abort', stopOnAbort, { once: true });
-  const close = async () => {
+  const close = once(async () => {
     try {
       await link.close();
     } finally {
       signal.removeEventListener('abort', stopOnAbort);
       isInUse = false;
     }
-  };
+  });
+  return { link, close };
+}
+
+async function openOrClose<Opened>(open: () => Promise<Opened>, close: () => Promise<void>) {
   try {
-    return toDevice(link, await link.call('open', { apk, localPorts }, OPEN_TIMEOUT_MS), once(close));
+    return await open();
   } catch (error) {
     await close().catch((cleanupError: Error) => {
       throw new DeviceError(`${(error as Error).message}. ${cleanupError.message}`, { cause: error });
@@ -61,7 +82,15 @@ export async function openWith(
   }
 }
 
-function toDevice(link: WorkerLink, build: AndroidDevice['build'], close: () => Promise<void>): AndroidDevice {
+function toDevice(
+  link: WorkerLink,
+  build: AndroidDevice['build'],
+  close: () => Promise<void>,
+  { hasUser, hasInternet }: { hasUser: boolean; hasInternet: boolean },
+): AndroidDevice {
+  const confirmUser = async () => {
+    await link.call('confirmUser', null, RESET_TIMEOUT_MS);
+  };
   return {
     build,
     reset: async () => toScreen(await link.call('reset', null, RESET_TIMEOUT_MS)),
@@ -69,6 +98,14 @@ function toDevice(link: WorkerLink, build: AndroidDevice['build'], close: () => 
     act: async (action) => {
       await link.call('act', action, STEP_TIMEOUT_MS);
     },
+    stopApp: async () => {
+      await link.call('stopApp', null, STEP_TIMEOUT_MS);
+    },
+    pressBack: async () => {
+      await link.call('pressBack', null, STEP_TIMEOUT_MS);
+    },
+    ...(hasUser ? { confirmUser } : {}),
+    ...(hasInternet ? { sites: () => [...link.sites] } : {}),
     close,
   };
 }

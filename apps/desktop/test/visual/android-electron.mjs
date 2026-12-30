@@ -25,6 +25,7 @@ try {
   const page = await app.firstWindow();
   page.setDefaultTimeout(300_000);
   await page.getByRole('button', { name: 'Android app, preview' }).click();
+  await page.getByRole('button', { name: 'Written steps' }).click();
   await page.getByLabel('APK path').fill(join(fixtures, 'fixture-broken.apk'));
   await page.getByLabel('Control to tap in step 1').fill('id/add');
   await page.getByLabel('Control to read').fill('id/items');

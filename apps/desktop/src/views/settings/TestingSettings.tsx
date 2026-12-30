@@ -32,7 +32,7 @@ export function TestingSettings() {
       />
       <SwitchSetting
         title="Local addresses only"
-        description="Block testers from leaving localhost and private networks"
+        description="Block testers from leaving localhost and private networks. Android apps have their own switch in New session"
         setting="localOnly"
       />
       <SwitchSetting

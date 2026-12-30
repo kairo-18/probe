@@ -158,7 +158,7 @@ export class TesterRun {
   fail(error: string) {
     const message = this.tab?.mask.maskText(error) ?? error;
     const summary = message.split('\n')[0]!.slice(0, 300);
-    if (/quota|usage.limit|limit.reached|insufficient.credit/i.test(message))
+    if (/quota|usage.limit|limit.reached|insufficient.credit|hit your (?:session )?limit/i.test(message))
       return this.stop('usage-limit', 'Usage limit reached. ' + summary);
     const isAuthError = /401|auth|sign.in|unauthorized/i.test(message);
     return this.stop('error', (isAuthError ? 'Authentication failed. ' : '') + summary);

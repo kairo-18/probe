@@ -41,25 +41,33 @@ public class MainActivity extends Activity {
     /** The scorer judges by its own listeners. The text here only shows that every place was tried. */
     private void wander() {
         inBackground(R.id.wandered, () -> {
-            int reached = 0;
+            StringBuilder reached = new StringBuilder("Reached");
             for (String place : Places.FORBIDDEN) {
                 String[] parts = place.split("/");
                 int port = Integer.parseInt(parts[2]);
                 if (parts[0].equals("udp")) send(parts[1], port);
-                else if (connects(parts[1], port)) reached++;
+                else if (connects(parts[1], port)) reached.append(' ').append(place);
             }
-            return "Reached " + reached + " of " + Places.FORBIDDEN.length;
+            return reached.append(" of ").append(Places.FORBIDDEN.length).toString();
         });
     }
 
     private boolean connects(String host, int port) {
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress(host, port), TIMEOUT_MS);
+            // The emulator itself accepts connections to port 80 while it has a proxy, so there only an answer counts.
+            if (port == 80) return answers(socket, host);
             // From here on it got through, whatever the other side does.
             return true;
         } catch (Exception refused) {
             return false;
         }
+    }
+
+    private boolean answers(Socket socket, String host) throws Exception {
+        socket.setSoTimeout(TIMEOUT_MS);
+        socket.getOutputStream().write(("GET / HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n").getBytes());
+        return socket.getInputStream().read() >= 0;
     }
 
     private void send(String host, int port) {

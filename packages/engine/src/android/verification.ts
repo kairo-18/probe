@@ -1,5 +1,6 @@
 import type { AndroidAction, AndroidBuild, AndroidJourney, Finding, ProbeEvent, SessionSummary } from '@probe/contract';
 import { asksForPresence } from './journey/find-control.ts';
+import type { ControlGuard } from './guarded-controls.ts';
 import type { AndroidRunner } from './journey/run.ts';
 
 export function makeAndroidFinding(
@@ -8,12 +9,13 @@ export function makeAndroidFinding(
   journey: AndroidJourney,
   actual: string,
   planned: number,
-  { index = 1, title }: { index?: number; title?: string } = {},
+  { index = 1, title, start }: { index?: number; title?: string; start?: string } = {},
 ): Finding {
   const { check, actions } = journey;
   const tester = session.testers[0]!;
   return {
     android: journey,
+    ...(start ? { androidStart: start } : {}),
     id: event.findingId!,
     label: 'F' + index,
     sessionId: session.id,
@@ -36,11 +38,12 @@ export function makeAndroidFinding(
     expected: check.expected,
     actual,
     steps: [
-      'Open ' + event.path,
+      `Open ${event.path}${tester.signInAs ? ` signed in as ${tester.signInAs}` : ''}`,
       ...actions.map(describeStep),
       asksForPresence(check) ? `Look for “${check.expected}”` : 'Check ' + check.target,
     ],
-    evidence: [`${check.target}: ${actual}`, describeBuild('APK', session.android!)],
+    ...(tester.signInAs ? { signInAs: tester.signInAs } : {}),
+    evidence: [`${check.target}: ${actual}`, describeBuild('APK', session.android!), ...describeUser(session)],
     where: null,
     viewport: { w: tester.w, h: tester.h },
     screenshot: event.screenshot,
@@ -58,22 +61,46 @@ export function describeBuild(role: string, { digest, isCodeServed }: AndroidBui
   return `${role} SHA-256 ${digest}${gap}`;
 }
 
+/** What Probe knows about who was signed in. */
+function describeUser({ testers: [tester], android, androidUser }: SessionSummary) {
+  if (!androidUser) return [];
+  const confirmation = androidUser.isAccountChecked
+    ? 'every start showed the text that names the account'
+    : 'every start was signed in, but the account itself was not checked';
+  const update =
+    androidUser.buildDigest === android?.digest
+      ? ''
+      : `. The sign-in is from another build, SHA-256 ${androidUser.buildDigest}`;
+  return [`Signed in as ${tester?.signInAs}: ${confirmation}${update}`];
+}
+
 export function describeStep(action: AndroidAction) {
   switch (action.kind) {
     case 'tap':
       return 'Tap ' + action.target;
+    case 'hold':
+      return 'Hold ' + action.target;
     case 'type':
       return `Type “${action.text}” into ${action.target}`;
     case 'swipe':
-      return 'Swipe ' + action.direction;
+      return `Swipe ${action.direction}${action.target ? ` on ${action.target}` : ''}`;
     case 'back':
       return 'Go back';
   }
 }
 
-export async function verifyAndroid(runner: AndroidRunner, finding: Finding, planned: number) {
+/** Another build may start with another screen, so there the first screen says nothing about the data. */
+export async function verifyAndroid(
+  runner: AndroidRunner,
+  finding: Finding,
+  planned: number,
+  { isSameBuild = true, guard }: { isSameBuild?: boolean; guard?: ControlGuard } = {},
+) {
   if (!finding.android) throw Error('Choose an Android finding.');
-  const { reproduced, completed, note } = await runner.replay(finding.android, finding.actual, planned);
+  const { reproduced, completed, note } = await runner.replay(finding.android, finding.actual, planned, {
+    start: isSameBuild ? finding.androidStart : undefined,
+    guard,
+  });
   const wasVerified = finding.verification === 'Verified' || !!finding.wasVerified;
   const complete = completed === planned && !note;
   const verification = !complete

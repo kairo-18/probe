@@ -70,6 +70,7 @@ export function portsOfSlot(probe: Side) {
 export const serialOf = (side: Pick<Side, 'consolePort'>) => `emulator-${side.consolePort}`;
 export const sdkOf = (side: Side) => path.join(side.folder, 'sdk');
 export const homeOf = (side: Side) => path.join(side.folder, 'home');
+export const temporaryOf = (side: Side) => path.join(side.folder, 'tmp');
 export const avdFolderOf = (side: Side) => path.join(side.folder, 'avd');
 export const javaHomeOf = (side: Side) => path.join(side.folder, 'java');
 export const adbOf = (side: Side) => path.join(sdkOf(side), 'platform-tools', 'adb');
@@ -77,7 +78,7 @@ export const adbOf = (side: Side) => path.join(sdkOf(side), 'platform-tools', 'a
 /** Built from nothing, so no variable of the developer's shell gets through. */
 export function environmentOf(side: Side): NodeJS.ProcessEnv {
   const home = homeOf(side);
-  const temporary = path.join(side.folder, 'tmp');
+  const temporary = temporaryOf(side);
   return {
     PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
     LANG: 'en_US.UTF-8',
@@ -104,7 +105,7 @@ export function environmentOf(side: Side): NodeJS.ProcessEnv {
 }
 
 export async function createFolders(side: Side) {
-  for (const folder of [sdkOf(side), path.join(homeOf(side), '.android'), path.join(side.folder, 'tmp')]) {
+  for (const folder of [sdkOf(side), path.join(homeOf(side), '.android'), temporaryOf(side)]) {
     await mkdir(folder, { recursive: true, mode: 0o700 });
   }
   await mkdir(avdFolderOf(side), { recursive: true });

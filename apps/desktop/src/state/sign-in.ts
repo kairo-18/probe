@@ -85,7 +85,7 @@ async function run(action: () => Promise<unknown>): Promise<void> {
 }
 
 /** The engine also pushes the projects, but possibly after its answer. */
-function rememberProject(project: Project): void {
+export function rememberProject(project: Project): void {
   data.set(({ projects }) => ({
     projects: projects.some(({ id }) => id === project.id)
       ? projects.map((known) => (known.id === project.id ? project : known))

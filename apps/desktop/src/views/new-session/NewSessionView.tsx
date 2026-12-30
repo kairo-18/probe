@@ -79,9 +79,7 @@ function WebSessionForm() {
       }
     >
       {!model && harnessState !== 'loading' && (
-        <strong style={{ color: 'var(--warn)' }}>
-          Choose an available model in OpenCode or PI, below, to start testing.
-        </strong>
+        <strong style={{ color: 'var(--warn)' }}>Choose an available model below to start testing.</strong>
       )}
       <TargetFields formState={formState} />
       {!isDesktop && <SignInFields formState={formState} />}

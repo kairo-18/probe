@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { type AndroidTools, SignatureRejected } from '../android-tools.ts';
-import { inspectApk, readPermissionList, readSigners } from '../inspect-apk.ts';
+import { inspectApk, isSamePermissions, readPermissionList, readSigners } from '../inspect-apk.ts';
 import { MANIFEST, PERMISSIONS, SIGNER, SIGNERS, sampleTools } from './sample-apk.ts';
 
 test('reports facts about the bytes it digested, and leaves no copy behind', async (context) => {
@@ -141,3 +141,16 @@ async function sampleFile(context: TestContext) {
 function sha256(text: string) {
   return createHash('sha256').update(text).digest('hex');
 }
+
+test('reading storage comes with writing it, and nothing else comes by itself', () => {
+  const [read, write] = ['READ', 'WRITE'].map((kind) => `android.permission.${kind}_EXTERNAL_STORAGE`) as [
+    string,
+    string,
+  ];
+  const declare = (...names: string[]) => names.map((name) => ({ name, onlyFromSdk23: false, maxSdkVersion: 28 }));
+  assert.ok(isSamePermissions(declare(write), [write, read]));
+  assert.ok(isSamePermissions(declare(write), [write]));
+  assert.ok(!isSamePermissions(declare(read), [write, read]));
+  assert.ok(!isSamePermissions(declare('android.permission.CAMERA'), ['android.permission.CAMERA', read]));
+  assert.ok(!isSamePermissions(declare(write, read), [write]), 'what the manifest names has to be listed');
+});

@@ -98,9 +98,16 @@ function buildConfig(workDir: string, session?: SessionOptions) {
         ],
       },
     },
+    providers: session && limitSilence(session),
     plugins: session && [writeForgetPlugin(workDir)],
     mcp: probeServer && { servers: { probe: probeServer } },
   };
+}
+
+/** OpenCode waits for minutes, then tries again by itself. A model on this computer may be slow for good reason. */
+function limitSilence({ model: { providerId, billing }, longestSilenceMs }: SessionOptions) {
+  if (!longestSilenceMs || billing === 'local') return undefined;
+  return { [providerId]: { settings: { chunkTimeout: longestSilenceMs, headerTimeout: longestSilenceMs } } };
 }
 
 /** An OpenCode plugin that forgets old pages. OpenCode only loads plugins from a folder of their own. */

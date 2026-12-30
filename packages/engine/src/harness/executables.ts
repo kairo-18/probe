@@ -25,8 +25,8 @@ function isExecutable(path: string) {
 /** The coding agents that can receive a bug, with the path of those that are installed. */
 export function detectFixAgents(harnessPaths: Settings['harnessPaths']): FixAgentInfo[] {
   return [
-    { id: 'claude-code', label: 'Claude Code', path: findExecutable('claude') },
-    { id: 'codex', label: 'Codex', path: findExecutable('codex') },
+    { id: 'claude-code', label: 'Claude Code', path: findExecutable(harnessPaths['claude-code'] || 'claude') },
+    { id: 'codex', label: 'Codex', path: findExecutable(harnessPaths.codex || 'codex') },
     { id: 'opencode', label: 'OpenCode', path: findExecutable(harnessPaths.opencode || 'opencode') },
     { id: 'pi', label: 'PI', path: findExecutable(harnessPaths.pi || 'pi') },
   ];

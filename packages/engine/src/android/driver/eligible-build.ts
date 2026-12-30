@@ -39,9 +39,14 @@ export function requireEligibleBuild({ digest, facts, failure }: Inspection, has
   };
 }
 
-function requireLauncher([launcher, ...others]: Launcher[]) {
-  if (!launcher || others.length > 0) throw refusal('needs exactly one launcher activity');
-  refuseWhen(launcher.isEnabled !== true || launcher.isExported !== true, 'has a launcher that cannot be started');
+/** Many apps offer other icons. Each is a launcher of its own, switched off or leading to the same screen. */
+function requireLauncher(launchers: Launcher[]) {
+  const offered = launchers.filter(({ isEnabled }) => isEnabled !== false);
+  refuseWhen(launchers.length > 0 && offered.length === 0, 'has a launcher that cannot be started');
+  const screens = new Set(offered.map(({ component, aliasOf }) => aliasOf ?? component));
+  if (screens.size !== 1) throw refusal('needs exactly one launcher activity');
+  const launcher = offered.find(({ isEnabled, isExported }) => isEnabled === true && isExported === true);
+  if (!launcher) throw refusal('has a launcher that cannot be started');
   return launcher;
 }
 

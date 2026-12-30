@@ -1,4 +1,4 @@
-import type { OpenAndroidDevice } from '../android/device.ts';
+import type { OpenAndroidDevice, OpenSignInDevice } from '../android/device.ts';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { Browser } from 'playwright-core';
@@ -25,6 +25,7 @@ import { createRpc } from './rpc-handlers.ts';
 export interface EngineOptions {
   dataDir: string;
   openAndroidDevice?: OpenAndroidDevice;
+  openSignInDevice?: OpenSignInDevice;
   port?: number;
   /** Clients authenticate with this. Random when left out. */
   token?: string;
@@ -44,7 +45,8 @@ export function defaultDataDir() {
 
 /** Creates the engine's parts, connects them and starts serving. */
 export async function startEngine(options: EngineOptions) {
-  const { dataDir, verifyReplays, openAndroidDevice } = options;
+  const { dataDir, verifyReplays, openAndroidDevice, openSignInDevice } = options;
+  const readSignInKey = options.signIn?.readKey ?? createKeychainKeyReader(dataDir);
   const token = options.token || crypto.randomUUID();
   const shutdown = new AbortController();
 
@@ -59,54 +61,45 @@ export async function startEngine(options: EngineOptions) {
     (projectId) =>
       sessions.usesProject(projectId) || verifications.usesProject(projectId) || signIns.usesProject(projectId),
   );
-  const { getBrowser, openTarget } = targets;
   const services = { store, projectServers, shutdown: shutdown.signal };
-  const signIns = createSignIns(options, { ...services, getBrowser });
+  const signIns = createSignIns(options, { ...services, getBrowser: targets.getBrowser, readKey: readSignInKey });
   const verifications = new VerificationQueue({
     ...services,
     signIns,
-    openTarget,
+    openTarget: targets.openTarget,
     isSessionActive: (sessionId) => sessions.isActive(sessionId),
   });
   const sessions = new SessionManager({
     ...services,
     openAndroidDevice,
+    openSignInDevice,
+    readSignInKey,
     harnesses,
     signIns,
     verifyReplays,
     getEngineUrl: () => server.url,
-    openTarget,
+    openTarget: targets.openTarget,
     publishFrame: (testerId, jpeg) => liveClients.sendFrame(testerId, jpeg),
     publishAction: (sessionId, action) => liveClients.broadcast({ type: 'action', sessionId, action }),
     verifyFinding: (report) => verifications.verify(report),
   });
 
   const rpc = createRpc({ shutdown: shutdown.signal, dataDir, store, harnesses, sessions, signIns, verifications });
-  const server = await startHttpServer({
-    port: options.port ?? 0,
-    token,
-    store,
-    sessions,
+  const server = await startHttpServer({ port: options.port ?? 0, token, store, sessions, liveClients, callRpc: rpc });
+  const parts: ShutdownParts = {
+    shutdown,
     liveClients,
-    callRpc: rpc,
-  });
-
+    server,
+    sessions,
+    signIns,
+    targets,
+    verifications,
+    harnesses,
+    projectServers,
+    store,
+  };
   let closing: Promise<void> | undefined;
-  const close = () =>
-    (closing ??= shutdownEngine({
-      shutdown,
-      liveClients,
-      server,
-      sessions,
-      signIns,
-      targets,
-      verifications,
-      harnesses,
-      projectServers,
-      store,
-    }));
-
-  return { url: server.url, token, rpc, close };
+  return { url: server.url, token, rpc, close: () => (closing ??= shutdownEngine(parts)) };
 }
 
 interface ShutdownParts {
@@ -150,14 +143,12 @@ function createTargets(launchBrowser?: EngineOptions['launchBrowser']) {
   };
 }
 
-type SignInServices = Omit<SavedSignInsOptions, 'readKey' | 'openVisibleBrowser'>;
+type SignInServices = Omit<SavedSignInsOptions, 'openVisibleBrowser'>;
 
-function createSignIns({ dataDir, signIn }: EngineOptions, services: SignInServices) {
-  const access = signIn ?? {
-    readKey: createKeychainKeyReader(dataDir),
-    openVisibleBrowser: (url: string, signal: AbortSignal) => VisibleBrowser.open(url, signal),
-  };
-  return new SavedSignIns({ ...services, ...access });
+function createSignIns({ signIn }: EngineOptions, services: SignInServices) {
+  const openVisibleBrowser =
+    signIn?.openVisibleBrowser ?? ((url: string, signal: AbortSignal) => VisibleBrowser.open(url, signal));
+  return new SavedSignIns({ ...services, openVisibleBrowser });
 }
 
 export type Engine = Awaited<ReturnType<typeof startEngine>>;

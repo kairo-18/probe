@@ -13,21 +13,31 @@ import type {
 import type { HarnessSession } from '../harness/harness-adapter.ts';
 import type { SessionManagerOptions } from '../sessions/session-manager.ts';
 import { elapsedMs, setTesterStatus } from '../tester/tester-clock.ts';
-import { APP_ENDED, NOT_SENT } from './driver/device-error.ts';
+import { NOT_SENT, isAppGone } from './driver/device-error.ts';
 import { describeScreen } from './describe-screen.ts';
+import { ControlRefused, guardFor } from './guarded-controls.ts';
 import type { AndroidDevice, AndroidNode, AndroidScreen } from './device.ts';
-import { asksForPresence, controlsNamed, findControl, namesOf } from './journey/find-control.ts';
-import { AndroidRunner } from './journey/run.ts';
+import { asksForPresence, controlsNamed, findControl, namesOf, withoutNumber } from './journey/find-control.ts';
+import { AndroidRunner, isScroll } from './journey/run.ts';
+import { isReworded } from './journey/reworded.ts';
+import { digestStart } from './journey/start-screen.ts';
 import { isSameScreen } from './journey/screen-changes.ts';
 import { ChangedByItself, NoVisibleEffect, StillChanging } from './journey/unsettled.ts';
 import { checkTextTool, checkVisibleTool, cleanText, MAX_ACTIONS, swipe, tap, type } from './inputs.ts';
 import { createRecording, describeAction } from './recording.ts';
-import { androidPrompt, androidTools } from './tools.ts';
+import { androidPromptFor, androidTools } from './tools.ts';
 import { describeStep, makeAndroidFinding, verifyAndroid } from './verification.ts';
 
 /** Each one is replayed from a clean start, which takes minutes. */
 const MAX_FINDINGS = 5;
 const MAX_RESTARTS = 8;
+const STEPS_WITHOUT_CHECK = 12;
+/** Before a path gets too long to replay. */
+const LAST_STEPS = 12;
+/** A step needs a second or two of thought. One stuck request would otherwise take a third of the run. */
+const LONGEST_SILENCE_MS = 120_000;
+/** Of the time, for the checks that are still open. */
+const LAST_PART = 0.3;
 
 export class AndroidRun {
   readonly tester: Tester;
@@ -44,8 +54,20 @@ export class AndroidRun {
   private actions: AndroidAction[] = [];
   private readonly findingIds: string[] = [];
   private restarts = 0;
+  private firstScreen = '';
   /** An action without effect is not in the journey, so what follows from it cannot be replayed. */
   private ignoredAction?: AndroidAction;
+  /** It led out of the app, or to a screen that is not read, and Probe went back. */
+  private hasRetreated = false;
+  /** Buttons that did nothing each time, with how often and where. */
+  private readonly deadButtons = new Map<
+    string,
+    { action: AndroidAction; count: number; event?: ProbeEvent; isButton: boolean }
+  >();
+  /** Texts that were missing once. */
+  private readonly askedAgain = new Set<string>();
+  /** What Probe would not use, by the reason. */
+  private readonly refusals = new Map<string, string[]>();
   /** What a developer has to look at without a verdict. */
   private readonly notes: ReviewNote[] = [];
   /** What the tester is trying, until it is recorded. */
@@ -57,6 +79,10 @@ export class AndroidRun {
   private screen?: AndroidScreen;
   private pending?: Promise<string>;
   private checked = false;
+  private stepsSinceCheck = 0;
+  private isTimeAnnounced = false;
+  /** That the path since the last start is getting too long. */
+  private isEndAnnounced = false;
   private finished = false;
   private reason: SessionSummary['endReason'] = null;
   private done = Promise.resolve();
@@ -128,9 +154,18 @@ export class AndroidRun {
       const status = this.reason === 'completed' ? 'done' : this.reason === 'error' ? 'failed' : 'stopped';
       setTesterStatus(tester, status, status === 'done' ? 'Finished' : tester.statusReason || 'Stopped');
       session.bugCount = store.countOpenBugs(session.id);
+      this.noteDeadButtons();
+      this.noteRefusals();
       session.review = this.notes;
+      if (device.sites) session.androidSites = device.sites();
       store.saveSession(session);
     }
+  }
+
+  /** What the app shows can then come from elsewhere, and be another the next time. */
+  private get hasOutsideData() {
+    const { androidLocalPorts, androidHasInternet } = this.session;
+    return !!androidLocalPorts || !!androidHasInternet;
   }
 
   private markUnfinishedReplays() {
@@ -149,7 +184,10 @@ export class AndroidRun {
     const startedAt = Date.now();
     this.actions = [];
     this.ignoredAction = undefined;
+    this.hasRetreated = false;
+    this.isEndAnnounced = false;
     this.screen = await this.runner.reset();
+    this.firstScreen = digestStart(this.screen);
     await this.checkpoint();
     this.recording.save({ verb: 'open', target: this.session.android!.packageName, startedAt }, this.screen);
   }
@@ -159,11 +197,12 @@ export class AndroidRun {
     if (this.actions.length >= MAX_ACTIONS) throw Error('Android action limit reached.');
     const startedAt = Date.now();
     this.attempt = { action, startedAt };
-    const box = 'target' in action ? findControl(this.screen!, action.target).box : null;
+    const box = targetOf(action) ? findControl(this.screen!, targetOf(action)!).box : null;
     this.recording.announce(action, box ?? null);
     this.screen = await this.runner.act(action);
     await this.checkpoint();
     this.actions.push(action);
+    this.deadButtons.delete(JSON.stringify(action));
     this.attempt = undefined;
     this.recording.save({ ...describeAction(action), box, startedAt }, this.screen);
   }
@@ -189,11 +228,12 @@ export class AndroidRun {
       this.screen!,
     );
     this.checked = true;
+    this.stepsSinceCheck = 0;
     if (matches) return 'Expected text matched.';
     if (ignoredAction) {
-      const text = `${describeStep(ignoredAction)} changed nothing, and then ${describeMismatch(check, actual)}. Probe cannot replay this, so there is no verdict.`;
+      const text = `${describeStep(ignoredAction)} ${this.hasRetreated ? 'led to something that Probe does not read' : 'changed nothing'}, and then ${describeMismatch(check, actual)}. Probe cannot replay this, so there is no verdict.`;
       this.note(text, event);
-      return 'Mismatch noted, but not reported: an earlier action changed nothing, so it cannot be replayed. Try again without that action if the app allows it.';
+      return 'Mismatch noted, but not reported: an earlier action had no effect that a replay could check, so this cannot be replayed. Try again without that action if the app allows it.';
     }
     const { store, verifyReplays } = this.services;
     const journey = { actions: this.actions.slice(), check };
@@ -204,7 +244,7 @@ export class AndroidRun {
       journey,
       actual,
       verifyReplays ?? store.settings.verifyReplays,
-      { index, title: title && cleanText(title) },
+      { index, title: title && cleanText(title), start: this.hasOutsideData ? this.firstScreen : undefined },
     );
     store.saveNewFinding(finding);
     this.findingIds.push(finding.id);
@@ -217,7 +257,9 @@ export class AndroidRun {
     this.tester.now = 'Replaying the Android journey';
     store.saveSession(this.session);
     const finding = store.get('findings', id);
-    const result = await verifyAndroid(this.runner, finding, finding.replays.planned);
+    const result = await verifyAndroid(this.runner, finding, finding.replays.planned, {
+      guard: guardFor(this.session),
+    });
     this.signal.throwIfAborted();
     store.updateFinding(id, (current) => Object.assign(current, result));
   }
@@ -228,9 +270,10 @@ export class AndroidRun {
     let failed = false;
     this.harness = await harnesses.adapterFor(model.harness).start({
       model,
-      systemPrompt: androidPrompt,
+      systemPrompt: androidPromptFor({ isSignedIn: !!session.androidUser, hasInternet: !!session.androidHasInternet }),
       title: 'Probe ' + tester.name,
       signal,
+      longestSilenceMs: LONGEST_SILENCE_MS,
       mcpUrl: getEngineUrl() + '/mcp/' + this.mcpPathId,
       mcpToken: this.mcpToken,
       onUsage: (usage) => {
@@ -288,10 +331,31 @@ export class AndroidRun {
 
   private async useToolOrRecover(name: string, args: Record<string, unknown>) {
     try {
-      return await this.useTool(name, args);
+      const answer = await this.useTool(name, args);
+      return this.finished ? answer : answer + this.remind(name.startsWith('check_'));
     } catch (error) {
       return this.recover(error);
     }
+  }
+
+  /** A tester that only acts leaves nothing behind when its time is over. */
+  private remind(isCheck: boolean) {
+    if (!isCheck) this.stepsSinceCheck++;
+    const leftMs = this.session.maxMinutes * 60_000 - elapsedMs(this.tester);
+    if (!this.isTimeAnnounced && leftMs < this.session.maxMinutes * 60_000 * LAST_PART) {
+      this.isTimeAnnounced = true;
+      this.stepsSinceCheck = 0;
+      const minutes = Math.max(1, Math.round(leftMs / 60_000));
+      return `\nAbout ${minutes} min are left. Check the outcomes that are still open now, the most important first. Then finish.`;
+    }
+    if (this.actions.length >= MAX_ACTIONS - LAST_STEPS && !this.isEndAnnounced) {
+      this.isEndAnnounced = true;
+      this.stepsSinceCheck = 0;
+      return `\nAfter ${LAST_STEPS} more steps the app starts again, and what you built up is gone. Check now what should be true.`;
+    }
+    if (this.stepsSinceCheck < STEPS_WITHOUT_CHECK) return '';
+    this.stepsSinceCheck = 0;
+    return `\n${STEPS_WITHOUT_CHECK} steps without a check. If the instructions or the app promise something about this screen, check it now.`;
   }
 
   private async useTool(name: string, args: Record<string, unknown>) {
@@ -303,12 +367,48 @@ export class AndroidRun {
     // The app can have changed or ended while the tester was thinking.
     if (['read_screen', 'check_text', 'check_visible'].includes(name)) await this.runner.confirmScreen();
     if (name === 'check_text' || name === 'check_visible') return this.checkWhileExploring(name, args);
-    if (name === 'tap') await this.perform({ kind: 'tap', ...tap.parse(args) });
-    else if (name === 'type') await this.perform({ kind: 'type', ...type.parse(args) });
+    if (this.actions.length >= MAX_ACTIONS && name !== 'read_screen') {
+      await this.openApp();
+      return `These were ${MAX_ACTIONS} steps since the last start, and a bug found now could not be replayed. The app was started again with cleared data, and your last call was not done.\n${describeScreen(this.screen!)}`;
+    }
+    if (name === 'tap' || name === 'hold') await this.performGuarded({ kind: name, ...tap.parse(args) });
+    else if (name === 'type') await this.performGuarded({ kind: 'type', ...type.parse(args) });
     else if (name === 'swipe') await this.perform({ kind: 'swipe', ...swipe.parse(args) });
     else if (name === 'back') await this.perform({ kind: 'back' });
     else if (name !== 'read_screen') throw Error('Unknown Android tool.');
     return describeScreen(this.screen!);
+  }
+
+  /** Signing out, for example, can end the saved sign-in on the server too, and with it every replay. */
+  private async performGuarded(action: AndroidAction) {
+    try {
+      guardFor(this.session)?.(action, this.screen!);
+    } catch (error) {
+      // Otherwise nobody would know why a part of the instructions was left out.
+      if (error instanceof ControlRefused) this.rememberRefusal(error.message, targetOf(action)!);
+      throw error;
+    }
+    await this.perform(action);
+  }
+
+  /**
+   * A text can be missing because the tester is on the wrong screen, and every replay would confirm that. Only somebody
+   * who knows what the screen is for can tell, so the tester has to say it twice.
+   */
+  private askAgain(text: string) {
+    this.askedAgain.add(text);
+    return `Nothing was recorded yet: ${JSON.stringify(text)} is not on this screen. Is this the screen that should show it? A home screen or menu often does not, and the app may have a screen of its own for it: then open that and check there. If this screen should show it, check it again now, and it is reported as a bug.\n${describeScreen(this.screen!)}`;
+  }
+
+  /** A tester often tries the same button by several names. */
+  private rememberRefusal(reason: string, target: string) {
+    const targets = this.refusals.get(reason) ?? [];
+    const isKnown = targets.some((other) => other.toLowerCase() === target.toLowerCase());
+    if (!isKnown) this.refusals.set(reason, [...targets, target]);
+  }
+
+  private noteRefusals() {
+    for (const [reason, targets] of this.refusals) this.note(`${reason} Not used: ${targets.slice(0, 5).join(', ')}.`);
   }
 
   private async checkWhileExploring(name: string, args: Record<string, unknown>) {
@@ -320,6 +420,9 @@ export class AndroidRun {
     )
       return 'Nothing was checked. Name the control by its id or description, or use check_visible for a text.';
     const { matches } = this.runner.check(check);
+    if (!matches && asksForPresence(check) && isReworded(this.screen!, check.target))
+      return `Nothing was checked. All of these words are on the screen, but not as one text like this. Check one text exactly as read_screen shows it.\n${describeScreen(this.screen!)}`;
+    if (!matches && asksForPresence(check) && !this.askedAgain.has(check.target)) return this.askAgain(check.target);
     const isOnlyNoted = !!this.ignoredAction;
     const answer = await this.check(check, title);
     if (matches) return answer;
@@ -339,14 +442,57 @@ export class AndroidRun {
     const failedAction = this.attempt?.action;
     const event = this.recordFailure(reason);
     if (this.runner.isSettled) return `Nothing was done. ${reason}`;
+    if (error instanceof NoVisibleEffect) this.countDeadButton(failedAction, event);
     if (await this.canGoOn(error, failedAction))
       return `${explainFailure(error, reason)}\n${describeScreen(this.screen!)}`;
+    // Before an action that was never sent, the app went there by itself.
+    const wasSent = failedAction && !(error instanceof ChangedByItself);
+    if (wasSent && failedAction.kind !== 'back' && !isAppGone(reason)) {
+      const screen = await this.goBack();
+      if (screen) {
+        this.screen = screen;
+        this.ignoredAction = failedAction;
+        this.hasRetreated = true;
+        return `${explainFailure(error, reason)} Probe went back to the screen before, so leave that control alone. A failed check now starts the app again before it counts.\n${describeScreen(screen)}`;
+      }
+    }
     // Going back on the first screen leaves the app, as it should. A crash is another matter.
-    if (failedAction?.kind !== 'back' || reason.includes(APP_ENDED))
+    if (failedAction?.kind !== 'back' || isAppGone(reason))
       this.note(`Probe had to start the app again. ${reason}`, event);
     if (++this.restarts > MAX_RESTARTS) throw error;
     await this.openApp();
-    return `${explainFailure(error, reason)} The app was started again with cleared data, so earlier steps are gone.\n${describeScreen(this.screen!)}`;
+    const warning =
+      wasSent && targetOf(failedAction) ? ` Leave ${JSON.stringify(cleanText(targetOf(failedAction)!))} alone.` : '';
+    return `${explainFailure(error, reason)}${warning} The app was started again with cleared data, so earlier steps are gone.\n${describeScreen(this.screen!)}`;
+  }
+
+  /** Once can be chance. What is chosen already has nothing left to do. */
+  private countDeadButton(action?: AndroidAction, event?: ProbeEvent) {
+    if (action?.kind !== 'tap' && action?.kind !== 'hold') return;
+    const looksUsable = controlsNamed(this.screen!, action.target).some(
+      ({ clickable, isField, isSelected, isChecked }) => clickable && !isField && !isSelected && !isChecked,
+    );
+    const key = JSON.stringify(action);
+    const known = this.deadButtons.get(key) ?? { action, count: 0, event, isButton: false };
+    // Some frameworks describe a control in another way for a moment, and every press counts.
+    this.deadButtons.set(key, { ...known, count: known.count + 1, isButton: known.isButton || looksUsable });
+  }
+
+  private noteDeadButtons() {
+    for (const { action, count, event, isButton } of this.deadButtons.values()) {
+      const step = describeStep(action);
+      if (!isButton || count < 2 || this.notes.some(({ text }) => text.startsWith(`${step} changed nothing`))) continue;
+      this.note(`${step} changed nothing on the screen, ${count} times. See whether it should have.`, event);
+    }
+  }
+
+  private async goBack() {
+    try {
+      return await this.runner.retreat(this.screen!);
+    } catch {
+      this.signal.throwIfAborted();
+      return null;
+    }
   }
 
   /** True once the screen is known again, and so is how it came about. */
@@ -361,8 +507,11 @@ export class AndroidRun {
     if (error instanceof StillChanging && failedAction) this.actions.push(failedAction);
     if (error instanceof NoVisibleEffect) {
       // Only a swipe can be replayed without an effect: that is what it does at the end of a list.
-      if (failedAction?.kind === 'swipe') this.actions.push(failedAction);
-      else this.ignoredAction = failedAction;
+      if (failedAction && isScroll(failedAction)) this.actions.push(failedAction);
+      else {
+        this.ignoredAction = failedAction;
+        this.hasRetreated = false;
+      }
     }
     this.screen = screen;
     return true;
@@ -474,7 +623,12 @@ function toPresenceCheck(args: Record<string, unknown>) {
   return { target: text, expected: text, title };
 }
 
-const isNamedApartFromText = (node: AndroidNode, target: string) => namesOf({ ...node, text: '' }).includes(target);
+const isNamedApartFromText = (node: AndroidNode, target: string) =>
+  namesOf({ ...node, text: '', description: node.description === node.text ? '' : node.description }).includes(
+    withoutNumber(target),
+  );
+
+const targetOf = (action: AndroidAction) => ('target' in action ? action.target : undefined);
 
 /** Messages can quote the screen or a tool, so they are cleaned like any text from the app. */
 function describeFailure(error: unknown) {
@@ -491,6 +645,8 @@ function explainFailure(error: unknown, reason: string) {
   const passing = JSON.stringify(error.passing.map((text) => cleanText(text)));
   return `The action had no lasting visible effect. For a moment the screen showed:\n${wrapUntrusted(passing)}`;
 }
+
+/** `id/sign_out` and `id/signOutButton` name what an icon does. */
 
 function describeMismatch(check: AndroidJourney['check'], actual: string) {
   return asksForPresence(check)

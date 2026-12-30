@@ -13,6 +13,6 @@ function isSame(before: AndroidNode, after: AndroidNode) {
   );
 }
 
-function contentOf({ id, text, description, enabled, clickable }: AndroidNode) {
-  return JSON.stringify([id, text, description, enabled, clickable]);
+function contentOf({ id, text, description, enabled, clickable, isChecked, isSelected, hiddenText }: AndroidNode) {
+  return JSON.stringify([id, text, description, enabled, clickable, isChecked, isSelected, hiddenText]);
 }

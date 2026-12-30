@@ -188,8 +188,14 @@ test('Android dumpsys window parser resists window-title spoofing and view-tree 
 
   const xml = (text: string) =>
     `<?xml version='1.0' encoding='UTF-8' ?><hierarchy rotation="0"><node index="0" text="${text}" resource-id="" package="dev.probe.fixture" content-desc="" enabled="true" clickable="false" password="false" bounds="[0,0][100,100]"></node></hierarchy>`;
-  assert.throws(() => readNodes(xml('password:&#10;MySecret123'), 'dev.probe.fixture'), /private or truncated/);
-  assert.throws(() => readNodes(xml('password\u200b: MySecret123'), 'dev.probe.fixture'), /private or truncated/);
+  assert.throws(
+    () => readNodes(xml('password:&#10;MySecret123'), 'dev.probe.fixture'),
+    /password, a card number or a very long text/,
+  );
+  assert.throws(
+    () => readNodes(xml('password\u200b: MySecret123'), 'dev.probe.fixture'),
+    /password, a card number or a very long text/,
+  );
 });
 
 test('PrivateRuntimes rejects symlinked Info.plist and path-traversing CFBundleExecutable', async (context) => {
