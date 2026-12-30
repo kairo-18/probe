@@ -10,7 +10,7 @@
  */
 
 // ---------- enums ----------
-export type HarnessId = 'opencode' | 'pi'; // later: codex, claude-code, antigravity, direct-api, local
+export type HarnessId = 'opencode' | 'pi' | 'claude-code' | 'codex'; // later: antigravity, direct-api, local
 export type Strategy = 'exploratory' | 'functional' | 'edge-cases' | 'responsive';
 export type ViewportName = 'desktop' | 'tablet' | 'phone';
 export type TesterStatus = 'queued' | 'running' | 'paused' | 'done' | 'stopped' | 'failed';

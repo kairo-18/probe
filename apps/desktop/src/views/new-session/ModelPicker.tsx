@@ -28,13 +28,13 @@ export function ModelPicker({ formState }: { formState: FormState }) {
   if (!harnesses.length && harnessState === 'loading')
     return (
       <FormSection title="Model" field="model">
-        <div style={{ color: 'var(--tx2)', padding: '6px 0' }}>Looking for OpenCode and PI on this computer</div>
+        <div style={{ color: 'var(--tx2)', padding: '6px 0' }}>Looking for agent CLIs on this computer</div>
       </FormSection>
     );
   if (!harnesses.length)
     return (
       <FormSection title="Model" field="model">
-        <HarnessProblem isError text={harnessProblem || 'Probe could not look for OpenCode and PI.'} />
+        <HarnessProblem isError text={harnessProblem || 'Probe could not look for agent CLIs.'} />
       </FormSection>
     );
   if (harnesses.every((harness) => harness.status === 'not-found'))
@@ -52,9 +52,8 @@ export function ModelPicker({ formState }: { formState: FormState }) {
 
 const InstallHelp = () => (
   <>
-    Testers think through OpenCode or PI, using the account you already have there. Neither was found on your PATH.
-    Install one from <span className="m">opencode.ai</span> or <span className="m">pi.dev</span>, or tell Probe where it
-    is.
+    Testers think through OpenCode, PI, Claude Code or Codex, using the account you already have there. None was found
+    on your PATH. Install one of them, or tell Probe where it is.
   </>
 );
 
@@ -124,9 +123,13 @@ function harnessHelp({ id, label, status, detail }: HarnessInfo): string {
     case 'not-found':
       return label + ' was not found on your PATH. Install it, or point Probe to it in Settings.';
     case 'signed-out': {
-      const signIn =
-        id === 'opencode' ? 'Run “opencode auth login” in a terminal' : 'Start “pi” in a terminal and use /login';
-      return `${label} has no provider signed in. ${signIn}, then check again.`;
+      const signInByHarness: Record<HarnessInfo['id'], string> = {
+        opencode: 'Run “opencode auth login” in a terminal',
+        pi: 'Start “pi” in a terminal and use /login',
+        'claude-code': 'Run “claude auth login” in a terminal',
+        codex: 'Run “codex login” in a terminal',
+      };
+      return `${label} has no provider signed in. ${signInByHarness[id]}, then check again.`;
     }
     case 'error':
       return detail;

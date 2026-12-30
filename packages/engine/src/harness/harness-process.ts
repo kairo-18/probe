@@ -80,6 +80,16 @@ export async function readHarnessOutput(path: string, args: string[], options: C
 
 /** Only what a harness needs. Provider API keys in the user's environment must not reach it. */
 function harnessEnvironment(path: string): NodeJS.ProcessEnv {
-  const { HOME, PATH, LANG, TMPDIR, XDG_DATA_HOME } = process.env;
-  return { HOME, PATH: dirname(path) + ':' + PATH, LANG, TMPDIR, XDG_DATA_HOME };
+  const { HOME, PATH, LANG, TMPDIR, XDG_DATA_HOME, USER, LOGNAME, CODEX_HOME, CLAUDE_CONFIG_DIR } = process.env;
+  return {
+    HOME,
+    PATH: dirname(path) + ':' + PATH,
+    LANG,
+    TMPDIR,
+    XDG_DATA_HOME,
+    USER,
+    LOGNAME,
+    CODEX_HOME,
+    CLAUDE_CONFIG_DIR,
+  };
 }
