@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 const WARN_AT = 3;
 const REFUSE_AT = 5;
 
@@ -8,7 +10,8 @@ export class RepeatedActionGuard {
   /** Returns a warning for the tester, or ''. Throws when the action must not be tried again. */
   check(toolName: string, input: unknown, url: string, snapshot: string) {
     const snapshotWithoutRefs = snapshot.replace(/\[ref=(?:f\d+)?e\d+\]/g, '');
-    const key = JSON.stringify([toolName, input, url, snapshotWithoutRefs]);
+    const snapshotHash = createHash('sha256').update(snapshotWithoutRefs).digest('hex');
+    const key = JSON.stringify([toolName, input, url, snapshotHash]);
     const attempt = (this.attempts.get(key) ?? 0) + 1;
     this.attempts.set(key, attempt);
     if (attempt >= REFUSE_AT) throw Error('Repeated action refused. Choose a different test.');

@@ -114,13 +114,13 @@ export class AppOnDevice {
   }
 
   async stop() {
-    await runOnDevice(this.device.side, ['shell', 'am', 'force-stop', this.device.build.packageName]);
+    await runOnDevice(this.device.side, ['shell', 'am', 'force-stop', `'${this.device.build.packageName}'`]);
   }
 
   /** Clearing the data also ends the app and takes back its permissions. */
   async clearData() {
     const { side, build } = this.device;
-    const cleared = await runOnDevice(side, ['shell', 'pm', 'clear', build.packageName]);
+    const cleared = await runOnDevice(side, ['shell', 'pm', 'clear', `'${build.packageName}'`]);
     if (cleared !== 'Success') throw new DeviceError('Android could not clear the data of the app');
   }
 
@@ -264,7 +264,14 @@ export class AppOnDevice {
     const startedAt = Date.now();
     let previous = '';
     while (Date.now() - startedAt < FIRST_SCREEN_TIMEOUT_MS) {
-      const { nodes } = await this.observe(false);
+      let nodes: AndroidNode[];
+      try {
+        ({ nodes } = await this.observe(false));
+      } catch (error) {
+        if (!(error instanceof ScreenNotReady)) throw error;
+        await sleep(RETRY_MS, undefined, { signal: work.signal });
+        continue;
+      }
       const current = JSON.stringify(nodes);
       const isAtRest = current === previous || Date.now() - startedAt > REST_TIMEOUT_MS;
       if (nodes.length > 0 && isAtRest) return;
@@ -320,7 +327,7 @@ export class AppOnDevice {
   private async explainAbsence(error: ScreenNotReady) {
     if (!(error instanceof AppNotInFront)) return error;
     // pidof fails when it finds nothing, so the answer is made of words instead.
-    const command = `pidof ${this.device.build.packageName} >/dev/null && echo running || echo ended`;
+    const command = `pidof '${this.device.build.packageName}' >/dev/null && echo running || echo ended`;
     const state = await runOnDevice(this.device.side, ['shell', command]);
     if (state !== 'ended') return error;
     const { side, build } = this.device;

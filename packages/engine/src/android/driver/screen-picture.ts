@@ -33,8 +33,13 @@ export function keepAppOnly(captures: Buffer[], front: Front, hidden: Box[] = []
   const foreign = front.visible.filter(({ packageName }) => packageName !== front.focused.packageName);
   const [first, second] = captures.map(parseCapture);
   if (!first || !second || first.width !== second.width) return null;
+  const maxForeignPixels = first.width * first.height * MAX_FOREIGN_PART;
+  let foreignPixels = 0;
   for (const { box } of foreign) {
-    if (box.w * box.h > first.width * first.height * MAX_FOREIGN_PART) return null;
+    const clippedWidth = Math.max(0, Math.min(first.width, box.x + box.w) - Math.max(0, box.x));
+    const clippedHeight = Math.max(0, Math.min(first.height, box.y + box.h) - Math.max(0, box.y));
+    foreignPixels += clippedWidth * clippedHeight;
+    if (foreignPixels > maxForeignPixels) return null;
     paintOver(first, box);
     paintOver(second, box);
   }

@@ -28,6 +28,11 @@ function advancePlayback(now: number): void {
     return;
   }
   const end = getRecordingEnd();
+  if (!Number.isFinite(positionMs) || !Number.isFinite(end)) {
+    animationFrame = 0;
+    player.set({ positionMs: 0, playing: false });
+    return;
+  }
   const nextPosition = positionMs + Math.min(MAX_FRAME_MS, now - lastFrameAt) * speed;
   lastFrameAt = now;
   if (nextPosition >= end) {
@@ -56,4 +61,5 @@ export const togglePlay = (): void => {
   else play();
 };
 
-export const seek = (positionMs: number): void => player.set({ positionMs: Math.max(0, positionMs), playing: false });
+export const seek = (positionMs: number): void =>
+  player.set({ positionMs: Number.isFinite(positionMs) ? Math.max(0, positionMs) : 0, playing: false });

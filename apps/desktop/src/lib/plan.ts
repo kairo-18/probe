@@ -61,18 +61,21 @@ function userForTester(index: number, strategyCount: number, userCount: number):
   return (index + Math.floor(index / sharedTurn)) % userCount;
 }
 
+const shellQuote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
+
 /** Mock of the engine's command line. */
-export function planCommand(input: LaunchInput, target: string, modelRef: string): string {
+export function planCommand(input: LaunchInput, target: string, modelRef: string, isDesktop = false): string {
   const { testers, budgetUsd, maxMinutes, maxTokens, strategies, viewports, signInAs, customTesters } = input;
   const tokenLimit = maxTokens ? ' --max-tokens ' + maxTokens : '';
+  const targetPart = isDesktop ? '--electron ' + shellQuote(target) : shellQuote(target);
   return [
-    'probe run ' + target,
+    'probe run ' + targetPart,
     `--testers ${testers} --budget ${budgetUsd} --max-minutes ${maxMinutes}${tokenLimit}`,
     '--strategy ' + (strategies.join(',') || 'none'),
     '--viewport ' + (viewports.join(',') || 'none'),
-    ...(modelRef ? ['--model ' + modelRef] : []),
-    ...(signInAs?.length ? [`--as='${signInAs.join(',').replaceAll("'", "'\\''")}'`] : []),
-    ...(customTesters?.map((tester) => `--tester='${JSON.stringify(tester).replaceAll("'", "'\\''")}'`) ?? []),
+    ...(modelRef ? ['--model ' + shellQuote(modelRef)] : []),
+    ...(signInAs?.length ? [`--as=${shellQuote(signInAs.join(','))}`] : []),
+    ...(customTesters?.map((tester) => `--tester=${shellQuote(JSON.stringify(tester))}`) ?? []),
   ].join(' \\\n  ');
 }
 

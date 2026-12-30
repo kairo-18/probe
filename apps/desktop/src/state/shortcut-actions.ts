@@ -86,7 +86,8 @@ function showSessionView(view: SessionViewId): boolean {
 }
 
 function selectNextTester(): void {
-  const testerCount = currentSession()?.testers.length ?? 1;
+  const testerCount = currentSession()?.testers.length ?? 0;
+  if (!testerCount) return;
   ui.set((state) => ({
     testerIndex: (Math.min(state.testerIndex, testerCount - 1) + 1) % testerCount,
     pinnedStep: null,

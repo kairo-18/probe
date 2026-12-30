@@ -34,8 +34,17 @@ export async function findCoveringElement(element: PageElement) {
     (node) => {
       node.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
       const box = node.getBoundingClientRect();
-      const topmost = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-      return topmost && !node.contains(topmost) ? topmost.tagName.toLowerCase() + '.' + topmost.className : null;
+      const centerX = box.x + box.width / 2;
+      const centerY = box.y + box.height / 2;
+      let topmost = document.elementFromPoint(centerX, centerY);
+      while (topmost?.shadowRoot) {
+        const inner = topmost.shadowRoot.elementFromPoint(centerX, centerY);
+        if (!inner || inner === topmost) break;
+        topmost = inner;
+      }
+      if (!topmost || node.contains(topmost)) return null;
+      const classText = typeof topmost.className === 'string' ? topmost.className : topmost.getAttribute('class') || '';
+      return topmost.tagName.toLowerCase() + '.' + classText;
     },
     undefined,
     { timeout: 700 },

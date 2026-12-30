@@ -15,7 +15,12 @@ const target = z
   .refine((locator) => locator.role || locator.css, 'Specify role and name, or css');
 
 const elementText = z
-  .object({ type: z.literal('elementText'), target, equals: z.string().optional(), includes: shortText.optional() })
+  .object({
+    type: z.literal('elementText'),
+    target,
+    equals: z.string().max(1000).optional(),
+    includes: shortText.optional(),
+  })
   .refine((check) => check.includes || check.equals !== undefined);
 
 const elementCount = z

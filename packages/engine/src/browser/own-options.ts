@@ -29,27 +29,43 @@ export async function findOwnOptions(search: OptionSearch, wantedName: string): 
   const options = (await visibleOptions(frame).elementHandles()) as ElementHandle<Element>[];
   const named = frame.getByRole('option', { name: wantedName, exact: true });
   const matches = (await named.elementHandles()) as ElementHandle<Element>[];
-  const control = await findControl(search);
-  const found = await frame.evaluate(sortOutOptions, { control, options, matches });
-  if (!found.isListNamed && (hasOtherOptions || found.listCount > 1)) return null;
-  return found.own.map(({ index, ...states }) => ({
-    element: options[index]!,
-    locator: visibleOptions(frame).nth(index),
-    ...states,
-  }));
+  const { control, isFresh } = await findControl(search);
+  try {
+    const found = await frame.evaluate(sortOutOptions, { control, options, matches });
+    if (!found.isListNamed && (hasOtherOptions || found.listCount > 1)) {
+      await Promise.all(options.map((option) => option.dispose().catch(() => {})));
+      return null;
+    }
+    const keptIndexes = new Set(found.own.map(({ index }) => index));
+    await Promise.all(
+      options.filter((_, index) => !keptIndexes.has(index)).map((option) => option.dispose().catch(() => {})),
+    );
+    return found.own.map(({ index, ...states }) => ({
+      element: options[index]!,
+      locator: visibleOptions(frame).nth(index),
+      ...states,
+    }));
+  } finally {
+    await Promise.all(matches.map((match) => match.dispose().catch(() => {})));
+    if (isFresh) await control.dispose().catch(() => {});
+  }
 }
 
 /** True when the control is a list itself or says which one it has, also while that is not in the page yet. */
 export async function isListNamed(search: OptionSearch) {
-  const control = await findControl(search);
-  return (await search.frame.evaluate(sortOutOptions, { control, options: [], matches: [] })).isListNamed;
+  const { control, isFresh } = await findControl(search);
+  try {
+    return (await search.frame.evaluate(sortOutOptions, { control, options: [], matches: [] })).isListNamed;
+  } finally {
+    if (isFresh) await control.dispose().catch(() => {});
+  }
 }
 
 /** Looks it up again each time: a page can draw it anew with the name of its list. */
 async function findControl({ element, control }: OptionSearch) {
-  return (await element.count()) === 1
-    ? (((await element.elementHandle()) as ElementHandle<Element> | null) ?? control)
-    : control;
+  if ((await element.count()) !== 1) return { control, isFresh: false };
+  const fresh = (await element.elementHandle()) as ElementHandle<Element> | null;
+  return fresh ? { control: fresh, isFresh: true } : { control, isFresh: false };
 }
 
 interface FoundNodes {

@@ -52,6 +52,8 @@ export async function chooseOption(choice: OptionChoice) {
     await chooseCustomOption(choice, dropdown);
   } catch (error) {
     throw dropdown.wasClickedOpen ? new DropdownLeftOpenError(error, choice.target) : error;
+  } finally {
+    await dropdown.control.dispose().catch(() => {});
   }
 }
 
@@ -81,7 +83,30 @@ async function chooseNativeOption(choice: OptionChoice) {
   // Without the options chosen before, a select that takes several would drop them.
   const chosen = select.isMultiple ? select.options.filter(({ isSelected }) => isSelected) : [];
   // All three must still fit: the page can replace the options at any time.
-  await choice.element.selectOption([...chosen, match].map(({ index, value, label }) => ({ index, value, label })));
+  const targetSelect = await resolveNativeSelectLocator(choice.element);
+  await targetSelect.selectOption([...chosen, match].map(({ index, value, label }) => ({ index, value, label })));
+}
+
+async function resolveNativeSelectLocator(element: PageElement) {
+  const isLabel = await element.evaluate(
+    (node) => node instanceof HTMLLabelElement && node.control instanceof HTMLSelectElement,
+  );
+  if (!isLabel) return element;
+  const handle = await element.evaluateHandle((node) => (node as HTMLLabelElement).control as HTMLSelectElement);
+  const select = handle.asElement();
+  if (!select) {
+    await handle.dispose();
+    return element;
+  }
+  return {
+    selectOption: async (values: Parameters<PageElement['selectOption']>[0]) => {
+      try {
+        return await select.selectOption(values);
+      } finally {
+        await handle.dispose();
+      }
+    },
+  };
 }
 
 async function findNativeOption({ element, option, isReplay }: OptionChoice) {
@@ -124,21 +149,29 @@ async function openDropdown(choice: OptionChoice, kind: 'listbox' | 'open' | 'cl
   const { element } = choice;
   const control = (await element.elementHandle()) as ElementHandle<Element> | null;
   if (!control) throw Error('The control is gone.');
-  const frame = (await control.ownerFrame())!;
+  const frame = await control.ownerFrame();
+  if (!frame) {
+    await control.dispose().catch(() => {});
+    throw Error('The control is gone.');
+  }
   const dropdown: OpenDropdown = { frame, element, control, hasOtherOptions: false, wasClickedOpen: false };
   if (kind === 'listbox' || (await isNamedListOpen(dropdown, kind))) return dropdown;
 
   if (choice.mayBeOpening) await waitForOptions(frame);
   const optionsBefore = await visibleOptions(frame).elementHandles();
-  if (kind === 'open' && !optionsBefore.length) return dropdown;
-  await element.click();
-  if (kind === 'closed' || !optionsBefore.length)
-    return { ...dropdown, wasClickedOpen: true, hasOtherOptions: optionsBefore.length > 0 };
+  try {
+    if (kind === 'open' && !optionsBefore.length) return dropdown;
+    await element.click();
+    if (kind === 'closed' || !optionsBefore.length)
+      return { ...dropdown, wasClickedOpen: true, hasOtherOptions: optionsBefore.length > 0 };
 
-  // Whether these options were its own shows now: then the click has closed them.
-  const { isClosed, hasOtherOptions } = await observeClick(dropdown, optionsBefore);
-  if (isClosed) await element.click();
-  return { ...dropdown, wasClickedOpen: !isClosed, hasOtherOptions };
+    // Whether these options were its own shows now: then the click has closed them.
+    const { isClosed, hasOtherOptions } = await observeClick(dropdown, optionsBefore);
+    if (isClosed) await element.click();
+    return { ...dropdown, wasClickedOpen: !isClosed, hasOtherOptions };
+  } finally {
+    await disposeHandles(optionsBefore);
+  }
 }
 
 async function isNamedListOpen(dropdown: OpenDropdown, kind: 'open' | 'closed' | 'unknown') {
@@ -157,14 +190,18 @@ async function observeClick(dropdown: OpenDropdown, optionsBefore: ElementHandle
   const deadline = Date.now() + OPTIONS_APPEAR_MS;
   for (;;) {
     const options = await visibleOptions(frame).elementHandles();
-    const newCount = await frame.evaluate(
-      ({ now, before }) => now.filter((option) => !before.includes(option)).length,
-      { now: options, before: optionsBefore },
-    );
-    const leftCount = options.length - newCount;
-    const isOpen = newCount > 0 || (await isListNamed(dropdown));
-    if (isOpen || Date.now() >= deadline)
-      return { isClosed: !isOpen && leftCount < optionsBefore.length, hasOtherOptions: leftCount > 0 };
+    try {
+      const newCount = await frame.evaluate(
+        ({ now, before }) => now.filter((option) => !before.includes(option)).length,
+        { now: options, before: optionsBefore },
+      );
+      const leftCount = options.length - newCount;
+      const isOpen = newCount > 0 || (await isListNamed(dropdown));
+      if (isOpen || Date.now() >= deadline)
+        return { isClosed: !isOpen && leftCount < optionsBefore.length, hasOtherOptions: leftCount > 0 };
+    } finally {
+      await disposeHandles(options);
+    }
     await frame.waitForTimeout(POLL_INTERVAL_MS);
   }
 }
@@ -173,17 +210,21 @@ async function chooseCustomOption(choice: OptionChoice, dropdown: OpenDropdown) 
   const { option, assertAllowed } = choice;
   const options = await waitForOwnOption(choice, dropdown);
   if (!options) throw Error('The page does not say which list belongs to this control. Click the option by its ref.');
-  if (!options.length) throw Error('No options appeared. Read the page and choose from what opened.');
-  const [match, ...others] = options.filter(({ isMatch }) => isMatch);
-  if (!match) {
-    const names = await readOptionNames(options.map(({ locator }) => locator));
-    throw Error(describeMissingOption(choice, names, options.length));
+  try {
+    if (!options.length) throw Error('No options appeared. Read the page and choose from what opened.');
+    const [match, ...others] = options.filter(({ isMatch }) => isMatch);
+    if (!match) {
+      const names = await readOptionNames(options.map(({ locator }) => locator));
+      throw Error(describeMissingOption(choice, names, options.length));
+    }
+    if (others.length)
+      throw Error(`${others.length + 1} options are called "${option}". Click the right one by its ref.`);
+    if (await match.element.isDisabled()) throw Error(`Option "${option}" is disabled.`);
+    await assertAllowed(option, match.element);
+    if (!match.isChosen) await match.element.click();
+  } finally {
+    await disposeHandles(options.map(({ element }) => element));
   }
-  if (others.length)
-    throw Error(`${others.length + 1} options are called "${option}". Click the right one by its ref.`);
-  if (await match.element.isDisabled()) throw Error(`Option "${option}" is disabled.`);
-  await assertAllowed(option, match.element);
-  if (!match.isChosen) await match.element.click();
 }
 
 /** Waits until the option can be chosen, and looks the list up again each time: some pages add or name it late. */
@@ -197,8 +238,13 @@ async function waitForOwnOption({ option, isReplay }: OptionChoice, dropdown: Op
       Date.now() - startedAt >= LIST_LOADS_MS || (!isReplay && Date.now() - hadOptionsAt >= OPTIONS_APPEAR_MS);
     const match = options?.find(({ isMatch }) => isMatch);
     if (hasWaited || (match && !(await match.element.isDisabled()))) return options;
+    if (options) await disposeHandles(options.map(({ element }) => element));
     await dropdown.frame.waitForTimeout(POLL_INTERVAL_MS);
   }
+}
+
+async function disposeHandles(handles: ElementHandle[]) {
+  await Promise.all(handles.map((handle) => handle.dispose().catch(() => {})));
 }
 
 /** The names that `option` is compared with, which can differ from the text in view. */

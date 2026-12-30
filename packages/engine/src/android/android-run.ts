@@ -42,6 +42,7 @@ const LAST_PART = 0.3;
 export class AndroidRun {
   readonly tester: Tester;
   readonly session: SessionSummary;
+  readonly mcpPathId = crypto.randomUUID();
   readonly mcpToken = crypto.randomUUID();
   readonly tools = androidTools;
   private readonly services: SessionManagerOptions;
@@ -273,7 +274,7 @@ export class AndroidRun {
       title: 'Probe ' + tester.name,
       signal,
       longestSilenceMs: LONGEST_SILENCE_MS,
-      mcpUrl: getEngineUrl() + '/mcp/' + this.mcpToken,
+      mcpUrl: getEngineUrl() + '/mcp/' + this.mcpPathId,
       mcpToken: this.mcpToken,
       onUsage: (usage) => {
         if (!signal.aborted) {

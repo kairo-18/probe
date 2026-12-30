@@ -1,4 +1,14 @@
-import { clipboard, dialog, ipcMain, Notification, shell, type OpenDialogOptions } from 'electron';
+import {
+  clipboard,
+  dialog,
+  ipcMain,
+  Notification,
+  shell,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+  type OpenDialogOptions,
+} from 'electron';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { EngineProcess } from './engine-process.ts';
 import type { MainWindow } from './main-window.ts';
@@ -10,18 +20,43 @@ interface NotificationRequest {
   sessionId?: unknown;
 }
 
-/** Answers what preload.ts exposes to the page. The page is not trusted: every argument is checked. */
+/** Answers what preload.ts exposes to the page. The page is not trusted: every sender and argument is checked. */
 export function registerIpcHandlers(engine: EngineProcess, mainWindow: MainWindow): void {
-  ipcMain.handle('engine', () => engine.address);
-  ipcMain.handle('choose-folder', () => choosePath(mainWindow, { properties: ['openDirectory', 'createDirectory'] }));
-  ipcMain.handle('choose-file', () => choosePath(mainWindow, { properties: ['openFile', 'showHiddenFiles'] }));
-  ipcMain.handle('choose-app', () => choosePath(mainWindow, { properties: ['openDirectory', 'openFile'] }));
-  ipcMain.handle('choose-apk', () => chooseApk(mainWindow));
-  ipcMain.handle('copy', (_event, text: unknown) => clipboard.writeText(String(text)));
-  ipcMain.handle('reveal', (_event, target: unknown) => {
-    if (typeof target === 'string' && path.isAbsolute(target)) shell.showItemInFolder(target);
+  const handle = (channel: string, run: (...args: unknown[]) => unknown) => {
+    ipcMain.handle(channel, (event, ...args: unknown[]) => {
+      assertTrustedSender(event, mainWindow);
+      return run(...args);
+    });
+  };
+  handle('engine', () => engine.address);
+  handle('choose-folder', () => choosePath(mainWindow, { properties: ['openDirectory', 'createDirectory'] }));
+  handle('choose-file', () => choosePath(mainWindow, { properties: ['openFile', 'showHiddenFiles'] }));
+  handle('choose-app', () => choosePath(mainWindow, { properties: ['openDirectory', 'openFile'] }));
+  handle('choose-apk', () => chooseApk(mainWindow));
+  handle('copy', (text: unknown) => (typeof text === 'string' ? clipboard.writeText(text) : undefined));
+  handle('reveal', (target: unknown) => {
+    if (typeof target === 'string' && isLocalAbsolutePath(target) && existsSync(target)) shell.showItemInFolder(target);
   });
-  ipcMain.on('notify', (_event, request: NotificationRequest) => showNotification(mainWindow, request));
+  ipcMain.on('notify', (event, request: NotificationRequest) => {
+    if (isTrustedSender(event, mainWindow)) showNotification(mainWindow, request);
+  });
+}
+
+function assertTrustedSender(event: IpcMainInvokeEvent, mainWindow: MainWindow): void {
+  if (!isTrustedSender(event, mainWindow)) throw Error('Untrusted IPC sender');
+}
+
+function isTrustedSender(event: IpcMainInvokeEvent | IpcMainEvent, mainWindow: MainWindow): boolean {
+  const contents = mainWindow.current?.webContents;
+  if (!contents || event.sender !== contents) return false;
+  const senderUrl = event.senderFrame?.url;
+  if (!senderUrl) return false;
+  const parsed = URL.parse(senderUrl);
+  return parsed?.origin === mainWindow.allowedOrigin;
+}
+
+function isLocalAbsolutePath(target: string): boolean {
+  return path.isAbsolute(target) && !target.startsWith('\\\\') && !target.startsWith('//');
 }
 
 async function choosePath({ current }: MainWindow, options: OpenDialogOptions): Promise<string | null> {
@@ -36,7 +71,7 @@ async function chooseApk(mainWindow: MainWindow): Promise<string | null> {
     properties: ['openFile'],
     filters: [{ name: 'Android app', extensions: ['apk'] }],
   });
-  return file?.endsWith('.apk') ? file : null;
+  return file && /\.apk$/i.test(file) ? file : null;
 }
 
 function showNotification(mainWindow: MainWindow, request: NotificationRequest): void {
@@ -47,11 +82,14 @@ function showNotification(mainWindow: MainWindow, request: NotificationRequest):
     body: textOr(request?.body, ''),
   });
   notification.on('click', () => {
-    mainWindow.focus();
     const findingId = textOr(request?.findingId, '');
-    if (findingId) mainWindow.send('open-finding', findingId);
     const sessionId = textOr(request?.sessionId, '');
-    if (sessionId) mainWindow.send('open-session', sessionId);
+    if (findingId) mainWindow.openAndSend('open-finding', findingId);
+    else if (sessionId) mainWindow.openAndSend('open-session', sessionId);
+    else {
+      mainWindow.openIfClosed();
+      mainWindow.focus();
+    }
   });
   notification.show();
 }

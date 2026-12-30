@@ -1,10 +1,18 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { join } from 'node:path';
-import { createInterface } from 'node:readline';
 import { type Browser, type BrowserContext, chromium } from 'playwright-core';
+import { createLineSplitter } from '../shared/line-splitter.ts';
 import { terminateProcessGroup } from '../shared/terminate-process.ts';
 import { createAppFolder, removeAppFolder } from './app-folders.ts';
-import { answerDialogs, hideWindows, keepClipboardInPage, keepToItself, liveWithProbe, quitApp } from './app-guard.ts';
+import {
+  answerDialogs,
+  hideWindows,
+  keepClipboardInMain,
+  keepClipboardInPage,
+  keepToItself,
+  liveWithProbe,
+  quitApp,
+} from './app-guard.ts';
 import type { ElectronApp } from './find-app.ts';
 import { MainProcess, type MainProcessNote } from './main-process.ts';
 
@@ -50,17 +58,21 @@ export class RunningApp {
 
   static async start({ app, executable, onNote }: RunningAppOptions) {
     const launched = new LaunchedProcess(app, executable);
+    let mainProcess: MainProcess | undefined;
+    let browser: Browser | undefined;
     try {
-      const mainProcess = await MainProcess.connect(await launched.nodeAddress, onNote);
+      mainProcess = await MainProcess.connect(await launched.nodeAddress, onNote);
       await installGuard(mainProcess, app);
       await mainProcess.resume();
-      const browser = await chromium.connectOverCDP(await launched.browserAddress);
+      browser = await chromium.connectOverCDP(await launched.browserAddress);
       // An app that quits by itself would wait for the debugger, and never seem to end.
-      void launched.ending.then(() => mainProcess.close());
+      void launched.ending.then(() => mainProcess?.close());
       const running = new RunningApp(launched, mainProcess, browser);
       await running.context.addInitScript(keepClipboardInPage);
       return running;
     } catch (error) {
+      mainProcess?.close();
+      await browser?.close().catch(() => {});
       await launched.end();
       throw Error(`The app could not be started: ${String(error)}${launched.describeOutput()}`, { cause: error });
     }
@@ -93,7 +105,8 @@ export class RunningApp {
 }
 
 async function installGuard(mainProcess: MainProcess, app: ElectronApp) {
-  for (const guard of [hideWindows, keepToItself, answerDialogs]) await mainProcess.evaluate(guard.toString());
+  for (const guard of [hideWindows, keepToItself, keepClipboardInMain, answerDialogs])
+    await mainProcess.evaluate(guard.toString());
   await mainProcess.evaluate(liveWithProbe.toString(), process.pid, app.folder ? [app.folder] : []);
 }
 
@@ -106,6 +119,10 @@ class LaunchedProcess {
   private readonly folder = createAppFolder('home', 'profile', 'tmp');
   private readonly exited: Promise<void>;
   private readonly output: string[] = [];
+
+  private readonly nodeReady = Promise.withResolvers<string>();
+  private readonly browserReady = Promise.withResolvers<string>();
+  private readonly endingReady = Promise.withResolvers<string>();
 
   constructor(app: ElectronApp, executable: string) {
     this.process = spawn(
@@ -120,10 +137,11 @@ class LaunchedProcess {
         resolve();
       });
     });
+    this.watchOutput();
     const deadline = this.failAtDeadline();
-    this.nodeAddress = Promise.race([this.waitForLine(NODE_LISTENING), deadline]);
-    this.browserAddress = Promise.race([this.waitForLine(BROWSER_LISTENING), deadline]);
-    this.ending = this.waitForLine(WAITS_FOR_DEBUGGER);
+    this.nodeAddress = Promise.race([this.nodeReady.promise, deadline]);
+    this.browserAddress = Promise.race([this.browserReady.promise, deadline]);
+    this.ending = this.endingReady.promise;
     this.browserAddress.catch(() => {}); // asked for later than it can fail
   }
 
@@ -144,15 +162,27 @@ class LaunchedProcess {
     };
   }
 
-  private waitForLine(pattern: RegExp) {
-    return new Promise<string>((resolve) => {
-      for (const stream of [this.process.stdout!, this.process.stderr!])
-        createInterface({ input: stream }).on('line', (line) => {
-          const match = pattern.exec(line)?.[1];
-          if (match) resolve(match);
-          else if (pattern === NODE_LISTENING && line.trim()) this.keepLine(line);
-        });
-    });
+  private watchOutput() {
+    this.process.stdout?.setEncoding('utf8').on(
+      'data',
+      createLineSplitter((line) => {
+        if (line.trim()) this.keepLine(line);
+      }),
+    );
+    this.process.stderr?.setEncoding('utf8').on(
+      'data',
+      createLineSplitter((line) => this.handleStderrLine(line)),
+    );
+  }
+
+  private handleStderrLine(line: string) {
+    const nodeUrl = parseLoopbackWsUrl(NODE_LISTENING.exec(line)?.[1]);
+    if (nodeUrl) return this.nodeReady.resolve(nodeUrl);
+    const browserUrl = parseLoopbackWsUrl(BROWSER_LISTENING.exec(line)?.[1], '/devtools/browser/');
+    if (browserUrl) return this.browserReady.resolve(browserUrl);
+    const waiting = WAITS_FOR_DEBUGGER.exec(line)?.[1];
+    if (waiting) return this.endingReady.resolve(waiting);
+    if (line.trim()) this.keepLine(line);
   }
 
   private keepLine(line: string) {
@@ -186,4 +216,14 @@ class LaunchedProcess {
     await terminateProcessGroup(this.process);
     await removeAppFolder(this.folder);
   }
+}
+
+/** Accepts only loopback WebSocket debugger addresses so untrusted app output cannot redirect CDP/Node connections. */
+function parseLoopbackWsUrl(raw: string | undefined, requiredPathPrefix?: string) {
+  if (!raw) return null;
+  const parsed = URL.parse(raw);
+  if (!parsed || parsed.protocol !== 'ws:') return null;
+  if (!['127.0.0.1', '[::1]', 'localhost'].includes(parsed.hostname)) return null;
+  if (requiredPathPrefix && !parsed.pathname.startsWith(requiredPathPrefix)) return null;
+  return parsed.href;
 }

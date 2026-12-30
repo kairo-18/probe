@@ -1,12 +1,19 @@
 import { CARD_NUMBER_CANDIDATE, isSecretCardNumber } from './card-numbers.ts';
 
 const MASKED = '[masked]';
-const CREDENTIAL_HEADERS = /\b(authorization|cookie)(["']?\s*[:=]\s*["']?)[^"'\n&,}]+/gi;
-const CREDENTIAL_FIELDS = /(password|passwd|authorization|cookie)(["']?\s*[:=]\s*["']?)[^"'\n&,}]+/gi;
+const CREDENTIAL_HEADER_LINES = /(^|\n)([ \t]*(?:authorization|set-cookie|cookie)\s*:\s*)[^\n]+/gi;
+const CREDENTIAL_QUOTED =
+  /(password|passwd|authorization|set-cookie|cookie)(["']?\s*[:=]\s*)(["'])(?:\\.|(?!\3)[^\n])*\3/gi;
+const CREDENTIAL_HEADERS = /\b(authorization|set-cookie|cookie)(["']?\s*[:=]\s*["']?)[^"'\n&,}]+/gi;
+const CREDENTIAL_FIELDS = /(password|passwd|authorization|set-cookie|cookie)(["']?\s*[:=]\s*["']?)[^"'\n&,}]+/gi;
 
 /** For text where "password:" may be followed by a sentence, which `SecretMask` would remove as a whole. */
 export function maskHeadersAndCards(text: string) {
-  return maskCards(text).replace(CREDENTIAL_HEADERS, `$1$2${MASKED}`);
+  return maskHeaderValues(maskCards(text));
+}
+
+function maskHeaderValues(text: string) {
+  return text.replace(CREDENTIAL_HEADER_LINES, `$1$2${MASKED}`).replace(CREDENTIAL_HEADERS, `$1$2${MASKED}`);
 }
 
 function maskCards(text: string) {
@@ -33,8 +40,11 @@ export class SecretMask {
   }
 
   maskText(text: string) {
-    if (!this.enabled) return text.replace(CREDENTIAL_HEADERS, `$1$2${MASKED}`);
-    return maskCards(this.maskSecretValues(text)).replace(CREDENTIAL_FIELDS, `$1$2${MASKED}`);
+    if (!this.enabled) return maskHeaderValues(text);
+    return maskCards(this.maskSecretValues(text))
+      .replace(CREDENTIAL_HEADER_LINES, `$1$2${MASKED}`)
+      .replace(CREDENTIAL_QUOTED, `$1$2$3${MASKED}$3`)
+      .replace(CREDENTIAL_FIELDS, `$1$2${MASKED}`);
   }
 
   /** Returns a copy with every string in it masked. */
@@ -42,17 +52,24 @@ export class SecretMask {
     return JSON.parse(JSON.stringify(value, (_, item) => (typeof item === 'string' ? this.maskText(item) : item)));
   }
 
-  /** Only the values typed so far, also inside a URL or a longer word. */
+  /** Only the values typed so far, also inside a URL, JSON string or a longer word. */
   maskSecretValues(text: string) {
     if (!this.enabled) return text;
     let masked = text;
     const longestFirst = [...this.secretValues].toSorted((first, second) => second.length - first.length);
     for (const secret of longestFirst) {
       if (!secret) continue;
-      const urlEncoded = encodeURIComponent(secret.toWellFormed());
-      const formEncoded = urlEncoded.replaceAll('%20', '+');
-      masked = masked.replaceAll(secret, MASKED).replaceAll(urlEncoded, MASKED).replaceAll(formEncoded, MASKED);
+      for (const variant of secretVariants(secret)) masked = masked.replaceAll(variant, MASKED);
     }
     return masked;
   }
+}
+
+function secretVariants(secret: string) {
+  const urlEncoded = encodeURIComponent(secret.toWellFormed());
+  const urlLower = urlEncoded.replace(/%[0-9A-F]{2}/g, (hex) => hex.toLowerCase());
+  const formEncoded = urlEncoded.replaceAll('%20', '+');
+  const formLower = urlLower.replaceAll('%20', '+');
+  const jsonEscaped = JSON.stringify(secret).slice(1, -1);
+  return [...new Set([secret, jsonEscaped, urlEncoded, urlLower, formEncoded, formLower])].filter(Boolean);
 }

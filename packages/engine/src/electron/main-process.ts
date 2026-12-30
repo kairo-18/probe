@@ -34,7 +34,10 @@ export class MainProcess {
   private constructor(socket: WebSocket, onNote: (note: MainProcessNote) => void) {
     this.socket = socket;
     this.onNote = onNote;
-    socket.on('message', (data: Buffer) => this.receive(JSON.parse(data.toString()) as Answer));
+    socket.on('message', (data: Buffer) => {
+      const parsed = parseJson(data.toString());
+      if (parsed && typeof parsed === 'object') this.receive(parsed);
+    });
     socket.on('error', () => {});
     socket.on('close', () => this.rejectAll());
   }
@@ -92,9 +95,10 @@ export class MainProcess {
       if (error) answer?.reject(Error(error.message));
       else answer?.resolve(result ?? {});
     } else if (method === 'Debugger.paused') this.paused.resolve();
-    else if (method === 'Runtime.bindingCalled' && params!.name === NOTE_BINDING)
-      this.onNote(JSON.parse(params!.payload as string) as MainProcessNote);
-    else if (method === 'Runtime.consoleAPICalled') this.recordConsoleCall(params as unknown as ConsoleCall);
+    else if (method === 'Runtime.bindingCalled' && params?.name === NOTE_BINDING) {
+      const note = parseMainProcessNote(params.payload);
+      if (note) this.onNote(note);
+    } else if (method === 'Runtime.consoleAPICalled') this.recordConsoleCall(params as unknown as ConsoleCall);
   }
 
   private recordConsoleCall({ type, args }: ConsoleCall) {
@@ -112,4 +116,21 @@ function withTimeout<Value>(promise: Promise<Value>, message: string): Promise<V
   const timeout = Promise.withResolvers<never>();
   const timer = setTimeout(() => timeout.reject(Error(message)), ANSWER_TIMEOUT_MS);
   return Promise.race([promise, timeout.promise]).finally(() => clearTimeout(timer));
+}
+
+function parseJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function parseMainProcessNote(payload: unknown): MainProcessNote | null {
+  if (typeof payload !== 'string') return null;
+  const parsed = parseJson(payload);
+  if (!parsed || typeof parsed !== 'object') return null;
+  const { level, text } = parsed as Record<string, unknown>;
+  if ((level !== 'info' && level !== 'warn' && level !== 'error') || typeof text !== 'string') return null;
+  return { level, text };
 }

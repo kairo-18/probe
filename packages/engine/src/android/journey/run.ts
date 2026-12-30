@@ -187,6 +187,7 @@ export class AndroidRunner {
       before = after;
     }
     const { actual, matches } = this.check(journey.check);
+    if (steps.length === 0) throw new Error('None of the replayed actions had a visible effect.');
     assertTextFollowedActions(steps, journey.check);
     if (actual !== originalActual && !matches)
       throw new Error('The checked text is neither the reported one nor the expected one.');
@@ -339,11 +340,13 @@ function hasTextChanged(before: AndroidScreen, after: AndroidScreen, check: Jour
   const { target } = check;
   if (asksForPresence(check))
     return controlsShowing(before, target).length === 0 || controlsShowing(after, target).length === 0;
-  if (controlsNamed(before, target).length === 0) {
+  const beforeMatches = controlsNamed(before, target);
+  if (beforeMatches.length === 0) {
     requireNotHidden(before, withoutNumber(target));
     return true;
   }
-  const controlBefore = findControl(before, target);
+  if (beforeMatches.length > 1) return true;
+  const controlBefore = beforeMatches[0]!;
   if (!isOpen(controlBefore)) throw new Error(HIDDEN_TEXT);
   const textBefore = controlBefore.text;
   return controlsNamed(after, target).every(({ text }) => text !== textBefore);

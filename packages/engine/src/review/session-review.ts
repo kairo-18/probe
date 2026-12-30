@@ -42,7 +42,7 @@ export function reviewSession(session: SessionSummary, events: ProbeEvent[], map
     ...noteNarrowExploration(recording),
     ...noteUnopenedPages(recording),
   ];
-  return addMissingReportsNote(notes, recording, cutShort.length > 0);
+  return addMissingReportsNote(notes, recording, cutShort.length);
 }
 
 /** Reports that were refused and never came through in another form. */
@@ -64,15 +64,23 @@ function noteRefusedReports({ testers, reports }: Recording): ReviewNote[] {
 }
 
 function noteTestersCutShort({ testers }: Recording): ReviewNote[] {
-  const cutShort = testers.filter(
-    (tester) => tester.status === 'stopped' && tester.statusReason && LIMIT_NAMES[tester.statusReason],
-  );
+  const limitOf = (tester: Tester) => {
+    if (tester.status === 'stopped' && tester.statusReason && LIMIT_NAMES[tester.statusReason])
+      return LIMIT_NAMES[tester.statusReason];
+    if (tester.status === 'failed' && tester.statusReason?.startsWith('Usage limit reached.'))
+      return LIMIT_NAMES['usage-limit'];
+    return undefined;
+  };
+  const cutShort = testers.flatMap((tester) => {
+    const limit = limitOf(tester);
+    return limit ? [{ tester, limit }] : [];
+  });
   if (!cutShort.length) return [];
   const isEveryone = cutShort.length === testers.length && cutShort.length > 1;
-  const names = joinNames(cutShort.map((tester) => tester.name));
+  const names = joinNames(cutShort.map(({ tester }) => tester.name));
   const subject = isEveryone ? 'All testers were' : names + (cutShort.length > 1 ? ' were' : ' was');
-  const limit = LIMIT_NAMES[cutShort[0]!.statusReason!];
-  return [{ kind: 'cut-short', at: null, text: `${subject} stopped by ${limit} before finishing.` }];
+  const uniqueLimits = [...new Set(cutShort.map(({ limit }) => limit))];
+  return [{ kind: 'cut-short', at: null, text: `${subject} stopped by ${joinNames(uniqueLimits)} before finishing.` }];
 }
 
 /** A tester that waits looks idle, and a run with fewer steps finds less. */
@@ -152,14 +160,16 @@ function noteUnopenedPages({ map }: Recording): ReviewNote[] {
 }
 
 /** On its own this is what a sound app looks like; next to other gaps it matters. */
-function addMissingReportsNote(notes: ReviewNote[], { steps, reports }: Recording, startsWithCutShort: boolean) {
+function addMissingReportsNote(notes: ReviewNote[], { steps, reports }: Recording, cutShortCount: number) {
   if (!notes.length || steps.length < 10 || reports.length) return notes;
   const note: ReviewNote = {
     kind: 'no-reports',
     at: null,
     text: 'No tester tried to report a bug. With the gaps listed here, that does not mean the app has none.',
   };
-  return notes.toSpliced(startsWithCutShort ? 1 : 0, 0, note);
+  const insertAt = notes.findIndex((entry) => entry.kind !== 'cut-short');
+  const index = cutShortCount > 0 ? (insertAt < 0 ? notes.length : insertAt) : 0;
+  return notes.toSpliced(index, 0, note);
 }
 
 function knownPages(map: ExplorationMap) {
@@ -175,6 +185,7 @@ function areTitlesAlike(a: string, b: string) {
   const wordsOf = (title: string) => new Set<string>(title.toLowerCase().match(/[\p{L}\d]{3,}/gu));
   const wordsA = wordsOf(a);
   const wordsB = wordsOf(b);
+  if (!wordsA.size || !wordsB.size) return false;
   return wordsA.intersection(wordsB).size >= 0.5 * Math.min(wordsA.size, wordsB.size);
 }
 

@@ -423,5 +423,8 @@ function countOpenBugs(findings: Finding[]) {
 }
 
 function measureFolderBytes(folder: string) {
-  return readdirSync(folder).reduce((total, file) => total + statSync(join(folder, file)).size, 0);
+  return readdirSync(folder).reduce(
+    (total, file) => total + (statSync(join(folder, file), { throwIfNoEntry: false })?.size ?? 0),
+    0,
+  );
 }

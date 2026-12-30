@@ -43,7 +43,7 @@ export async function assertActionAllowed(context: PageActionContext, action: Re
   if (action.do === 'goto') assertNotSignOut('', action.path, context);
   if (action.do === 'back') await assertHasEarlierPage(context.page);
   if (!element) {
-    if (activatesFocusedElement(action)) assertControlAllowed(await readFocusedElementName(context.page), context);
+    if (activatesFocusedElement(action)) await assertFocusedAllowed(context);
     return;
   }
   if (['click', 'tap', 'dblclick', 'press'].includes(action.do)) {
@@ -57,14 +57,34 @@ export async function assertActionAllowed(context: PageActionContext, action: Re
 type EvaluatedElement = { evaluate: <Result>(read: (node: Element) => Result) => Promise<Result> };
 
 async function assertClickAllowed(context: PageActionContext, element: EvaluatedElement) {
-  const { linkAround, linkInside } = await element.evaluate((node) => {
-    const [first, ...others] = node.querySelectorAll<HTMLElement>('a[href],button,input,select,textarea');
+  const { linkAround, linkInside, formAction, submitName } = await element.evaluate((node) => {
+    const readHref = (anchor: Element | null) => {
+      if (!anchor) return '';
+      const raw = (anchor as HTMLAnchorElement).href as unknown;
+      return typeof raw === 'string' ? raw : anchor.getAttribute('href') || anchor.getAttribute('xlink:href') || '';
+    };
+    const [first, ...others] = node.querySelectorAll('a[href],a[xlink\\:href],button,input,select,textarea');
     // A click on the middle of the element most likely hits a link that is alone in it.
-    const linkInside = !others.length && first instanceof HTMLAnchorElement ? first.href : '';
-    return { linkAround: node.closest('a')?.href, linkInside };
+    const linkInside = !others.length && first?.localName.toLowerCase() === 'a' ? readHref(first) : '';
+    const linkAround = readHref(node.closest('a'));
+    const form = node.closest('form');
+    const isSubmit =
+      node instanceof HTMLButtonElement
+        ? node.type === 'submit'
+        : node instanceof HTMLInputElement && (node.type === 'submit' || node.type === 'image');
+    const formAction = isSubmit && form ? form.getAttribute('action') || '' : '';
+    return { linkAround, linkInside, formAction, submitName: '' };
   });
-  assertNotSignOut('', linkAround || linkInside, context);
+  assertNotSignOut(submitName, linkAround || linkInside || formAction, context);
   if (linkAround) await context.assertLinkAllowed(linkAround);
+}
+
+async function assertFocusedAllowed(context: PageActionContext) {
+  const info = await readFocusedElementInfo(context.page);
+  assertControlAllowed(info.name, context);
+  if (info.submitName) assertControlAllowed(info.submitName, context);
+  assertNotSignOut('', info.link || info.formAction, context);
+  if (info.link) await context.assertLinkAllowed(info.link);
 }
 
 function isListOfOptions(node: Element) {
@@ -86,16 +106,79 @@ function assertNotSignOut(controlName: string, address: string, { mayNotSignOut 
     throw Error('Signing out is blocked: every tester shares this sign-in. Continue with something else.');
 }
 
-function readFocusedElementName(page: Page) {
-  return page.evaluate(
-    () => document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent || '',
-  );
+async function readFocusedElementInfo(page: Page) {
+  let frame = page.mainFrame();
+  for (;;) {
+    const handle = await frame.evaluateHandle(() => {
+      let current = document.activeElement;
+      while (current?.shadowRoot?.activeElement) current = current.shadowRoot.activeElement;
+      return current;
+    });
+    const inner = await handle.asElement()?.contentFrame();
+    await handle.dispose();
+    if (!inner) break;
+    frame = inner;
+  }
+  return frame.evaluate(() => {
+    let active = document.activeElement;
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+    if (!active) return { name: '', link: '', formAction: '', submitName: '' };
+    const labelOf = (node: Element) => {
+      const labelledBy = node.getAttribute('aria-labelledby');
+      const byText = labelledBy
+        ? labelledBy
+            .split(/\s+/)
+            .map((id) => (node.getRootNode() as Document | ShadowRoot).getElementById(id)?.textContent || '')
+            .join(' ')
+            .trim()
+        : '';
+      const imgAlt = node.querySelector('img[alt]')?.getAttribute('alt') || '';
+      return (
+        node.getAttribute('aria-label') ||
+        byText ||
+        node.textContent?.trim() ||
+        node.getAttribute('value') ||
+        node.getAttribute('title') ||
+        imgAlt
+      );
+    };
+    const anchor = active.closest('a');
+    const rawHref = anchor?.href as unknown;
+    const link = typeof rawHref === 'string' ? rawHref : anchor?.getAttribute('href') || '';
+    const form = active.closest('form');
+    const defaultSubmit =
+      active instanceof HTMLInputElement && active.type !== 'button'
+        ? form?.querySelector('button[type=submit],button:not([type]),input[type=submit]')
+        : null;
+    return {
+      name: labelOf(active),
+      link,
+      formAction: form?.getAttribute('action') || '',
+      submitName: defaultSubmit ? labelOf(defaultSubmit) : '',
+    };
+  });
 }
 
 function readElementName(element: EvaluatedElement) {
-  return element.evaluate(
-    (node) => node.getAttribute('aria-label') || node.textContent || node.getAttribute('value') || '',
-  );
+  return element.evaluate((node) => {
+    const labelledBy = node.getAttribute('aria-labelledby');
+    const byText = labelledBy
+      ? labelledBy
+          .split(/\s+/)
+          .map((id) => (node.getRootNode() as Document | ShadowRoot).getElementById(id)?.textContent || '')
+          .join(' ')
+          .trim()
+      : '';
+    const imgAlt = node.querySelector('img[alt]')?.getAttribute('alt') || '';
+    return (
+      node.getAttribute('aria-label') ||
+      byText ||
+      node.textContent?.trim() ||
+      node.getAttribute('value') ||
+      node.getAttribute('title') ||
+      imgAlt
+    );
+  });
 }
 
 export async function performAction(context: PageActionContext, action: ReplayAction, element?: PageElement) {

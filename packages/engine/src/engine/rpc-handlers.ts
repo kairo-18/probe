@@ -62,6 +62,41 @@ export function createRpc(services: RpcServices): CallRpc {
   }
   const handlers: Handlers = {
     ...createAppHandlers(services),
+    ...createAndroidHandlers(services, runAlone),
+    ...createProjectHandlers(services),
+    ...createSignInHandlers(services),
+    ...createSessionHandlers(services),
+    ...createFindingHandlers(services),
+    'regression.list': ({ projectId }) => services.store.listRegressions(requiredText.parse(projectId)),
+    'regression.save': ({ id, expectedText }) => {
+      const checkedId = requiredText.parse(id);
+      assertIdle(checkedId);
+      return saveRegression(
+        services.store,
+        checkedId,
+        expectedText === null ? null : requiredText.max(300).parse(expectedText),
+      );
+    },
+    'regression.run': ({ id }) => {
+      const checkedId = requiredText.parse(id);
+      return runAlone(checkedId, () => runRegression(services, checkedId));
+    },
+  };
+  return async (method, params) => {
+    if (!Object.hasOwn(handlers, method)) throw Error('Unknown method');
+    try {
+      return await handlers[method](params);
+    } catch (error) {
+      throw error instanceof ZodError ? Error(describeInvalidInput(error), { cause: error }) : error;
+    }
+  };
+}
+
+function createAndroidHandlers(
+  services: RpcServices,
+  runAlone: <T>(id: string, run: () => Promise<T>) => Promise<T>,
+): HandlersFor<'android'> {
+  return {
     'android.launch': (input) => services.sessions.android.launch(androidInput.parse(input)),
     'android.verify': ({ id, apk }) => services.sessions.android.verify(requiredText.parse(id), apkPath.parse(apk)),
     'android.signIn.open': (input) => services.sessions.android.openSignIn(androidSignInInput.parse(input)),
@@ -79,28 +114,6 @@ export function createRpc(services: RpcServices): CallRpc {
       const [id, apk] = [requiredText.parse(params.id), apkPath.parse(params.apk)];
       return runAlone(id, () => runAndroidRegression(services, id, apk));
     },
-    ...createProjectHandlers(services),
-    ...createSignInHandlers(services),
-    ...createSessionHandlers(services),
-    ...createFindingHandlers(services),
-    'regression.list': ({ projectId }) => services.store.listRegressions(requiredText.parse(projectId)),
-    'regression.save': ({ id, expectedText }) => {
-      assertIdle(id);
-      return saveRegression(
-        services.store,
-        id,
-        expectedText === null ? null : requiredText.max(300).parse(expectedText),
-      );
-    },
-    'regression.run': ({ id }) => runAlone(id, () => runRegression(services, id)),
-  };
-  return async (method, params) => {
-    if (!Object.hasOwn(handlers, method)) throw Error('Unknown method');
-    try {
-      return await handlers[method](params);
-    } catch (error) {
-      throw error instanceof ZodError ? Error(describeInvalidInput(error), { cause: error }) : error;
-    }
   };
 }
 
@@ -236,8 +249,9 @@ function createSessionHandlers({ store, sessions }: RpcServices): HandlersFor<'s
       return null;
     },
     'session.steer': ({ id, testerId, text }) => {
-      const [run] = sessions.selectRuns(id, requiredText.parse(testerId));
-      return run!.steer(requiredText.parse(text));
+      const [run] = sessions.selectRuns(requiredText.parse(id), requiredText.parse(testerId));
+      if (!run) throw Error('Tester not active in this engine');
+      return run.steer(requiredText.parse(text));
     },
   };
 }

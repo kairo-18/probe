@@ -23,7 +23,10 @@ export function writeHandoffScript({ dataDir, projectDir, agent, prompt }: Hando
   const handoffDir = mkdtempSync(join(handoffsDir, 'bug-'));
 
   const promptFile = join(handoffDir, 'prompt.md');
-  writeFileSync(promptFile, removeControlCharacters(prompt), { mode: OWNER_READ_WRITE });
+  const cleanedPrompt = removeControlCharacters(prompt);
+  // Prevent a prompt starting with "-" from being parsed as a CLI option flag by the coding agent.
+  const safePrompt = agent.id !== 'opencode' && cleanedPrompt.startsWith('-') ? ' ' + cleanedPrompt : cleanedPrompt;
+  writeFileSync(promptFile, safePrompt, { mode: OWNER_READ_WRITE });
 
   const searchPath = [installProbeCommand(dataDir), dirname(agent.path), process.env.PATH]
     .filter(Boolean)

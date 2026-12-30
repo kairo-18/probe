@@ -102,6 +102,7 @@ export class ActiveSession {
   /** Clients may still show what a tester said before anybody knew that it was a password. */
   private forgetSecret(secret: string) {
     this.text.forgetSecret(secret);
+    for (const run of this.runs) run.addSharedSecret(secret);
     for (const action of this.latestActions.values()) {
       const target = this.text.maskTyped(action.target);
       const remark = this.text.maskTyped(action.remark);
@@ -112,9 +113,12 @@ export class ActiveSession {
   private handleRunEnd(run: TesterRun, reason: EndReason) {
     if (reason !== 'completed') this.endReason = reason;
     this.endedRunCount++;
-    if (this.endedRunCount === this.runs.length) this.end();
-    this.options.onTesterEnd(run);
-    this.options.store.saveSession(this.session);
+    try {
+      if (this.endedRunCount === this.runs.length) this.end();
+      else this.options.store.saveSession(this.session);
+    } finally {
+      this.options.onTesterEnd(run);
+    }
   }
 
   private end() {
@@ -122,13 +126,22 @@ export class ActiveSession {
     clearInterval(this.limitTimer);
     session.endedAt = Date.now();
     session.endReason = this.endReason;
-    session.review = reviewSession(session, store.list('events', session.id), map);
+    try {
+      session.review = reviewSession(session, store.list('events', session.id), map);
+    } catch {
+      session.review = [];
+    }
+    store.saveSession(session);
     onSessionEnd();
   }
 
   private enforceLimits() {
     const limit = this.findReachedLimit();
-    if (limit) for (const run of this.runs) void run.stop(limit);
+    if (limit) {
+      for (const run of this.runs) void run.stop(limit);
+      return;
+    }
+    for (const run of this.runs) if (!run.isStopped && run.hasReachedTimeLimit()) void run.stop('time-limit');
   }
 
   private findReachedLimit(): EndReason | null {
@@ -136,7 +149,6 @@ export class ActiveSession {
     const mayCostMoney = billing === 'api' || billing === 'unknown';
     if (mayCostMoney && totalCostUsd(testers) >= budgetUsd) return 'budget';
     if (typeof maxTokens === 'number' && totalTokens(testers) >= maxTokens) return 'token-limit';
-    if (this.runs.some((run) => run.hasReachedTimeLimit())) return 'time-limit';
     return null;
   }
 }

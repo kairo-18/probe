@@ -1,20 +1,32 @@
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, session } from 'electron';
 import path from 'node:path';
 import { APP_ORIGIN } from './web-content.ts';
 
-const DEV_URL = process.env.PROBE_DEV_URL; // Vite dev server, set by scripts/dev.mjs
+const LOOPBACK_DEV_URL = /^http:\/\/(127\.0\.0\.1|localhost):\d+(?:\/.*)?$/;
+
+function resolveStartUrl(): string {
+  const devUrl = !app.isPackaged ? process.env.PROBE_DEV_URL : undefined;
+  if (devUrl && LOOPBACK_DEV_URL.test(devUrl)) return devUrl;
+  return APP_ORIGIN + '/';
+}
 
 /** Probe's only window. It can be closed while the app keeps running, as usual on macOS. */
 export class MainWindow {
   private window: BrowserWindow | null = null;
-  /** A probe:// link that arrived before the page could take it. */
-  private pendingLink: string | null = null;
+  /** Messages queued while the window is closed or still loading. */
+  private readonly pendingMessages: Array<{ channel: string; value: unknown }> = [];
+  private permissionsHardened = false;
 
   get current(): BrowserWindow | null {
     return this.window;
   }
 
+  get allowedOrigin(): string {
+    return new URL(resolveStartUrl()).origin;
+  }
+
   open(): void {
+    this.hardenSessionPermissions();
     const window = new BrowserWindow({
       width: 1440,
       height: 900,
@@ -40,8 +52,10 @@ export class MainWindow {
     });
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', (event) => event.preventDefault());
-    window.webContents.on('did-finish-load', () => this.deliverPendingLink());
-    void window.loadURL(DEV_URL ?? APP_ORIGIN + '/');
+    window.webContents.on('will-redirect', (event) => event.preventDefault());
+    window.webContents.on('will-attach-webview', (event) => event.preventDefault());
+    window.webContents.on('did-finish-load', () => this.deliverPendingMessages());
+    void window.loadURL(resolveStartUrl());
   }
 
   openIfClosed(): void {
@@ -58,20 +72,30 @@ export class MainWindow {
     this.window?.webContents.send(channel, value);
   }
 
-  openLink(url: string): void {
-    if (!url.startsWith('probe://')) return;
+  /** Reopens the window if closed and delivers the message once the page is ready. */
+  openAndSend(channel: string, value: unknown): void {
     this.focus();
     if (this.window && !this.window.webContents.isLoading()) {
-      this.send('deep-link', url);
+      this.send(channel, value);
       return;
     }
-    this.pendingLink = url;
+    this.pendingMessages.push({ channel, value });
     this.openIfClosed();
   }
 
-  private deliverPendingLink(): void {
-    if (!this.pendingLink) return;
-    this.send('deep-link', this.pendingLink);
-    this.pendingLink = null;
+  openLink(url: string): void {
+    if (!url.startsWith('probe://')) return;
+    this.openAndSend('deep-link', url);
+  }
+
+  private deliverPendingMessages(): void {
+    for (const { channel, value } of this.pendingMessages.splice(0)) this.send(channel, value);
+  }
+
+  private hardenSessionPermissions(): void {
+    if (this.permissionsHardened) return;
+    this.permissionsHardened = true;
+    session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+    session.defaultSession.setPermissionCheckHandler(() => false);
   }
 }

@@ -10,11 +10,23 @@ export class SharedBrowser {
     this.launch = launch;
   }
 
-  get(): Promise<Browser> {
-    this.browser ??= this.launch().catch((error) => {
+  async get(): Promise<Browser> {
+    if (this.browser) {
+      const existing = await this.browser.catch(() => null);
+      if (existing?.isConnected()) return existing;
       this.browser = undefined;
-      throw error;
-    });
+    }
+    this.browser ??= this.launch()
+      .then((browser) => {
+        browser.once('disconnected', () => {
+          this.browser = undefined;
+        });
+        return browser;
+      })
+      .catch((error) => {
+        this.browser = undefined;
+        throw error;
+      });
     return this.browser;
   }
 

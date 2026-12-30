@@ -47,6 +47,8 @@ const MINUTE_MS = 60_000;
 export interface StepExecutorOptions {
   session: SessionSummary;
   tester: Tester;
+  /** Unmasked session + per-tester instructions used for destructive-control checks. */
+  instructions: string;
   store: Store;
   map: ExplorationMap;
   unusedControls: UnusedControls;
@@ -181,7 +183,7 @@ export class StepExecutor {
 
     const call = await prepareToolCall(tab, toolName, args, {
       snapshot: this.snapshot,
-      instructions: session.instructions,
+      instructions: this.options.instructions,
       targetUrl: session.targetUrl,
     });
     outcome.target = call.label;
@@ -292,7 +294,8 @@ export class StepExecutor {
 
   private async describeFailure({ toolName, args }: Step, error: unknown) {
     const isReport = toolName === 'report_bug';
-    const message = String(error instanceof Error ? error.message : error).slice(0, isReport ? 1500 : 300);
+    const raw = String(error instanceof Error ? error.message : error);
+    const message = this.options.tab.mask.maskText(raw).slice(0, isReport ? 1500 : 300);
     const isTimeout = /Timeout \d+ms exceeded/.test(message);
     const description = isTimeout ? await this.explainTimeout(toolName, args.ref) : message;
     return description
@@ -331,7 +334,7 @@ export class StepExecutor {
     const { mask } = tab;
     return recordVisit(map, {
       path: mask.maskText(this.currentPath()),
-      title: mask.maskText(pageSummary.title.slice(0, 80)),
+      title: mask.maskText(pageSummary.title).slice(0, 80),
       links: mask.maskDeep(pageSummary.links),
       previousNodeId: history.lastEvent?.mapNodeId,
       state: finding?.title || mask.maskDeep(pageSummary).dialog,

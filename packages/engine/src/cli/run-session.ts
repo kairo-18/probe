@@ -123,7 +123,7 @@ function chooseTarget(
   { electron, project: projectId }: CliOptions,
 ): SessionTarget {
   if (electron && targetUrl) throw Error('Pass a URL or --electron, not both.');
-  if (electron) return { mode: 'electron', path: resolve(electron) };
+  if (electron) return { mode: 'electron', path: electron.startsWith('~/') ? electron : resolve(electron) };
   if (!targetUrl) throw Error('Pass the URL to test, or --electron and the path of a desktop app.');
   if (!projectId) return { mode: 'url', url: targetUrl };
   const project = projects.find((candidate) => candidate.id === projectId);

@@ -1,6 +1,7 @@
 // The engine's end of the device worker. However it ends, its watchdog cleans up, and close() waits for the report.
 import { type ChildProcess, fork } from 'node:child_process';
-import { readFile, rm } from 'node:fs/promises';
+import { lstat, readFile, rm } from 'node:fs/promises';
+import { userInfo } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { AndroidSite } from '@probe/contract';
 import { DeviceError } from './device-error.ts';
@@ -123,12 +124,20 @@ export class WorkerLink {
 /** The report appears as a whole, once everything is stopped and removed. */
 async function isCleanedUp(reportFile: string) {
   const deadline = Date.now() + CLEANUP_TIMEOUT_MS;
+  const ownUid = userInfo().uid;
   while (Date.now() < deadline) {
-    const text = await readFile(reportFile, 'utf8').catch(() => null);
-    if (text !== null) {
-      await rm(reportFile, { force: true });
-      const report = JSON.parse(text) as { stopped?: unknown; removed?: unknown };
-      return report.stopped === true && report.removed === true;
+    const info = await lstat(reportFile).catch(() => null);
+    if (info) {
+      if (info.isSymbolicLink() || !info.isFile() || info.uid !== ownUid) return false;
+      const text = await readFile(reportFile, 'utf8').catch(() => null);
+      await rm(reportFile, { force: true }).catch(() => {});
+      if (text === null) return false;
+      try {
+        const report = JSON.parse(text) as { stopped?: unknown; removed?: unknown };
+        return report.stopped === true && report.removed === true;
+      } catch {
+        return false;
+      }
     }
     await sleep(100);
   }

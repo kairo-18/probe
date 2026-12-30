@@ -26,6 +26,10 @@ export function sendRecordingFile(
   const file = resolveContainedFile(store, recording);
   const { size } = statSync(file);
   const rangeHeader = request.headers.range;
+  if (!rangeHeader && size === 0) {
+    response.writeHead(200, { 'Accept-Ranges': 'bytes', 'Content-Length': 0, 'Content-Type': 'image/jpeg' }).end();
+    return;
+  }
   const range = rangeHeader ? parseRange(rangeHeader, size) : { start: 0, end: size - 1 };
   if (!range || range.start > range.end) {
     response.writeHead(416, { 'Content-Range': 'bytes */' + size }).end();

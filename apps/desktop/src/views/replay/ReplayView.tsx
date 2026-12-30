@@ -32,9 +32,10 @@ export function ReplayView({ session }: { session: SessionSummary }) {
   const end = recordingEnd(session);
   const findings = useMemo(() => indexById(detail.findings), [detail.findings]);
 
-  const tester = session.testers[testerIndex]!;
-  const steps = detail.events[tester.id] ?? NONE;
+  const tester = session.testers[testerIndex];
+  const steps = tester ? (detail.events[tester.id] ?? NONE) : NONE;
   const stepIndex = useStore(player, ({ positionMs }) => stepIndexAt(steps, positionMs));
+  if (!tester) return null;
   const step = steps[stepIndex];
   const finding = findings.get(step?.findingId ?? '');
   const description = step ? (finding?.note ?? stageTag(tester.name, step)) : '';

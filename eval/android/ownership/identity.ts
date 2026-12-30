@@ -1,5 +1,6 @@
 // What a result was measured with. Rows of different identities are never one run.
 import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { cpus, release } from 'node:os';
 import path from 'node:path';
@@ -40,9 +41,11 @@ export async function digestRunner() {
   return digestFiles(names.map((name) => path.join(import.meta.dirname, name)));
 }
 
-/** Equal to `cat <files> | shasum -a 256`. */
+/** Equal to `cat <files> | shasum -a 256`. Streams files so large APKs do not spike memory. */
 export async function digestFiles(files: string[]) {
   const hash = createHash('sha256');
-  for (const file of files) hash.update(await readFile(file));
+  for (const file of files) {
+    for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer);
+  }
   return hash.digest('hex');
 }

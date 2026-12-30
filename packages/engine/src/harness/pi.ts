@@ -133,13 +133,13 @@ export function createEventHandler({
       if (lastError === null) onIdle();
       else onFailure(lastError);
     }
-    if (event.type !== 'message_end' || event.message.role !== 'assistant') return;
+    if (event.type !== 'message_end' || event.message?.role !== 'assistant') return;
     const { usage, stopReason, errorMessage } = event.message;
     if (usage) {
-      total.inputTokens += usage.input;
-      total.outputTokens += usage.output;
-      total.cacheReadTokens += usage.cacheRead;
-      total.costUsd += usage.cost?.total || 0;
+      total.inputTokens += Number(usage.input) || 0;
+      total.outputTokens += Number(usage.output) || 0;
+      total.cacheReadTokens += Number(usage.cacheRead) || 0;
+      total.costUsd += Number(usage.cost?.total) || 0;
       onUsage({ ...total });
     }
     lastError = stopReason === 'error' ? errorMessage || 'PI model failed' : null;

@@ -131,11 +131,22 @@ export default {
 
 function waitForServerUrl({ child, starting }: HarnessProcess) {
   return new Promise<string>((resolve, reject) => {
-    starting.addEventListener('abort', () => reject(starting.reason), { once: true });
-    child.stdout.on('data', (chunk: string) => {
-      const url = chunk.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
-      if (url) resolve(url);
+    const cleanUp = () => {
+      starting.removeEventListener('abort', onAbort);
+      child.stdout.off('data', onData);
+    };
+    const onAbort = () => {
+      cleanUp();
+      reject(starting.reason);
+    };
+    const onData = createLineSplitter((line) => {
+      const url = line.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
+      if (!url) return;
+      cleanUp();
+      resolve(url);
     });
+    starting.addEventListener('abort', onAbort, { once: true });
+    child.stdout.on('data', onData);
   });
 }
 
@@ -265,8 +276,15 @@ async function readEvents(stream: AsyncIterable<Uint8Array>, sessionId: string, 
   const decoder = new TextDecoder();
   const readChunk = createLineSplitter((line) => {
     if (!line.startsWith('data:')) return;
-    const { type, data } = JSON.parse(line.slice('data:'.length));
-    if (data?.sessionID === sessionId) handleSessionEvent(type, data, listeners);
+    const payload = line.slice('data:'.length).trim();
+    if (!payload) return;
+    let parsed: { type?: string; data?: any };
+    try {
+      parsed = JSON.parse(payload);
+    } catch {
+      return;
+    }
+    if (parsed.type && parsed.data?.sessionID === sessionId) handleSessionEvent(parsed.type, parsed.data, listeners);
   });
   for await (const chunk of stream) readChunk(decoder.decode(chunk, { stream: true }));
   throw Error('OpenCode event stream closed');
@@ -278,10 +296,10 @@ export function handleSessionEvent(type: string, data: any, listeners: EventList
       listeners.onUsage(readUsage(data));
       break;
     case 'session.retry.scheduled':
-      if (data.error.type === 'provider.rate-limit') listeners.onThrottled(Math.max(0, data.at - Date.now()));
+      if (data?.error?.type === 'provider.rate-limit') listeners.onThrottled(Math.max(0, (data.at ?? 0) - Date.now()));
       break;
     case 'session.execution.failed':
-      listeners.onFailure(data.error.type + ' ' + data.error.message);
+      listeners.onFailure([data?.error?.type, data?.error?.message].filter(Boolean).join(' ') || 'OpenCode failed');
       break;
     case 'session.execution.succeeded':
       listeners.onIdle();
@@ -293,17 +311,17 @@ export function handleSessionEvent(type: string, data: any, listeners: EventList
 }
 
 interface OpenCodeUsage {
-  cost: number;
+  cost?: number;
   /** Totals of the session so far. */
-  tokens: { input: number; output: number; reasoning?: number; cache: { read: number; write: number } };
+  tokens?: { input?: number; output?: number; reasoning?: number; cache?: { read?: number; write?: number } };
 }
 
 /** OpenCode counts reasoning apart from output. Providers bill it as output, and PI includes it there. */
 export function readUsage({ cost, tokens }: OpenCodeUsage): Usage {
   return {
-    inputTokens: tokens.input,
-    outputTokens: tokens.output + (tokens.reasoning ?? 0),
-    cacheReadTokens: tokens.cache.read,
-    costUsd: cost,
+    inputTokens: Number(tokens?.input) || 0,
+    outputTokens: (Number(tokens?.output) || 0) + (Number(tokens?.reasoning) || 0),
+    cacheReadTokens: Number(tokens?.cache?.read) || 0,
+    costUsd: Number(cost) || 0,
   };
 }

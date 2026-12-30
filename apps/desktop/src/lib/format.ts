@@ -172,7 +172,14 @@ export function splitUrl(url: string): { host: string; path: string } {
 export const portOf = (url: string): string => /^[a-z]+:\/\/[^/?#]*?(:\d+)(?:[/?#]|$)/i.exec(url)?.[1] ?? '';
 /** A desktop app is addressed by where it is on disk. */
 export const isDesktopApp = (url: string): boolean => url.startsWith(ELECTRON_PROTOCOL);
-export const appPathOf = (url: string): string => decodeURI(url.slice(ELECTRON_PROTOCOL.length).replace(/^\/\//, ''));
+export const appPathOf = (url: string): string => {
+  const raw = url.slice(ELECTRON_PROTOCOL.length).replace(/^\/\//, '');
+  try {
+    return decodeURI(raw);
+  } catch {
+    return raw;
+  }
+};
 export const bareUrl = (url: string): string =>
   isDesktopApp(url) ? appPathOf(url) : url.replace(/^https?:\/\//, '').replace(/\/$/, '');
 

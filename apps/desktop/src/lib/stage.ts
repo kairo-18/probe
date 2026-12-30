@@ -14,7 +14,7 @@ export interface PageFit {
 
 /** Scale a page into its container. Centred, or against the top edge. */
 export function fitPage(container: Size, page: Size, alignTop = false): PageFit {
-  if (!container.w || !container.h) return { scale: 0, left: 0, top: 0 };
+  if (container.w <= 0 || container.h <= 0 || page.w <= 0 || page.h <= 0) return { scale: 0, left: 0, top: 0 };
   const scale = Math.min(container.w / page.w, container.h / page.h);
   return {
     scale,

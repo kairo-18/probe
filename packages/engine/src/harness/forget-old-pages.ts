@@ -29,8 +29,11 @@ export function forgetOldPages<Message extends HarnessMessage>(messages: Message
 
   const shortenText = (text: string) => {
     if (text.length <= SHORT_LENGTH) return text;
-    const closingTag = /<\/untrusted-\w+>\s*$/.exec(text)?.[0] ?? '';
-    return text.slice(0, SHORT_LENGTH) + '\n[older page left out]\n' + closingTag;
+    const openMatch = /<untrusted-(\w+)>/.exec(text);
+    if (!openMatch) return text.slice(0, SHORT_LENGTH) + '\n[older page left out]\n';
+    const openEnd = openMatch.index + openMatch[0].length;
+    const cutAt = Math.max(SHORT_LENGTH, openEnd);
+    return text.slice(0, cutAt) + `\n[older page left out]\n</untrusted-${openMatch[1]}>`;
   };
   const shortenPart = (part: MessagePart): MessagePart => {
     if (part.type === 'text' && part.text) return { ...part, text: shortenText(part.text) };

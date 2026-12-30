@@ -122,6 +122,8 @@ async function stageApk(apk: string, runFolder: string) {
   await copyFile(apk, stagedApk, constants.COPYFILE_EXCL).catch(() => {
     throw new DeviceError('The APK is not a readable file');
   });
+  const staged = await stat(stagedApk).catch(() => null);
+  if (!staged?.isFile() || staged.size > MAX_APK_BYTES) throw new DeviceError('The APK is larger than 1 GB');
   await chmod(stagedApk, 0o400);
   return stagedApk;
 }

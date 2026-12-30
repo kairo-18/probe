@@ -118,6 +118,7 @@ async function findFocusedFrame(page: Page) {
       return element;
     });
     const innerFrame = await focused.asElement()?.contentFrame();
+    await focused.dispose().catch(() => {});
     if (!innerFrame) return frame;
     frame = innerFrame;
   }
@@ -132,11 +133,16 @@ async function findFocusedElement(frame: Frame) {
   if (!activeId) return focused;
   // Copies of a web component use the same ids, each in its own shadow root.
   const sameIds = frame.locator(`[id=${JSON.stringify(activeId)}]`);
-  const index = await sameIds.evaluateAll(
-    (nodes, control) => nodes.findIndex((node) => node.getRootNode() === control?.getRootNode()),
-    await focused.elementHandle(),
-  );
-  return index < 0 ? focused : sameIds.nth(index);
+  const handle = await focused.elementHandle();
+  try {
+    const index = await sameIds.evaluateAll(
+      (nodes, control) => nodes.findIndex((node) => node.getRootNode() === control?.getRootNode()),
+      handle,
+    );
+    return index < 0 ? focused : sameIds.nth(index);
+  } finally {
+    await handle?.dispose().catch(() => {});
+  }
 }
 
 type Role = Parameters<Frame['getByRole']>[0];

@@ -70,7 +70,7 @@ export function apkError(apk: string): string {
   const path = apk.trim();
   if (!path) return 'Choose the APK of a development build.';
   if (!/^(\/|[a-z]:[\\/]|\\\\)/i.test(path)) return 'Enter the full path of the APK, from the top folder.';
-  return path.endsWith('.apk') ? '' : 'Choose a file that ends in .apk.';
+  return /\.apk$/i.test(path) ? '' : 'Choose a file that ends in .apk.';
 }
 
 export const splitPorts = (text: string): string[] => text.split(/[\s,]+/).filter(Boolean);

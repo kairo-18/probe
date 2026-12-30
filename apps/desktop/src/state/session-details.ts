@@ -5,6 +5,8 @@ import { data } from './data-store.ts';
 
 /** Messages that arrive while a session is being fetched, by session ID. */
 const messagesDuringLoad = new Map<string, ServerMessage[]>();
+/** Active detail fetches so concurrent callers await the same load instead of resolving early. */
+const loadingPromises = new Map<string, Promise<void>>();
 /** Links and notifications name only the bug: this finds its session. */
 const sessionOfFinding = new Map<string, string>();
 
@@ -20,10 +22,10 @@ export function keepForLoadingSession(message: ServerMessage): void {
 }
 
 /** Fetches a session's recording, once unless `reload` is set. */
-export async function loadSessionDetail(sessionId: string, reload = false): Promise<void> {
-  const isLoading = messagesDuringLoad.has(sessionId);
-  const isLoaded = !!data.get().details[sessionId];
-  if (isLoading || (isLoaded && !reload)) return;
+export function loadSessionDetail(sessionId: string, reload = false): Promise<void> {
+  const existing = loadingPromises.get(sessionId);
+  if (existing) return existing;
+  if (data.get().details[sessionId] && !reload) return Promise.resolve();
 
   const arrivedMeanwhile: ServerMessage[] = [];
   messagesDuringLoad.set(sessionId, arrivedMeanwhile);
@@ -31,15 +33,20 @@ export async function loadSessionDetail(sessionId: string, reload = false): Prom
     const { [sessionId]: _previousError, ...detailError } = state.detailError;
     return { detailError };
   });
-  try {
-    const answer = await client().call('session.get', { id: sessionId });
-    // Pushes that arrived while the answer was on its way are newer or equal: apply them on top.
-    const detail = arrivedMeanwhile.reduce(applyToDetail, toSessionData(answer));
-    for (const finding of detail.findings) rememberFinding(finding.id, sessionId);
-    data.set((state) => ({ details: { ...state.details, [sessionId]: detail } }));
-  } catch (error) {
-    data.set((state) => ({ detailError: { ...state.detailError, [sessionId]: messageOf(error) } }));
-  } finally {
-    messagesDuringLoad.delete(sessionId);
-  }
+  const pending = (async () => {
+    try {
+      const answer = await client().call('session.get', { id: sessionId });
+      // Pushes that arrived while the answer was on its way are newer or equal: apply them on top.
+      const detail = arrivedMeanwhile.reduce(applyToDetail, toSessionData(answer));
+      for (const finding of detail.findings) rememberFinding(finding.id, sessionId);
+      data.set((state) => ({ details: { ...state.details, [sessionId]: detail } }));
+    } catch (error) {
+      data.set((state) => ({ detailError: { ...state.detailError, [sessionId]: messageOf(error) } }));
+    } finally {
+      messagesDuringLoad.delete(sessionId);
+      loadingPromises.delete(sessionId);
+    }
+  })();
+  loadingPromises.set(sessionId, pending);
+  return pending;
 }

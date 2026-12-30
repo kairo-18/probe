@@ -434,7 +434,7 @@ function retryProblem(formState: FormState, usersOfRun: Set<string>): FormProble
 export async function launchSession(): Promise<void> {
   const formState = form.get();
   const model = selectedModel(formState);
-  if (formState.launching || !model) return;
+  if (formState.launching) return;
   const { projects } = data.get();
   const mode = effectiveTargetMode(formState, projects);
   const input = toLaunchInput(formState);

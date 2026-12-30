@@ -16,7 +16,8 @@ export function isDuplicate(known: Finding, bug: ReportedBug, checks: BugCheck[]
   if (!isOnSamePage(known, bug)) return false;
   const newWords = titleWords(bug.title);
   const knownWords = titleWords(known.title);
-  return countShared(newWords, knownWords) >= 0.65 * Math.max(newWords.size, knownWords.size);
+  const maxSize = Math.max(newWords.size, knownWords.size);
+  return maxSize > 0 && countShared(newWords, knownWords) >= 0.65 * maxSize;
 }
 
 /**
@@ -31,6 +32,7 @@ export function isSameDefect(known: Finding, other: Finding) {
 export function isSimilar(known: Finding, bug: ReportedBug) {
   const newWords = titleWords(bug.title).difference(FILLER_WORDS);
   const knownWords = titleWords(known.title).difference(FILLER_WORDS);
+  if (!newWords.size || !knownWords.size) return false;
   const shared = countShared(newWords, knownWords);
   if (isOnSamePage(known, bug)) return shared >= 0.4 * Math.min(newWords.size, knownWords.size);
   return shared >= 0.8 * Math.max(newWords.size, knownWords.size);
