@@ -1,10 +1,10 @@
 # Probe
 
-Autonomous AI testers for web and Electron apps, on your own machine. Testers explore your app in real browsers, report bugs with evidence, and Probe verifies each one by replaying it. It uses the AI plan you already have through [OpenCode](https://opencode.ai) or [PI](https://pi.dev); there is no Probe account and no extra AI bill.
+Autonomous AI testers for web and Electron apps, on your own machine. Testers explore your app in real browsers, report bugs with evidence, and Probe verifies each one by replaying it. It uses the AI plan you already have through [OpenCode](https://opencode.ai), [PI](https://pi.dev), Claude Code or Codex; there is no Probe account and no extra AI bill.
 
 ## Set up
 
-Needs macOS, Node 24+, pnpm, and OpenCode 2.x or PI 1.11+ signed in to at least one model provider.
+Needs macOS, Node 24+, pnpm, and OpenCode 2.x, PI 1.11+, Claude Code or Codex signed in to at least one model provider.
 
 ```sh
 pnpm install

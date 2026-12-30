@@ -17,7 +17,7 @@ const SECTIONS: Record<SettingsTab, Section> = {
   providers: {
     title: 'AI providers',
     intro:
-      'Probe uses the providers you set up in OpenCode and PI. Keys and sign-ins stay there, and Probe never reads them.',
+      'Probe uses the providers you set up in OpenCode, PI, Claude Code and Codex. Keys and sign-ins stay there, and Probe never reads them.',
     Content: ProviderSettings,
   },
   agentClis: {

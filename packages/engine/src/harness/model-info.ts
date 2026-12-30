@@ -41,7 +41,7 @@ export function classifyBilling({ providerId, modelId, authMethod }: ModelDescri
 function billingLabel(billing: Billing, providerId: string) {
   switch (billing) {
     case 'subscription':
-      return (providerId.toLowerCase() === 'opencode-go' ? 'OpenCode Go' : providerId) + ' subscription';
+      return subscriptionName(providerId) + ' subscription';
     case 'api':
       return 'Your API key, billed per use';
     case 'free':
@@ -53,11 +53,25 @@ function billingLabel(billing: Billing, providerId: string) {
   }
 }
 
+function subscriptionName(providerId: string) {
+  const provider = providerId.toLowerCase();
+  if (provider === 'opencode-go') return 'OpenCode Go';
+  if (provider === 'anthropic') return 'Claude';
+  if (provider === 'openai') return 'ChatGPT';
+  return providerId;
+}
+
 /** See "Billing and terms" in docs/ARCHITECTURE.md. */
 function providerPolicy(model: ModelDescription, billing: Billing): Pick<ModelInfo, 'policy' | 'policyNote'> {
   const provider = model.providerId.toLowerCase();
   if (isForbiddenRoute(model.harness, provider, billing))
     return { policy: 'blocked', policyNote: 'Provider terms do not permit this route.' };
+  if (isUnsupportedPayPerUse(model.harness, billing))
+    return { policy: 'blocked', policyNote: 'Live dollar budget tracking is not supported on this harness yet.' };
+  if (model.harness === 'claude-code' && billing === 'subscription')
+    return { policy: 'caution', policyNote: 'Check Claude plan restrictions for automated testing.' };
+  if (model.harness === 'codex' && billing === 'subscription')
+    return { policy: 'caution', policyNote: 'Automated QA terms on ChatGPT plans are unclear.' };
   if (/zai-coding-plan/.test(provider)) return { policy: 'caution', policyNote: 'Automated use may lead to a ban.' };
   if (/copilot|google/.test(provider) || billing === 'free')
     return { policy: 'caution', policyNote: 'Check plan restrictions. Prompts may be reviewed.' };
@@ -66,7 +80,13 @@ function providerPolicy(model: ModelDescription, billing: Billing): Pick<ModelIn
 
 function isForbiddenRoute(harness: HarnessId, provider: string, billing: Billing) {
   const isAntigravityLogin = /antigravity/.test(provider);
-  const isClaudeSubscription = billing === 'subscription' && /anthropic|claude/.test(provider);
+  const isClaudeSubscription =
+    harness !== 'claude-code' && billing === 'subscription' && /anthropic|claude/.test(provider);
   const isZaiPlanThroughPi = harness === 'pi' && /zai-coding-plan/.test(provider);
   return isAntigravityLogin || isClaudeSubscription || isZaiPlanThroughPi;
+}
+
+/** Codex does not report USD cost and Claude Code only reports it at turn end, so API budgets cannot be enforced live. */
+function isUnsupportedPayPerUse(harness: HarnessId, billing: Billing) {
+  return (harness === 'codex' || harness === 'claude-code') && (billing === 'api' || billing === 'unknown');
 }

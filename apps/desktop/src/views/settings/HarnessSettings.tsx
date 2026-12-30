@@ -35,21 +35,26 @@ export function ProviderSettings() {
           title={harnessState === 'loading' ? 'Looking for providers' : 'No providers found'}
           description={
             harnessState === 'loading'
-              ? 'Asking OpenCode and PI what they can use'
-              : harnessProblem || 'Sign in to a provider in OpenCode or PI, then check again.'
+              ? 'Asking your agent CLIs what they can use'
+              : harnessProblem || 'Sign in to a provider in OpenCode, PI, Claude Code or Codex, then check again.'
           }
         />
       )}
       <SettingRow
         title="Something missing?"
-        description="Providers are added and signed in to in OpenCode or PI, not here"
+        description="Providers are added and signed in to in your agent CLIs, not here"
       >
         <CheckAgainButton />
       </SettingRow>
     </>
   );
 }
-const BINARY_NAMES: Record<HarnessInfo['id'], string> = { opencode: 'opencode', pi: 'pi' };
+const BINARY_NAMES: Record<HarnessInfo['id'], string> = {
+  opencode: 'opencode',
+  pi: 'pi',
+  'claude-code': 'claude',
+  codex: 'codex',
+};
 export function AgentCliSettings() {
   const { harnesses, fixAgents, harnessState, harnessProblem } = useStore(data, (state) => ({
     harnesses: state.harnesses,
@@ -93,7 +98,7 @@ export function AgentCliSettings() {
       ))}
       {!harnesses.length && (
         <SettingRow
-          title={harnessState === 'loading' ? 'Looking for OpenCode and PI' : 'Could not look for OpenCode and PI'}
+          title={harnessState === 'loading' ? 'Looking for agent CLIs' : 'Could not look for agent CLIs'}
           description={harnessState === 'loading' ? 'This can take a few seconds' : harnessProblem}
         />
       )}
