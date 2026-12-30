@@ -27,8 +27,8 @@ export function parseCapture(bytes: Buffer): Picture | null {
   return { width, height, channels: 4, pixels: Buffer.from(bytes.subarray(bytes.length - size)) };
 }
 
-/** Null when it cannot be shown that the picture holds the app alone. */
-export function keepAppOnly(captures: Buffer[], front: Front): Picture | null {
+/** `hidden` is painted over too. Null when it cannot be shown that the picture holds the app alone. */
+export function keepAppOnly(captures: Buffer[], front: Front, hidden: Box[] = []): Picture | null {
   const foreign = front.visible.filter(({ packageName }) => packageName !== front.focused.packageName);
   const [first, second] = captures.map(parseCapture);
   if (!first || !second || first.width !== second.width) return null;
@@ -37,6 +37,7 @@ export function keepAppOnly(captures: Buffer[], front: Front): Picture | null {
     paintOver(first, box);
     paintOver(second, box);
   }
+  for (const box of hidden) for (const picture of [first, second]) paintOver(picture, box);
   return differsByCursorOnly(first, second) ? first : null;
 }
 

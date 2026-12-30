@@ -105,7 +105,19 @@ export interface SignInUser {
   /** Chosen by the user, e.g. "Admin". Unique in the project, whatever the case. */
   name: string;
   savedAt: number;
+  /** Only for a user of an Android app. */
+  android?: AndroidSignIn;
 }
+
+export interface AndroidSignIn {
+  /** The app needs these local ports in every run as this user. */
+  localPorts: number[];
+  /** Whether every start is checked for a text that names the account. Otherwise only that the app is signed in. */
+  isAccountChecked: boolean;
+  /** Where the user signed in. Another build is installed over it, like an update. */
+  buildDigest: string;
+}
+
 export interface TesterPlan {
   name: string;
   role: string;
@@ -141,16 +153,19 @@ export type SessionTarget =
 /** Native development builds. Paths are transient and never part of a recording. */
 export type AndroidAction =
   | { kind: 'tap'; target: string }
+  /** Presses it for a second, which often selects it or opens a menu. */
+  | { kind: 'hold'; target: string }
   /** Replaces what the field holds. */
   | { kind: 'type'; target: string; text: string }
   | { kind: 'back' }
-  | { kind: 'swipe'; direction: 'up' | 'down' | 'left' | 'right' };
+  /** Across the row of `target`, or else over the middle of the app. */
+  | { kind: 'swipe'; direction: 'up' | 'down' | 'left' | 'right'; target?: string };
 
 export interface AndroidJourney {
   actions: AndroidAction[];
   /**
    * Compare the exact text of one uniquely identified control.
-   * When both are the same text, the check is whether that text is on the screen at all.
+   * When both are the same text, the check is whether these words are on the screen at all.
    */
   check: { target: string; expected: string };
 }
@@ -159,6 +174,10 @@ export interface AndroidLaunchInput {
   apk: string;
   /** Ports of servers on this computer that the app may use. It reaches nothing else, not even the internet. */
   localPorts?: number[];
+  /** Shell command that puts the data of those servers back. Runs on this computer before every start of the app. */
+  resetCommand?: string;
+  /** ID of a saved user of this app. Every start begins in the state that was saved. Absent = signed out. */
+  signInId?: string;
   instructions: string;
   maxMinutes: number;
   /** Omit for a deterministic check. */
@@ -251,6 +270,10 @@ export interface SessionSummary {
   android?: AndroidBuild;
   /** What the app could reach. Replays and comparisons get the same. */
   androidLocalPorts?: number[];
+  /** Replays and comparisons run it too. */
+  androidResetCommand?: string;
+  /** How the user of this run was saved. The tester says who it is. Absent = signed out. */
+  androidUser?: AndroidSignIn;
   /** Validated written steps for reruns, even after a successful check. */
   androidJourney?: AndroidJourney;
   id: string;
@@ -470,6 +493,8 @@ export interface Regression {
 
 export interface Finding {
   android?: AndroidJourney;
+  /** Digest of the first screen, when the app has a server. A replay that starts with other data says nothing. */
+  androidStart?: string;
   wasVerified?: boolean;
   regression?: Regression;
   id: string;
@@ -605,6 +630,21 @@ export type ExportFormat = 'Markdown' | 'JSON' | 'Playwright stub';
 // ---------- rpc ----------
 export interface RpcMethods {
   'android.launch': { params: AndroidLaunchInput; result: SessionSummary };
+  /**
+   * Opens a visible emulator with the app, in which the user signs in. Nothing reads, records or logs it.
+   * Creates the project of a new app. `name` as in `signIn.open`. Answers when the window is open.
+   */
+  'android.signIn.open': { params: { apk: string; localPorts?: number[]; name?: string }; result: Project };
+  /** Answers when the window has closed for good, saved or not. At once when there is none. */
+  'android.signIn.closed': { params: {}; result: null };
+  /**
+   * Shuts the emulator down, starts copies of it twice to see that the app is still signed in, and saves the user.
+   * `accountText` is on the first screen, such as an email address. It is checked at every start, and hidden from
+   * testers and recordings. After a refusal the window opens again as it was.
+   */
+  'android.signIn.save': { params: { accountText?: string }; result: Project };
+  /** Closes the window without saving. */
+  'android.signIn.cancel': { params: {}; result: null };
   /** Replay on a supplied build without overwriting the original evidence. */
   'android.verify': { params: { id: string; apk: string }; result: Finding };
   /** Run a saved Android check and persist the result separately from the finding. */

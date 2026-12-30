@@ -3,9 +3,27 @@ import type { AndroidAction, AndroidJourney, Box } from '@probe/contract';
 import type { AndroidDevice, AndroidScreen } from '../device.ts';
 import { asksForPresence, controlsNamed, controlsShowing, findControl, NOT_ON_SCREEN } from './find-control.ts';
 import { isSameScreen } from './screen-changes.ts';
-import { type Clock, type ScreenWatch, settleEffect, settleLaunch, systemClock, watchForLateChange } from './settle.ts';
+import { digestStart } from './start-screen.ts';
+import {
+  FIRST_SWIPE_EFFECT_MS,
+  type Patience,
+  type Clock,
+  type ScreenWatch,
+  REPLAY_HORIZON_MS,
+  settleEffect,
+  settleLaunch,
+  systemClock,
+  watchForLateChange,
+} from './settle.ts';
 import { ChangedByItself, NoVisibleEffect } from './unsettled.ts';
 import { untilStopped } from './until-stopped.ts';
+
+/** A system screen can open on top of another one. */
+const MAX_RETREAT = 2;
+const [RETREAT_LIMIT_MS, RETREAT_PAUSE_MS] = [15_000, 500];
+
+const OTHER_DATA =
+  'The app started with another first screen than when this was found. Its server can keep what earlier runs did, which a reset command would undo. Or the screen shows something that changes by itself, such as the time.';
 
 type JourneyCheck = AndroidJourney['check'];
 
@@ -42,7 +60,7 @@ export class AndroidRunner {
   }
 
   act(action: AndroidAction): Promise<AndroidScreen> {
-    return this.oneAtATime(async () => this.photograph(await this.actNow(action)));
+    return this.oneAtATime(async () => this.photograph(await this.actNow(action, exploringPatience(action))));
   }
 
   /** Throws when the settled screen is no longer the one that a person would see. */
@@ -75,6 +93,38 @@ export class AndroidRunner {
     });
   }
 
+  /** Back to what was there before an action led out of the app, or to a screen that Probe does not read. */
+  retreat(before: AndroidScreen): Promise<AndroidScreen | null> {
+    return this.oneAtATime(async () => {
+      if (!this.device.pressBack) return null;
+      for (let presses = 1; presses <= MAX_RETREAT; presses++) {
+        await this.passCheckpoint();
+        await untilStopped(this.signal, async () => this.device.pressBack?.());
+        const screen = await this.readRestingScreen();
+        if (!screen) continue;
+        if (!isSameScreen(before, screen)) return null;
+        this.settled = screen;
+        return this.photograph(screen);
+      }
+      return null;
+    });
+  }
+
+  /** Null when the way back led to nothing readable. It takes a moment, in which the old screen can still be there. */
+  private async readRestingScreen() {
+    const { clock, read } = this.watch;
+    const startedAt = clock.now();
+    while (clock.now() - startedAt < RETREAT_LIMIT_MS) {
+      try {
+        return await settleLaunch(this.watch, await read(), Math.max(1, startedAt + RETREAT_LIMIT_MS - clock.now()));
+      } catch {
+        this.signal.throwIfAborted();
+      }
+      await clock.sleep(RETREAT_PAUSE_MS, this.signal);
+    }
+    return null;
+  }
+
   /**
    * `completed` counts the attempts that gave an answer. The bug is absent only if all did and none reproduced it.
    * Rejects when the run is stopped.
@@ -83,17 +133,18 @@ export class AndroidRunner {
     journey: AndroidJourney,
     originalActual: string,
     attempts: number,
+    start?: string,
   ): Promise<{ reproduced: number; completed: number; note: string | null }> {
-    return this.oneAtATime(() => this.replayAll(journey, originalActual, attempts));
+    return this.oneAtATime(() => this.replayAll(journey, originalActual, attempts, start));
   }
 
-  private async replayAll(journey: AndroidJourney, originalActual: string, attempts: number) {
+  private async replayAll(journey: AndroidJourney, originalActual: string, attempts: number, start?: string) {
     assertCanReplay(journey, originalActual, attempts);
     let [reproduced, completed] = [0, 0];
     let note: string | null = null;
     for (let attempt = 1; attempt <= attempts; attempt++) {
       try {
-        const isReproduced = await this.replayOnce(journey, originalActual);
+        const isReproduced = await this.replayOnce(journey, originalActual, start);
         completed++;
         if (isReproduced) reproduced++;
       } catch (error) {
@@ -106,9 +157,10 @@ export class AndroidRunner {
   }
 
   /** True when the reported text came back, false when the expected one did. Anything else throws the reason. */
-  private async replayOnce(journey: AndroidJourney, originalActual: string): Promise<boolean> {
+  private async replayOnce(journey: AndroidJourney, originalActual: string, start?: string): Promise<boolean> {
     const steps: Step[] = [];
     let before = await this.resetNow();
+    if (start && digestStart(before) !== start) throw new Error(OTHER_DATA);
     for (const action of journey.actions) {
       const after = await this.replayAction(action, before);
       if (!after) continue;
@@ -125,6 +177,8 @@ export class AndroidRunner {
     await watchForLateChange(this.watch, (screen) =>
       isReproduced ? compare(screen, journey.check).actual === actual : isSameScreen(before, screen),
     );
+    // A sign-in that ended on the way can look like a bug, and like a corrected one.
+    await untilStopped(this.signal, async () => this.device.confirmUser?.());
     return isReproduced;
   }
 
@@ -134,9 +188,9 @@ export class AndroidRunner {
    */
   private async replayAction(action: AndroidAction, before: AndroidScreen) {
     try {
-      return await this.actNow(action);
+      return await this.actNow(action, { shortestMs: REPLAY_HORIZON_MS });
     } catch (error) {
-      if (action.kind !== 'swipe' || !(error instanceof NoVisibleEffect)) throw error;
+      if (!isScroll(action) || !(error instanceof NoVisibleEffect)) throw error;
       this.settled = before;
       return null;
     }
@@ -150,14 +204,14 @@ export class AndroidRunner {
     return this.settled;
   }
 
-  private async actNow(action: AndroidAction) {
+  private async actNow(action: AndroidAction, patience: Patience) {
     await this.passCheckpoint();
     const before = await this.confirmStillSettled();
-    if ('target' in action) assertCanUse(before, action.target);
+    if ('target' in action && action.target) assertCanUse(before, action.target);
     // From here on the app may have received the action, whatever goes wrong.
     this.settled = null;
     await untilStopped(this.signal, () => this.device.act(action));
-    this.settled = await this.settleAfter(action, before);
+    this.settled = await this.settleAfter(action, before, patience);
     return this.settled;
   }
 
@@ -193,9 +247,9 @@ export class AndroidRunner {
     }
   }
 
-  private async settleAfter(action: AndroidAction, before: AndroidScreen) {
+  private async settleAfter(action: AndroidAction, before: AndroidScreen, patience: Patience) {
     const key = JSON.stringify(action);
-    const { screen, slowestMs } = await settleEffect(this.watch, before, this.slowestEffects.get(key) ?? 0);
+    const { screen, slowestMs } = await settleEffect(this.watch, before, this.slowestEffects.get(key) ?? 0, patience);
     this.slowestEffects.set(key, slowestMs);
     return screen;
   }
@@ -216,6 +270,12 @@ export class AndroidRunner {
     }
   }
 }
+
+/** Over a row it does something to that row, and then an effect is due. */
+export const isScroll = (action: AndroidAction) => action.kind === 'swipe' && !action.target;
+
+const exploringPatience = (action: AndroidAction): Patience =>
+  isScroll(action) ? { firstEffectMs: FIRST_SWIPE_EFFECT_MS } : {};
 
 function compare(screen: AndroidScreen, check: JourneyCheck): { actual: string; matches: boolean; box: Box | null } {
   const { target, expected } = check;

@@ -9,10 +9,12 @@ import { createRunFolder } from '../../../../../eval/android/ownership/run-folde
 import { startWatchdog, waitForCleanup } from '../../../../../eval/android/ownership/watchdog.ts';
 import { work } from '../../../../../eval/android/ownership/work.ts';
 import { SetupError } from '../../../../../eval/android/setup-error.ts';
+import type { AndroidScreen, SavedUser } from '../device.ts';
 import { AppOnDevice } from './app-on-device.ts';
 import { DeviceError } from './device-error.ts';
-import type { FromWorker, ToWorker, WorkerRequest } from './messages.ts';
+import type { FromWorker, SentScreen, ToWorker, WorkerCalls, WorkerRequest } from './messages.ts';
 import { prepareDevice } from './prepare-device.ts';
+import { SignInWindow } from './sign-in-window.ts';
 
 const LOOK_AROUND_MS = 3000;
 const SETTLE_MS = 5000;
@@ -20,6 +22,7 @@ const SETTLE_MS = 5000;
 const isDebugging = process.env.PROBE_ANDROID_DEBUG === '1';
 let step = 'starting';
 let app: AppOnDevice | null = null;
+let signInWindow: SignInWindow | null = null;
 let watchdog: { pipe: Writable; reportFile: string } | null = null;
 let queue: Promise<void> = Promise.resolve();
 let isStopping = false;
@@ -45,17 +48,42 @@ async function answer(request: WorkerRequest) {
 
 async function perform(request: WorkerRequest) {
   if (request.method === 'open') return open(request.input);
+  if (request.method === 'openSignIn') return openSignIn(request.input);
+  if (request.method === 'saveSignIn') return saveSignIn(request.input);
   if (!app) throw new DeviceError('The Android device is not open');
   enterStep(`doing "${request.method}"`);
-  if (request.method === 'act') {
-    await app.act(request.input);
-    return null;
-  }
-  const { nodes, jpeg } = await (request.method === 'reset' ? app.reset() : app.read(request.input));
+  if (request.method === 'act') await app.act(request.input);
+  else if (request.method === 'stopApp') await app.stop();
+  else if (request.method === 'pressBack') await app.pressBack();
+  else if (request.method === 'confirmUser') await app.confirmUser();
+  else return toSentScreen(await (request.method === 'reset' ? app.reset() : app.read(request.input)));
+  return null;
+}
+
+function toSentScreen({ nodes, jpeg }: AndroidScreen): SentScreen {
   return { nodes, ...(jpeg ? { jpegBase64: jpeg.toString('base64') } : {}) };
 }
 
-async function open({ apk, localPorts }: { apk: string; localPorts: number[] }) {
+async function open(input: { apk: string; localPorts: number[]; user?: SavedUser }) {
+  const prepared = await prepare(input);
+  app = new AppOnDevice(prepared, input.user?.signs);
+  return prepared.build;
+}
+
+/** `app` stays empty: while a person signs in, no request may read the device. */
+async function openSignIn(input: { apk: string; localPorts: number[] }) {
+  const prepared = await prepare({ ...input, isVisible: true });
+  signInWindow = new SignInWindow(prepared, { enterStep, giveUp });
+  await signInWindow.open();
+  return prepared.build;
+}
+
+async function saveSignIn({ target, accountText }: WorkerCalls['saveSignIn']['input']) {
+  if (!signInWindow) throw new DeviceError('The sign-in window is not open');
+  return signInWindow.save(target, accountText);
+}
+
+async function prepare(input: { apk: string; localPorts: number[]; user?: SavedUser; isVisible?: boolean }) {
   if (watchdog) throw new DeviceError('The Android device was opened before');
   // The OS releases the lease on worker exit, including crashes. Never connect to the previous owner.
   const lease = createServer((socket) => socket.destroy());
@@ -69,12 +97,7 @@ async function open({ apk, localPorts }: { apk: string; localPorts: number[] }) 
   send({ reportFile });
   const { ANDROID_HOME: sdk = '', JAVA_HOME: javaHome = '' } = process.env;
   const watchForStrangers = () => void giveUpBesideStrangers(runFolder);
-  const prepared = await prepareDevice(
-    { runFolder, apk, localPorts, sdk, javaHome },
-    { enterStep, giveUp, watchForStrangers },
-  );
-  app = new AppOnDevice(prepared);
-  return prepared.build;
+  return prepareDevice({ ...input, runFolder, sdk, javaHome }, { enterStep, giveUp, watchForStrangers });
 }
 
 /** Someone may start Android Studio or an emulator meanwhile. A look that fails counts as one. */
@@ -89,6 +112,7 @@ async function giveUpBesideStrangers(runFolder: string) {
 
 /** Ends whatever is running and refuses everything after it. The first reason counts. */
 function giveUp(reason: DeviceError) {
+  if (!work.signal.aborted && !isStopping) send({ lost: reason.message });
   work.abort(reason);
 }
 

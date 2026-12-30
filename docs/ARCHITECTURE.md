@@ -181,6 +181,8 @@ A project keeps a sign-in for each user of the app that testers can be, such as 
 
 Sign-ins are bound to the project's origin, so replaying against another address is refused. Changing the origin, or removing the project, deletes them. A sign-in from before users had names is called "User 1", also in the sessions that used it. Such rows are translated each time they are read, because an older engine may still write to the same database. An expired sign-in on a page that shows a signed-out view without a password field or redirect is not noticed. From the command line: `probe sign-in <url> --as Admin`, the same for Member, then `probe run <url> --testers 2 --as Admin,Member`. When several projects have the same address, `--project <id>` says which one; the command shown in New session includes it.
 
+**Android apps** keep their users in the same list, but not their state. What makes a user signed in can be anywhere in the device, and Android never gives its keys away, so Probe keeps the whole disk of the emulator. `android/sign-in/` has the users, `android/driver/sign-in-window.ts` the window. How it works and what it was tried with: [MOBILE-ANDROID.md](MOBILE-ANDROID.md#saved-users-in-the-preview).
+
 **Signing up during a run:** when the instructions of a signed-out session mention signing up, registering or creating an account, each tester gets a name and an `example.com` address of its own, so that they do not collide. Each replay of the sign-up gets another address, because the app has seen the first one.
 
 ## Desktop apps under test

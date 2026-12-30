@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type {
   ConsoleEntry,
@@ -12,6 +12,7 @@ import type {
   SessionDetail,
   SessionSummary,
   Settings,
+  SignInUser,
   SteerNote,
   Tester,
 } from '@probe/contract';
@@ -21,6 +22,7 @@ import { upgradeProject, upgradeSession } from './single-sign-in-upgrade.ts';
 import { cleanUpAfterLastRun } from './startup-cleanup.ts';
 
 const SETTINGS_ID = 'settings';
+const ABANDONED_AFTER_MS = 3_600_000;
 
 /** One recorded video frame: a slice of the tester's .mjpeg file. */
 export interface FrameRecord {
@@ -70,9 +72,12 @@ const TABLE_NAMES: TableName[] = [
 export class Store {
   private readonly database: DatabaseSync;
   private readonly publish: (message: ServerMessage) => void;
+  private readonly sealedDevices: string;
+  private followUps: (() => void)[] = [];
 
   constructor(dataDir: string, publish: (message: ServerMessage) => void) {
     this.publish = publish;
+    this.sealedDevices = join(dataDir, 'android-sign-ins');
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     this.database = new DatabaseSync(join(dataDir, 'probe.db'));
     this.createTables();
@@ -181,6 +186,45 @@ export class Store {
 
   removeSignIn(userId: string) {
     this.database.prepare('DELETE FROM signins WHERE id=?').run(userId);
+    // Files do not come back with a rollback.
+    this.afterCommit(() => this.removeSealedDevices(userId));
+  }
+
+  /** The encrypted device in which a user of an Android app signed in. Its key is with the sign-in. */
+  sealedDevicePath({ id, savedAt }: Pick<SignInUser, 'id' | 'savedAt'>) {
+    return join(this.sealedDevices, `${id}-${savedAt}.sealed`);
+  }
+
+  /** All of a user, or all but the current one. */
+  removeSealedDevices(userId: string, current?: SignInUser) {
+    const kept = current && basename(this.sealedDevicePath(current));
+    for (const file of this.listSealedDevices())
+      if (file.startsWith(userId + '-') && file !== kept) this.removeSealedDevice(file);
+  }
+
+  /** What a crash left behind. Another engine may be saving one right now, so a new file is left alone. */
+  removeAbandonedSealedDevices() {
+    const known = new Set(
+      this.listProjects().flatMap(({ signIns }) => signIns.map((user) => basename(this.sealedDevicePath(user)))),
+    );
+    for (const name of this.listSealedDevices()) {
+      const file = join(this.sealedDevices, name);
+      const isOld = Date.now() - (statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0) > ABANDONED_AFTER_MS;
+      if (!known.has(name) && isOld) this.removeSealedDevice(name);
+    }
+  }
+
+  /** Its key is gone already, so a file that cannot be deleted now is unreadable, and the next start tries again. */
+  private removeSealedDevice(name: string) {
+    try {
+      rmSync(join(this.sealedDevices, name), { force: true });
+    } catch (error) {
+      console.error('A removed sign-in left a file that cannot be read.', error);
+    }
+  }
+
+  private listSealedDevices() {
+    return existsSync(this.sealedDevices) ? readdirSync(this.sealedDevices) : [];
   }
 
   // ---------- sessions ----------
@@ -260,15 +304,24 @@ export class Store {
   }
 
   private transaction<Result>(write: () => Result): Result {
+    this.followUps = [];
     this.database.exec('BEGIN IMMEDIATE');
+    let result: Result;
     try {
-      const result = write();
+      result = write();
       this.database.exec('COMMIT');
-      return result;
     } catch (error) {
       this.database.exec('ROLLBACK');
       throw error;
     }
+    for (const followUp of this.followUps) followUp();
+    return result;
+  }
+
+  /** At once when there is no transaction. */
+  private afterCommit(followUp: () => void) {
+    if (this.database.isTransaction) this.followUps.push(followUp);
+    else followUp();
   }
 
   // ---------- what a session records ----------

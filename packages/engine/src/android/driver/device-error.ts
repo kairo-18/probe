@@ -4,7 +4,16 @@ export class DeviceError extends Error {}
 /** The screen may only be changing. Reading again can help. */
 export class ScreenNotReady extends DeviceError {}
 
-/** Only the text of an error leaves the worker, so the engine knows these two by it. */
+/** Nothing on it was read. */
+export class AsksForPassword extends DeviceError {
+  constructor() {
+    super('This screen asks for a password. Probe does not read it');
+  }
+}
+
+/** Only the text of an error leaves the worker, so the engine knows these by it. */
 export const APP_ENDED = 'The app closed or crashed';
 /** Ends the messages about actions that the app never received. */
 export const NOT_SENT = 'so Probe did not touch it';
+export const SIGN_IN_ENDED =
+  'The saved sign-in no longer works, or the app shows another account. Sign in again from New session';

@@ -1,5 +1,5 @@
 import { AndroidSessions } from '../android/android-sessions.ts';
-import type { OpenAndroidDevice } from '../android/device.ts';
+import type { OpenAndroidDevice, OpenSignInDevice } from '../android/device.ts';
 import type {
   Finding,
   Project,
@@ -19,6 +19,7 @@ import { ActiveSession } from './active-session.ts';
 import { createLaunchPlan } from './launch-plan.ts';
 import { createSession } from './new-session.ts';
 import { assertTargetUsable, findOrCreateProject, resolveTargetUrl } from '../projects/target-project.ts';
+import type { ReadEncryptionKey } from '../sign-in/encryption-key.ts';
 import type { SavedSignIns } from '../sign-in/saved-sign-ins.ts';
 import { findSavedUsers } from '../shared/sign-in-users.ts';
 import type { ProjectServers } from '../projects/project-servers.ts';
@@ -27,6 +28,8 @@ import { TesterStartQueue } from './tester-start-queue.ts';
 export interface SessionManagerOptions {
   store: Store;
   openAndroidDevice?: OpenAndroidDevice;
+  openSignInDevice?: OpenSignInDevice;
+  readSignInKey: ReadEncryptionKey;
   harnesses: HarnessRegistry;
   projectServers: ProjectServers;
   signIns: SavedSignIns;
@@ -108,6 +111,7 @@ export class SessionManager {
   usesProject(projectId: string) {
     return (
       this.android.active?.session.projectId === projectId ||
+      this.android.signIns.usesProject(projectId) ||
       [...this.activeSessions.values()].some(({ session }) => session.projectId === projectId)
     );
   }

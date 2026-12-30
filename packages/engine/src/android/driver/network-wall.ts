@@ -9,6 +9,7 @@ import { runOnDevice } from '../../../../../eval/android/ownership/adb-server.ts
 import { confineFiles } from '../../../../../eval/android/ownership/confinement.ts';
 import { type Side, adbOf } from '../../../../../eval/android/ownership/side.ts';
 import { DeviceError } from './device-error.ts';
+import { insist } from './insist.ts';
 
 /** How the device names this Mac's loopback, by IP version. */
 const THIS_MAC = { ipv4: '10.0.2.2', ipv6: 'fec0::2' };
@@ -36,6 +37,12 @@ export function confineGuest(side: Side, ports: number[]) {
   ].join('\n');
 }
 
+/** With a window the emulator would save settings beside those of the developer's own, whatever its home folder is. */
+export function confineWindow(side: Side, ports: number[]) {
+  const settings = ['agent', 'daemon'].map((name) => `(global-name "com.apple.cfprefsd.${name}")`).join(' ');
+  return [confineGuest(side, ports), `(deny mach-lookup ${settings})`].join('\n');
+}
+
 /**
  * Listeners of Probe, one that the device may reach and three that it may not. TCP, IPv6 and UDP count their ports
  * apart, so a listener could get the number of a port that is allowed for another protocol. Such a one is replaced.
@@ -54,11 +61,25 @@ export type Witnesses = Awaited<ReturnType<typeof openWitnesses>>;
 /** Runs a command in the shell of the device. Its own answer does not count. */
 export type TryFromDevice = (command: string) => Promise<void>;
 
+/** Of its own for each attempt: they run side by side, and one without words would send nothing. */
+const [WORD_FILE, TRIED] = ['/data/local/tmp/probe-word-$$', 'tried'];
+
+/** Throws unless the attempt really began: a device without memory for one more process would seem to be walled in. */
 export const tryInShellOf =
   (side: Side): TryFromDevice =>
-  async (command) => {
-    await runOnDevice(side, ['shell', `echo ${GREETING} | timeout 4 ${command}; true`]);
-  };
+  (command) =>
+    insist(async () => {
+      // `exec` needs no process of its own, so whatever printed the word also became the attempt.
+      const attempt = `timeout 4 sh -c 'echo ${TRIED}; exec ${command}' <${WORD_FILE} 2>&1`;
+      const answer = await runOnDevice(side, [
+        'shell',
+        `echo ${GREETING} >${WORD_FILE} && ${attempt}; rm -f ${WORD_FILE}; true`,
+      ]);
+      if (!hasTried(answer)) throw new DeviceError('The emulator could not try its network');
+    });
+
+export const hasTried = (answer: string) =>
+  answer.split(/\r?\n/)[0] === TRIED && !/fork|memory|exec|not found|inaccessible/i.test(answer);
 
 /**
  * Tries the wall from inside the device, before any app is installed. The witnesses decide, not the device.
@@ -70,10 +91,14 @@ export async function proveWall(
   attempts = NETWORK_ATTEMPTS,
 ) {
   await waitForArrival(() => tryFrom(`nc -w 2 ${THIS_MAC.ipv4} ${allowed.port}`), allowed.ipv4, attempts);
-  await waitForArrival(() => tryFrom(`nc -w 2 ${THIS_MAC.ipv6} ${allowed.port}`), allowed.ipv6, attempts);
-  await tryFrom(`nc -w 2 ${THIS_MAC.ipv4} ${tcp.port}`);
-  await tryFrom(`nc -w 2 ${THIS_MAC.ipv6} ${tcp6.port}`);
-  await tryFrom(`nc -u -w 1 ${THIS_MAC.ipv4} ${udp.port}`);
+  // By now a connection by IPv4 would get through, so its attempts count while IPv6 is still coming up.
+  await Promise.all([
+    waitForArrival(() => tryFrom(`nc -w 2 ${THIS_MAC.ipv6} ${allowed.port}`), allowed.ipv6, attempts).then(() =>
+      tryFrom(`nc -w 2 ${THIS_MAC.ipv6} ${tcp6.port}`),
+    ),
+    tryFrom(`nc -w 2 ${THIS_MAC.ipv4} ${tcp.port}`),
+    tryFrom(`nc -u -w 1 ${THIS_MAC.ipv4} ${udp.port}`),
+  ]);
   await sleep(ARRIVAL_MS);
   if ([tcp, tcp6, udp].some(({ arrivals }) => arrivals() > 0))
     throw new DeviceError('The emulator reached a port that it must not reach, so Probe did not start the app');

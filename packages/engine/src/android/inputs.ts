@@ -1,6 +1,7 @@
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import type { AndroidLaunchInput } from '@probe/contract';
+import { userNameSchema } from '../engine/input-schemas.ts';
 import { maskUserText } from '../safety/user-text-secrets.ts';
 import { cleanText as cleanScreenText } from './driver/visible-text.ts';
 import { localPorts } from './local-ports.ts';
@@ -35,7 +36,7 @@ export const type = z.strictObject({
     'Type letters without accents, digits and signs only.',
   ),
 });
-export const swipe = z.strictObject({ direction: z.enum(['up', 'down', 'left', 'right']) });
+export const swipe = z.strictObject({ direction: z.enum(['up', 'down', 'left', 'right']), target: plain.optional() });
 export const checkText = z.strictObject({ target: plain, expected: plain });
 const title = plain.max(120).optional();
 export const checkTextTool = checkText.extend({ title });
@@ -43,21 +44,50 @@ export const checkVisibleTool = z.strictObject({ text: plain, title });
 export const MAX_ACTIONS = 50;
 const action = z.discriminatedUnion('kind', [
   tap.extend({ kind: z.literal('tap') }),
+  tap.extend({ kind: z.literal('hold') }),
   type.extend({ kind: z.literal('type') }),
   swipe.extend({ kind: z.literal('swipe') }),
   z.strictObject({ kind: z.literal('back') }),
 ]);
 const journey = z.strictObject({ actions: z.array(action).min(1).max(MAX_ACTIONS), check: checkText });
+/** Stored with the session, so that replays can run it. */
+const resetCommand = z
+  .string()
+  .trim()
+  .min(1)
+  .max(1000)
+  .refine(
+    (command) => cleanText(command) === command,
+    'Keep passwords and tokens out of the reset command. Put them in a script.',
+  );
 export const androidInput = z
   .strictObject({
     apk: apkPath,
     localPorts: localPorts.optional(),
+    resetCommand: resetCommand.optional(),
+    signInId: z.uuid().optional(),
     instructions: z.string().max(8000),
     maxMinutes: z.int().min(5).max(60),
     modelRef: z.string().trim().min(1).optional(),
     journey: journey.optional(),
   })
   .refine(
+    (input) => !input.resetCommand || input.localPorts?.length,
+    'Name the port of the server that the command resets.',
+  )
+  .refine(
     (input) => Boolean(input.modelRef) !== Boolean(input.journey),
     'Choose either a model or an Android journey.',
   ) satisfies z.ZodType<AndroidLaunchInput>;
+
+export const androidSignInInput = z.strictObject({
+  apk: apkPath,
+  localPorts: localPorts.optional(),
+  name: userNameSchema.optional(),
+});
+/** Private by nature, unlike every other text here. */
+export const accountText = z
+  .string()
+  .trim()
+  .min(3, 'Enter at least 3 characters that name the account.')
+  .max(100, 'Enter up to 100 characters that name the account.');

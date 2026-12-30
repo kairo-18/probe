@@ -4,9 +4,11 @@ import { type AndroidFormValues, METERED_MODEL_TEXT } from '../../lib/android.ts
 import { isMetered, plural } from '../../lib/format.ts';
 import { type FormProblem, planSummary } from '../../lib/plan.ts';
 
-const LIMITS = [
+const limitsFor = (isSignedIn: boolean) => [
   'One tester, on a fresh emulator that only Probe uses. Your own emulators and phones are left alone.',
-  'The app starts signed out and without data. It reaches the local ports you name, and no internet.',
+  isSignedIn
+    ? 'Every start begins as when you saved the user, which takes about a minute. The app reaches the local ports you name, and no internet.'
+    : 'The app starts signed out and without data. It reaches the local ports you name, and no internet.',
   'The screen is recorded on this computer. Use test data only, no real passwords or personal details.',
 ];
 
@@ -20,7 +22,7 @@ interface AndroidLaunchPanelProps {
 
 /** What will run, what this preview cannot do, and the button that starts it. */
 export function AndroidLaunchPanel({ values, model, isLoading, isLaunching, problem }: AndroidLaunchPanelProps) {
-  const { approach, steps, apk, maxMinutes } = values;
+  const { approach, steps, apk, maxMinutes, signInId } = values;
   const isJourney = approach === 'journey';
   const canLaunch = isJourney || !!model;
   const readyText = isJourney ? 'Run check' : 'Launch tester';
@@ -53,7 +55,7 @@ export function AndroidLaunchPanel({ values, model, isLoading, isLaunching, prob
       <div style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>
         <h3 className="h3">Limits of this preview</h3>
         <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 6, color: 'var(--tx2)' }}>
-          {LIMITS.map((limit) => (
+          {limitsFor(!!signInId).map((limit) => (
             <li key={limit}>{limit}</li>
           ))}
         </ul>
