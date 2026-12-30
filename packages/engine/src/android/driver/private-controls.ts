@@ -53,7 +53,8 @@ function readTogether({ text, description }: ScreenElement) {
 const ONLY_WORDS = /^[\p{L}\p{M}\s.,!?'’()·–-]*$/u;
 
 function isPrivateControl(one: ScreenElement, accountText?: string) {
-  if ([one.id, one.text, one.description].some((text) => isPrivateBeside(text, accountText))) return true;
+  // Not by its ID: nobody sees that, and web pages give long random ones to whole pages.
+  if ([one.text, one.description].some((text) => isPrivateBeside(text, accountText))) return true;
   return (
     accountText !== undefined &&
     readTogether(one).some((text) => mayNameAccount(text, accountText) && isPrivateBeside(text, accountText))

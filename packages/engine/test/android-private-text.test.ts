@@ -5,12 +5,13 @@ import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { AndroidAction, AndroidLaunchInput, SessionSummary } from '@probe/contract';
-import { describeScreen } from '../src/android/describe-screen.ts';
+import { describeScreen as describeWrapped } from '../src/android/describe-screen.ts';
 import type { AndroidNode, OpenAndroidDevice } from '../src/android/device.ts';
 import { keepAppOnly } from '../src/android/driver/screen-picture.ts';
 import { readElements, toNodes } from '../src/android/driver/view-tree.ts';
 import { PrivateScreen } from '../src/android/driver/private-controls.ts';
 import { checkText, tap } from '../src/android/inputs.ts';
+import { normalize } from '../src/android/driver/visible-text.ts';
 import { guardFor } from '../src/android/guarded-controls.ts';
 import { controlsShowing } from '../src/android/journey/shown-words.ts';
 import { AndroidRunner } from '../src/android/journey/run.ts';
@@ -18,6 +19,10 @@ import { systemClock } from '../src/android/journey/settle.ts';
 import { digestStart } from '../src/android/journey/start-screen.ts';
 import { startEngine } from '../src/engine/start-engine.ts';
 import { isForbiddenDestructiveControl } from '../src/safety/destructive-controls.ts';
+
+/** Without the random mark around it, which can hold any digits. */
+const describeScreen = (screen: Parameters<typeof describeWrapped>[0]) =>
+  describeWrapped(screen).replaceAll(/untrusted-\w+/g, '');
 
 interface Shape {
   text?: string;
@@ -81,6 +86,36 @@ test('a private control is hidden as a whole, with everything inside it', () => 
     assert.doesNotMatch(describeScreen(screen), /ava|example|1111|pepper|a1a1/i);
     assert.equal(screen.hidden.length, screen.nodes.length - 1);
   }
+});
+
+test('icons and other invisible characters are nothing private', () => {
+  for (const text of [
+    '\u{e8b8} Settings \u{e5cc} Theme',
+    ' \u200b a \u200b\u200b b ',
+    '\u{f0001}',
+    'e\u0301 \u202e x',
+  ]) {
+    const { nodes, hidden } = read({ text, inner: inside('Theme') });
+    assert.ok(!nodes.some((one) => one.text.includes('private')), JSON.stringify(text));
+    assert.deepEqual(hidden, []);
+    assert.equal(normalize(normalize(text)), normalize(text));
+  }
+});
+
+test('an ID that looks like a token is left out, and hides nothing', () => {
+  const page = describe({ inner: inside('Settings', 'Theme') }).replace(
+    'resource-id=""',
+    'resource-id="3f2504e0-4f89-11d3-9a0c-0305e82c3301"',
+  );
+  const { nodes, hidden } = toNodes(readElements(`<?xml version="1.0"?><hierarchy>${page}</hierarchy>`, 'a'));
+  assert.deepEqual(
+    nodes.map(({ id, text }) => [id, text]),
+    [
+      ['', 'Settings'],
+      ['', 'Theme'],
+    ],
+  );
+  assert.deepEqual(hidden, []);
 });
 
 test('the saved account is a label, and nothing private beside it or in pieces is shown', () => {

@@ -13,7 +13,7 @@ import type {
 import type { HarnessSession } from '../harness/harness-adapter.ts';
 import type { SessionManagerOptions } from '../sessions/session-manager.ts';
 import { elapsedMs, setTesterStatus } from '../tester/tester-clock.ts';
-import { APP_ENDED, NOT_SENT } from './driver/device-error.ts';
+import { NOT_SENT, isAppGone } from './driver/device-error.ts';
 import { describeScreen } from './describe-screen.ts';
 import { guardFor } from './guarded-controls.ts';
 import type { AndroidDevice, AndroidNode, AndroidScreen } from './device.ts';
@@ -58,6 +58,11 @@ export class AndroidRun {
   private ignoredAction?: AndroidAction;
   /** It led out of the app, or to a screen that is not read, and Probe went back. */
   private hasRetreated = false;
+  /** Buttons that did nothing each time, with how often and where. */
+  private readonly deadButtons = new Map<
+    string,
+    { action: AndroidAction; count: number; event?: ProbeEvent; isButton: boolean }
+  >();
   /** What a developer has to look at without a verdict. */
   private readonly notes: ReviewNote[] = [];
   /** What the tester is trying, until it is recorded. */
@@ -144,6 +149,7 @@ export class AndroidRun {
       const status = this.reason === 'completed' ? 'done' : this.reason === 'error' ? 'failed' : 'stopped';
       setTesterStatus(tester, status, status === 'done' ? 'Finished' : tester.statusReason || 'Stopped');
       session.bugCount = store.countOpenBugs(session.id);
+      this.noteDeadButtons();
       session.review = this.notes;
       if (device.sites) session.androidSites = device.sites();
       store.saveSession(session);
@@ -190,6 +196,7 @@ export class AndroidRun {
     this.screen = await this.runner.act(action);
     await this.checkpoint();
     this.actions.push(action);
+    this.deadButtons.delete(JSON.stringify(action));
     this.attempt = undefined;
     this.recording.save({ ...describeAction(action), box, startedAt }, this.screen);
   }
@@ -402,11 +409,12 @@ export class AndroidRun {
     const failedAction = this.attempt?.action;
     const event = this.recordFailure(reason);
     if (this.runner.isSettled) return `Nothing was done. ${reason}`;
+    if (error instanceof NoVisibleEffect) this.countDeadButton(failedAction, event);
     if (await this.canGoOn(error, failedAction))
       return `${explainFailure(error, reason)}\n${describeScreen(this.screen!)}`;
     // Before an action that was never sent, the app went there by itself.
     const wasSent = failedAction && !(error instanceof ChangedByItself);
-    if (wasSent && failedAction.kind !== 'back' && !reason.includes(APP_ENDED)) {
+    if (wasSent && failedAction.kind !== 'back' && !isAppGone(reason)) {
       const screen = await this.goBack();
       if (screen) {
         this.screen = screen;
@@ -416,13 +424,33 @@ export class AndroidRun {
       }
     }
     // Going back on the first screen leaves the app, as it should. A crash is another matter.
-    if (failedAction?.kind !== 'back' || reason.includes(APP_ENDED))
+    if (failedAction?.kind !== 'back' || isAppGone(reason))
       this.note(`Probe had to start the app again. ${reason}`, event);
     if (++this.restarts > MAX_RESTARTS) throw error;
     await this.openApp();
     const warning =
       wasSent && targetOf(failedAction) ? ` Leave ${JSON.stringify(cleanText(targetOf(failedAction)!))} alone.` : '';
     return `${explainFailure(error, reason)}${warning} The app was started again with cleared data, so earlier steps are gone.\n${describeScreen(this.screen!)}`;
+  }
+
+  /** Once can be chance. What is chosen already has nothing left to do. */
+  private countDeadButton(action?: AndroidAction, event?: ProbeEvent) {
+    if (action?.kind !== 'tap' && action?.kind !== 'hold') return;
+    const looksUsable = controlsNamed(this.screen!, action.target).some(
+      ({ clickable, isField, isSelected, isChecked }) => clickable && !isField && !isSelected && !isChecked,
+    );
+    const key = JSON.stringify(action);
+    const known = this.deadButtons.get(key) ?? { action, count: 0, event, isButton: false };
+    // Some frameworks describe a control in another way for a moment, and every press counts.
+    this.deadButtons.set(key, { ...known, count: known.count + 1, isButton: known.isButton || looksUsable });
+  }
+
+  private noteDeadButtons() {
+    for (const { action, count, event, isButton } of this.deadButtons.values()) {
+      const step = describeStep(action);
+      if (!isButton || count < 2 || this.notes.some(({ text }) => text.startsWith(`${step} changed nothing`))) continue;
+      this.note(`${step} changed nothing on the screen, ${count} times. See whether it should have.`, event);
+    }
   }
 
   private async goBack() {

@@ -148,9 +148,10 @@ function toNode(
   accountText?: string,
 ): AndroidNode {
   const show = (value: string) => cleanText(accountText ? hideAccount(value, accountText) : value);
+  const shownId = isPrivate(id) ? '' : show(id);
   const texts = isHidden
-    ? { id: isPrivate(id) ? '' : show(id), text: text || description ? PRIVATE_TEXT : '', description: '' }
-    : { id: show(id), text: show(text), description: show(description) };
+    ? { id: shownId, text: text || description ? PRIVATE_TEXT : '', description: '' }
+    : { id: shownId, text: show(text), description: show(description) };
   const isPartlyHidden = isHidden || [text, description].some((value) => show(value) !== normalize(value));
   return {
     ...texts,

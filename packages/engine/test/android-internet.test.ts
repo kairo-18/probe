@@ -16,6 +16,7 @@ import { type AppNetwork, networkOf } from '../src/android/app-network.ts';
 import type { OpenAndroidDevice } from '../src/android/device.ts';
 import { openGateway } from '../src/android/driver/gateway.ts';
 import { confineGuest } from '../src/android/driver/network-wall.ts';
+import { endedWithAnother } from '../src/android/driver/google-services.ts';
 import { listMissingPermissions } from '../src/android/driver/permissions.ts';
 import { isPublicAddress } from '../src/android/driver/public-address.ts';
 import { SiteList } from '../src/android/driver/site-list.ts';
@@ -463,4 +464,20 @@ test('the permissions that an app would ask for are found, and nothing that coul
   assert.deepEqual(listMissingPermissions(dump.join('\n')), ['android.permission.POST_NOTIFICATIONS', 'dev.app.OWN']);
   assert.deepEqual(listMissingPermissions('      runtime permissions:\n        a;reboot: granted=false\n'), []);
   assert.deepEqual(listMissingPermissions(''), []);
+});
+
+test('an app that Android ended with another one did not crash', () => {
+  const kill = (name: string, reason: string) =>
+    `12-30 22:08:42.095   508   914 I am_kill : [0,3732,${name},0,${reason}]`;
+  const google =
+    'depends on provider com.google.android.gms/.fonts.provider.FontsProvider in dying proc gms (adj -10000)';
+  const crash = '12-30 22:09:00.000   508   914 I am_crash: [0,3732,dev.app,8,java.lang.RuntimeException,x,A.java,1]';
+  assert.ok(endedWithAnother(kill('dev.app', google), 'dev.app'));
+  for (const log of [
+    '',
+    kill('dev.app.other', google),
+    kill('dev.app', 'stop dev.app'),
+    `${kill('dev.app', google)}\n${crash}`,
+  ])
+    assert.ok(!endedWithAnother(log, 'dev.app'), log);
 });

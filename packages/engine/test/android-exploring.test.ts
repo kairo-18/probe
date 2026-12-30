@@ -330,6 +330,24 @@ test('the same dead button is noted once, and does not go on forever', async (co
   assert.equal(session.review!.length, 1);
 });
 
+test('a button that does nothing twice is pointed out, but not one that did so once', async (context) => {
+  const press = async (times: number) => {
+    const { session } = await explore(context, async (call) => {
+      for (let count = 0; count < times; count += 1) await call('tap', { target: 'Decoration' });
+      await call('tap', { target: 'Save' });
+      await call('check_text', { target: 'id/count', expected: '2 tasks' });
+      await call('finish');
+    });
+    return session;
+  };
+  const session = await press(3);
+  const [note, ...others] = session.review!.filter(({ text }) => /See whether/.test(text));
+  assert.equal(others.length, 0);
+  assert.match(note!.text, /Tap Decoration changed nothing on the screen, 3 times/);
+  assert.equal(session.events.find(({ k }) => k === note!.at?.k)?.verb, 'tap');
+  assert.ok(!(await press(1)).review!.some(({ text }) => /See whether/.test(text)));
+});
+
 test('going back that crashes the app is noted, leaving it is not', async (context) => {
   const run = (reason: string) =>
     explore(context, async (call, app) => {

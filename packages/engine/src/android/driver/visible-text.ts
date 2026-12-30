@@ -23,9 +23,12 @@ export function cleanText(text: string) {
   return cleaned;
 }
 
-/** Control, direction and other invisible characters could make text look like something else. */
+/**
+ * Control, direction and other invisible characters could make text look like something else. Icons are among them, and
+ * leave two spaces behind. A second time changes nothing, so any other change means that something private was there.
+ */
 export const normalize = (text: string) =>
-  text.normalize('NFC').replaceAll(/\s+/g, ' ').replaceAll(/\p{C}/gu, '').trim();
+  text.normalize('NFC').replaceAll(/\s+/g, ' ').replaceAll(/\p{C}/gu, '').replaceAll(/ {2,}/g, ' ').trim();
 
 /** Such as an address, a token or a long number, or what stands beside an address like its password. */
 export const isPrivate = (text: string) =>
@@ -41,14 +44,12 @@ export const holdsSecret = (text: string) =>
     .some((reading) => maskUserText(reading) !== reading);
 
 /** The end of a line can be a space, or stand in the middle of a word that did not fit. */
-const readings = (text: string) => [
-  ...new Set([
-    normalize(text),
-    normalize(
-      text
-        .split(/[\r\n]+/)
-        .map((line) => line.trim())
-        .join(''),
-    ),
-  ]),
-];
+const readings = (text: string) => [...new Set([normalize(text), joinLines(text)])];
+
+const joinLines = (text: string) =>
+  normalize(
+    text
+      .split(/[\r\n]+/)
+      .map((line) => line.trim())
+      .join(''),
+  );

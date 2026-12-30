@@ -92,6 +92,8 @@ What the emulator does with that option, measured on 2026-12-30:
 - **Port 80 is different.** The emulator accepts the connection itself, and passes each request on with the name of the site. The gateway looks the name up, and uses only an address that is public. A refused request ends without an answer, because one from Probe would look like a failing server.
 - **UDP does not arrive.** The profile denies it but for DNS, so HTTP/3 falls back to TCP. Calls and games that need UDP do not work.
 
+With internet, Google Play services fetches its settings and starts itself anew once, 14 to 20 s after each of 3 fresh devices came up. Android then ends every app that was using it. So Probe waits for that before the app starts for the first time, at most 25 s. If it happens later, the run says that Android ended the app, and not that it crashed.
+
 Public is what is not private, shared, link-local, reserved, or in a network this Mac is in: with IPv6 the devices at home have public addresses. The proof before each start is the same as without internet, and it does notice a gateway that lets everything through.
 
 The list of sites comes from the name that an encrypted connection opens with. Parts of a name that look like a key or an ID are left out. Nothing is decrypted, and nothing else about the traffic is kept. Sites used before the app was installed are left out, because Android and its Google services use the internet from the first second. Some of theirs still come later.

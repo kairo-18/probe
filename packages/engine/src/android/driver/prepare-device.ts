@@ -96,6 +96,7 @@ export async function prepareDevice(input: DeviceInput, hooks: Hooks): Promise<P
   const update = () => install(side, stagedApk, build);
   if (!user) await requireNewName(side, build);
   await update();
+  if (!user) await guest.waitForGoogleServices();
   guest.startSiteList();
   const { launcher, isTestOnly: _, ...identity } = build;
   return { side, build: identity, launcher, guest, isOnline: network.hasInternet, readerProgram, update };

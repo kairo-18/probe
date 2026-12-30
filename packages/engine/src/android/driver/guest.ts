@@ -15,6 +15,7 @@ import type { AndroidSite } from '@probe/contract';
 import { type AppNetwork, OFFLINE } from '../app-network.ts';
 import { DeviceError } from './device-error.ts';
 import { type Gateway, openGateway } from './gateway.ts';
+import { findGoogleProcess, waitForNewGoogleProcess } from './google-services.ts';
 import { insist } from './insist.ts';
 import { confineGuest, confineWindow, openWitnesses, proveWall, tryInShellOf } from './network-wall.ts';
 import { SiteList } from './site-list.ts';
@@ -35,6 +36,8 @@ export class Guest {
   private readonly network: AppNetwork;
   private readonly sites: SiteList;
   private gateway?: Gateway;
+  /** Of Google Play services, as Android started it. */
+  private googleProcess = '';
   private readonly hooks: GuestHooks;
   private emulator: ChildProcess | null = null;
   private hasServer = false;
@@ -65,6 +68,12 @@ export class Guest {
       witnesses.closeOthers();
     }
     await this.connectServers();
+    if (hasInternet) this.googleProcess = await insist(() => findGoogleProcess(side));
+  }
+
+  /** Before the first start of an app on a fresh device. */
+  async waitForGoogleServices() {
+    if (this.network.hasInternet) await waitForNewGoogleProcess(this.side, this.googleProcess);
   }
 
   /** Leaves out what Android itself connected to until now. */

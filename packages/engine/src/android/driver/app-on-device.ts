@@ -1,5 +1,6 @@
 // The installed app: restart it clean, read its screen and act on it, always through the private ADB server.
 // Commands for the device's shell are built from fixed words, whole numbers and names the manifest reader accepted.
+import { fieldOfLabel } from '../journey/field-of-label.ts';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -11,9 +12,18 @@ import { adbOf, environmentOf, serialOf, temporaryOf } from '../../../../../eval
 import { work } from '../../../../../eval/android/ownership/work.ts';
 import type { AndroidNode, AndroidScreen, SignInSigns } from '../device.ts';
 import { returnToBaseline } from './device-disk.ts';
-import { APP_ENDED, AsksForPassword, DeviceError, NOT_SENT, ScreenNotReady, SIGN_IN_ENDED } from './device-error.ts';
+import {
+  APP_ENDED,
+  AsksForPassword,
+  DeviceError,
+  ENDED_BY_ANDROID,
+  NOT_SENT,
+  ScreenNotReady,
+  SIGN_IN_ENDED,
+} from './device-error.ts';
 import { findTarget } from './find-target.ts';
 import type { PreparedDevice } from './prepare-device.ts';
+import { wasEndedWithAnother } from './google-services.ts';
 import { grantPermissions } from './permissions.ts';
 import { ScreenReader } from './screen-reader.ts';
 import { keepAppOnly, toJpeg } from './screen-picture.ts';
@@ -199,10 +209,10 @@ export class AppOnDevice {
     return this.press(target);
   }
 
-  private async press(target: string, durationMs = 0) {
+  private async press(target: string, durationMs = 0, pick = (_: AndroidNode[], control: AndroidNode) => control) {
     // The last thing an observation does is to look at the windows again, so nothing comes between that and the tap.
     const { nodes, front } = await this.observe(false);
-    const { box, enabled } = findTarget(nodes, target);
+    const { box, enabled } = pick(nodes, findTarget(nodes, target));
     if (!enabled) throw new DeviceError('That control is disabled');
     const point = findTouchPoint(front, box);
     if (!point) throw new DeviceError(`Something covers that control, ${NOT_SENT}`);
@@ -229,7 +239,7 @@ export class AppOnDevice {
   /** The keyboard's keys go to the field with the focus. Its old text is deleted there: not every app knows Ctrl+A. */
   private async type(target: string, text: string) {
     const words = quoteForShell(text);
-    await this.tap(target);
+    await this.press(target, 0, fieldOfLabel);
     await sleep(FOCUS_MS, undefined, { signal: work.signal });
     // From the end of a line backwards, then whatever stands in the lines below.
     if (await this.erase('KEYCODE_DEL')) await this.erase('KEYCODE_FORWARD_DEL');
@@ -312,7 +322,9 @@ export class AppOnDevice {
     // pidof fails when it finds nothing, so the answer is made of words instead.
     const command = `pidof ${this.device.build.packageName} >/dev/null && echo running || echo ended`;
     const state = await runOnDevice(this.device.side, ['shell', command]);
-    return state === 'ended' ? new DeviceError(APP_ENDED) : error;
+    if (state !== 'ended') return error;
+    const { side, build } = this.device;
+    return new DeviceError((await wasEndedWithAnother(side, build.packageName)) ? ENDED_BY_ANDROID : APP_ENDED);
   }
 
   private input(words: string[]) {
