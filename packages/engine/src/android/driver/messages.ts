@@ -23,4 +23,4 @@ export type ToWorker = WorkerRequest | 'stop';
 
 export type FromWorker =
   /** Sent before any tool starts. The watchdog writes this file once everything is stopped and removed. */
-  { reportFile: string } | { id: number; value: unknown } | { id: number; error: string };
+  { reportFile: string } | { fatal: string } | { id: number; value: unknown } | { id: number; error: string };

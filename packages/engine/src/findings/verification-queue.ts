@@ -1,6 +1,7 @@
 import type { Finding, ReplayAction, SessionSummary } from '@probe/contract';
 import type { OpenTarget } from '../browser/browser-tab.ts';
 import { assertUrlInScope } from '../safety/network-scope.ts';
+import { SecretMask } from '../safety/secret-mask.ts';
 import type { ProjectServers } from '../projects/project-servers.ts';
 import type { Store } from '../storage/store.ts';
 import type { SavedSignIns } from '../sign-in/saved-sign-ins.ts';
@@ -114,7 +115,7 @@ export class VerificationQueue {
     } catch (error) {
       if (isSaved) {
         finding.verification = shutdown.aborted ? 'Interrupted' : 'Verification error';
-        finding.verificationNote = String(error);
+        finding.verificationNote = new SecretMask().maskText(String(error)).split('\n')[0]!.slice(0, 250);
         this.saveProgress(finding);
       }
       throw error;

@@ -3,6 +3,7 @@ import type { Box } from '@probe/contract';
 import { type XmlElement, parseXml } from '../../../../../eval/android/manifest-xml.ts';
 import type { AndroidNode } from '../device.ts';
 import { DeviceError, ScreenNotReady } from './device-error.ts';
+import { SecretMask } from '../../safety/secret-mask.ts';
 import { maskUserText } from '../../safety/user-text-secrets.ts';
 import { cleanText } from './visible-text.ts';
 import { AppNotInFront } from './windows.ts';
@@ -42,8 +43,15 @@ function listElements(root: XmlElement): XmlElement[] {
 /** Withholding the tree also withholds both raw captures from recording and model tools. */
 function safeValue(text: string) {
   const value = cleanText(text);
-  if (/\[(?:email|token|number|masked)\]/.test(value) || maskUserText(text) !== text || text.length > 500)
-    throw new DeviceError('This screen may contain private or truncated data. Probe did not record it.');
+  const mask = new SecretMask();
+  const hasSecret =
+    /\[(?:email|token|number|masked)\]/.test(value) ||
+    maskUserText(text) !== text ||
+    maskUserText(value) !== value ||
+    mask.maskText(text) !== text ||
+    mask.maskText(value) !== value ||
+    text.length > 500;
+  if (hasSecret) throw new DeviceError('This screen may contain private or truncated data. Probe did not record it.');
   return value;
 }
 

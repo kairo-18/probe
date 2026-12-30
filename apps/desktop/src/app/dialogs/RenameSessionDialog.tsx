@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import type { SessionSummary } from '@probe/contract';
 import { client, messageOf } from '../../api/client.ts';
 import { ModalOverlay } from '../../components/ModalOverlay.tsx';
@@ -12,6 +12,9 @@ const MAX_NAME_LENGTH = 80;
 
 export function RenameSessionDialog({ id }: { id: string }) {
   const session = useStore(data, (state) => state.sessions.find((candidate) => candidate.id === id));
+  useEffect(() => {
+    if (!session) closeDialog();
+  }, [session]);
   return session ? <RenameForm session={session} /> : null;
 }
 

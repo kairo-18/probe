@@ -22,13 +22,27 @@ export async function resolveSnapshotRef(page: Page, ref: string, snapshot: stri
 }
 
 function readSnapshotLine(ref: string, snapshot: string) {
-  const line = snapshot
-    .split('\n')
-    .find((candidate) => candidate.includes('[ref=' + ref + ']'))
-    ?.trim();
-  if (!line) throw Error('Stale ref. Use a current one from the page below.');
-  const [, role, name] = line.match(/^- (\w+)(?: "([^"]+)")?/) || [];
-  return { role, name };
+  const needle = `[ref=${ref}]`;
+  for (const rawLine of snapshot.split('\n')) {
+    const parsed = parseAriaLine(rawLine.trim());
+    if (parsed && parsed.metadata.includes(needle)) return { role: parsed.role, name: parsed.name };
+  }
+  throw Error('Stale ref. Use a current one from the page below.');
+}
+
+function parseAriaLine(line: string) {
+  if (!line.startsWith('- ')) return null;
+  let body = line.slice(2);
+  if (body.startsWith("'")) {
+    const endQuote = body.lastIndexOf("'");
+    if (endQuote <= 0) return null;
+    body = body.slice(1, endQuote).replaceAll("''", "'");
+  }
+  const match = /^([a-z][\w-]*)(?: "((?:[^"\\]|\\.)*)")?((?:\s+\[[^\]]+\])*)(?::|\s|$)/i.exec(body);
+  if (!match) return null;
+  const [, role, rawName, metadata = ''] = match;
+  const name = rawName?.replace(/\\(["\\])/g, '$1');
+  return { role, name, metadata };
 }
 
 /** The snapshot folds a link without address into its cell: act on the link, not on the middle of the cell. */

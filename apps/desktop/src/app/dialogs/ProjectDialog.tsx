@@ -1,4 +1,4 @@
-import { type ChangeEvent, type FormEvent, useState } from 'react';
+import { type ChangeEvent, type FormEvent, useEffect, useState } from 'react';
 import type { Project } from '@probe/contract';
 import { client, messageOf } from '../../api/client.ts';
 import { FolderField } from '../../components/FolderField.tsx';
@@ -20,6 +20,9 @@ interface ProjectValues {
 
 export function ProjectDialog({ id }: { id: string }) {
   const project = useStore(data, (state) => state.projects.find((candidate) => candidate.id === id));
+  useEffect(() => {
+    if (!project) closeDialog();
+  }, [project]);
   return project ? <ProjectForm project={project} /> : null;
 }
 

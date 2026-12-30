@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -44,17 +44,24 @@ async function killProcessesOf(folder: string) {
 
 /** By command line: a program that the app started detached is no longer in its process group. */
 async function listProcessesOf(folder: string) {
-  const list = run('/bin/ps', ['-axo', 'pid=,command='], { maxBuffer: 1e8 });
+  const args = process.getuid ? ['-u', String(process.getuid()), '-axo', 'pid=,command='] : ['-axo', 'pid=,command='];
+  const list = run('/bin/ps', args, { maxBuffer: 1e8 });
   // Without the list the folder can still go.
   const { stdout } = await list.catch(() => ({ stdout: '' }));
-  return stdout
-    .split('\n')
-    .filter((line) => line.includes(folder + '/'))
-    .map((line) => Number.parseInt(line, 10))
-    .filter((processId) => processId !== process.pid);
+  const processIds: number[] = [];
+  for (const line of stdout.split('\n')) {
+    const match = /^\s*(\d+)\s+(.*)$/.exec(line);
+    if (!match) continue;
+    const processId = Number(match[1]);
+    const command = match[2] ?? '';
+    if (Number.isSafeInteger(processId) && processId > 1 && processId !== process.pid && command.includes(folder + '/'))
+      processIds.push(processId);
+  }
+  return processIds;
 }
 
 function kill(processId: number) {
+  if (!Number.isSafeInteger(processId) || processId <= 1 || processId === process.pid) return;
   try {
     process.kill(processId, 'SIGKILL');
   } catch {
@@ -65,11 +72,19 @@ function kill(processId: number) {
 /** After a crash of the engine. */
 export async function removeAbandonedAppFolders() {
   if (process.platform !== 'darwin') return;
+  const uid = process.getuid?.();
   for (const name of readdirSync(PARENT)) {
     const owner = OWNER.exec(name)?.[1];
     if (!owner || isRunning(Number(owner))) continue;
-    await forgetApp(join(PARENT, name));
-    await removeAppFolder(join(PARENT, name));
+    const folder = join(PARENT, name);
+    try {
+      const info = lstatSync(folder);
+      if (info.isSymbolicLink() || !info.isDirectory() || (uid !== undefined && info.uid !== uid)) continue;
+      await forgetApp(folder);
+      await removeAppFolder(folder);
+    } catch {
+      // Skip entries that vanished or cannot be inspected safely.
+    }
   }
 }
 

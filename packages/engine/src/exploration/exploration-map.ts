@@ -98,11 +98,9 @@ function addEdge(map: ExplorationMap, from: string | null | undefined, to: strin
 /** Nodes keep the place they get: pages one column right of where they were found, states under their page. */
 function choosePosition(map: ExplorationMap, parentId: string | null | undefined, kind: MapNode['kind']) {
   const parent = map.nodes.find((node) => node.id === parentId);
-  if (!parent) return { x: 0, y: 0 };
-
-  const x = kind === 'state' ? parent.x : parent.x + COLUMN_WIDTH;
+  const x = !parent ? 0 : kind === 'state' ? parent.x : parent.x + COLUMN_WIDTH;
   const occupiedRows = new Set(map.nodes.filter((node) => node.x === x).map((node) => node.y));
-  let y = kind === 'state' ? parent.y + ROW_HEIGHT : parent.y;
+  let y = !parent ? 0 : kind === 'state' ? parent.y + ROW_HEIGHT : parent.y;
   while (occupiedRows.has(y)) y += ROW_HEIGHT;
   return { x, y };
 }

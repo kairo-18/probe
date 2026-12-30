@@ -55,11 +55,7 @@ export class AppWindows {
 
   private async findNewestShown() {
     const pages = this.app.context.pages().filter((page) => isAppPage(page.url()));
-    for (const page of pages.reverse())
-      if (await this.isShown(page)) {
-        await this.prepare(page);
-        return page;
-      }
+    for (const page of pages.reverse()) if ((await this.isShown(page)) && (await this.prepare(page))) return page;
     return null;
   }
 
@@ -74,17 +70,27 @@ export class AppWindows {
 
   /** Every window gets the size of the tester, which the recording and the positions in it rely on. */
   private async prepare(page: Page) {
-    if (this.prepared.has(page)) return;
-    this.prepared.add(page);
-    await page.waitForLoadState('load', { timeout: LOAD_TIMEOUT_MS }).catch(() => {});
-    const { w, h } = this.size;
-    const targetId = await this.targetIdOf(page);
-    await this.app.mainProcess.evaluate(resizeWindow.toString(), targetId, w, h).catch(() => {});
-    await page.setViewportSize({ width: w, height: h });
+    if (this.prepared.has(page)) return true;
+    try {
+      await page.waitForLoadState('load', { timeout: LOAD_TIMEOUT_MS }).catch(() => {});
+      const { w, h } = this.size;
+      const targetId = await this.targetIdOf(page);
+      await this.app.mainProcess.evaluate(resizeWindow.toString(), targetId, w, h).catch(() => {});
+      await page.setViewportSize({ width: w, height: h });
+      this.prepared.add(page);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private targetIdOf(page: Page) {
-    const known = this.targetIds.get(page) ?? readTargetId(page);
+    const existing = this.targetIds.get(page);
+    if (existing) return existing;
+    const known = readTargetId(page).catch((error) => {
+      this.targetIds.delete(page);
+      throw error;
+    });
     this.targetIds.set(page, known);
     return known;
   }

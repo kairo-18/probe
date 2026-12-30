@@ -2,16 +2,21 @@ import type { Settings } from '@probe/contract';
 import { client } from '../api/client.ts';
 import { data, showError } from './data-store.ts';
 
+let settingsUpdateSeq = 0;
+
 /** Shows the change at once, and takes it back if the engine refuses. */
 export function updateSettings(patch: Partial<Settings>): void {
+  const seq = ++settingsUpdateSeq;
   const before = data.get().settings;
   data.set({ settings: { ...before, ...patch } });
   client()
     .call('settings.update', { patch })
     .then(
-      (settings) => data.set({ settings }),
+      (settings) => {
+        if (seq === settingsUpdateSeq) data.set({ settings });
+      },
       (error) => {
-        data.set({ settings: before });
+        if (seq === settingsUpdateSeq) data.set({ settings: before });
         showError(error);
       },
     );

@@ -46,11 +46,12 @@ export async function verifyFinding(context: CommandContext, idOrLabel: string) 
   const matches = findings.filter(({ id, label }) => id === idOrLabel || label === idOrLabel);
   const [finding] = matches;
   if (!finding) throw Error('Finding not found');
-  if (context.options.apk && matches.length > 1) throw Error('Use the finding ID or specify --session for this label.');
+  if (matches.length > 1) throw Error('Use the finding ID or specify --session for this label.');
 
   const { apk, electron, value: values } = context.options;
   if (apk !== undefined && (!apk || electron || context.options.url !== undefined || values !== undefined))
     throw Error('Choose one APK, without --url, --electron or --value.');
+  if (electron && context.options.url !== undefined) throw Error('Pass --url or --electron, not both.');
   const url = electron ? toElectronAddress(electron) : context.options.url;
   const result = apk
     ? await context.rpc('android.verify', { id: finding.id, apk: resolve(apk) })

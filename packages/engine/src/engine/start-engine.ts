@@ -91,21 +91,48 @@ export async function startEngine(options: EngineOptions) {
     callRpc: rpc,
   });
 
-  /** Stops accepting work, ends what runs, and closes the database last. */
-  async function close() {
-    if (shutdown.signal.aborted) return;
-    shutdown.abort();
-    liveClients.close();
-    server.close();
-    await Promise.all([sessions.stopAll(), signIns.cancel()]);
-    await targets.closeBrowser();
-    await Promise.all([verifications.settled(), sessions.startsSettled(), harnesses.settled()]);
-    await targets.closeApps();
-    await projectServers.stopAll();
-    store.close();
-  }
+  let closing: Promise<void> | undefined;
+  const close = () =>
+    (closing ??= shutdownEngine({
+      shutdown,
+      liveClients,
+      server,
+      sessions,
+      signIns,
+      targets,
+      verifications,
+      harnesses,
+      projectServers,
+      store,
+    }));
 
   return { url: server.url, token, rpc, close };
+}
+
+interface ShutdownParts {
+  shutdown: AbortController;
+  liveClients: LiveClients;
+  server: { close: () => void };
+  sessions: SessionManager;
+  signIns: SavedSignIns;
+  targets: ReturnType<typeof createTargets>;
+  verifications: VerificationQueue;
+  harnesses: HarnessRegistry;
+  projectServers: ProjectServers;
+  store: Store;
+}
+
+/** Stops accepting work, ends what runs, and closes the database last. */
+async function shutdownEngine(parts: ShutdownParts) {
+  parts.shutdown.abort();
+  parts.liveClients.close();
+  parts.server.close();
+  await Promise.all([parts.sessions.stopAll(), parts.signIns.cancel()]);
+  await parts.targets.closeBrowser();
+  await Promise.all([parts.verifications.settled(), parts.sessions.startsSettled(), parts.harnesses.settled()]);
+  await parts.targets.closeApps();
+  await parts.projectServers.stopAll();
+  parts.store.close();
 }
 
 /** Sites open in one shared browser, desktop apps in processes of their own. */

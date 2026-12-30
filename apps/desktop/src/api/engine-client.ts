@@ -88,8 +88,13 @@ export class EngineClient implements ProbeClient {
     };
     socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
       if (!isCurrent()) return;
-      if (typeof data === 'string') this.#listener?.message(JSON.parse(data) as ServerMessage);
-      else this.#deliverFrame(data);
+      if (typeof data === 'string') {
+        try {
+          this.#listener?.message(JSON.parse(data) as ServerMessage);
+        } catch {
+          // Ignore malformed frames rather than crashing the UI event loop.
+        }
+      } else this.#deliverFrame(data);
     };
     socket.onclose = () => {
       if (!isCurrent()) return;
@@ -124,6 +129,7 @@ export class EngineClient implements ProbeClient {
 
   /** The format is described at FRAME_HEADER_BYTES in the contract. */
   #deliverFrame(data: ArrayBuffer): void {
+    if (data.byteLength < FRAME_HEADER_BYTES) return;
     const testerId = String.fromCharCode(...new Uint8Array(data, 0, FRAME_HEADER_BYTES));
     const listeners = this.#frameListeners.get(testerId);
     if (!listeners?.size) return;
@@ -140,6 +146,7 @@ export class EngineClient implements ProbeClient {
   }
 
   async readRange(sessionId: string, file: string, offset: number, length: number): Promise<ArrayBuffer> {
+    if (length <= 0 || offset < 0) return new ArrayBuffer(0);
     const response = await fetch(this.artifactUrl(sessionId, file), {
       headers: { range: `bytes=${offset}-${offset + length - 1}` },
     });

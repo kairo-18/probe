@@ -45,6 +45,7 @@ export class EngineProcess {
   }
 
   private start(env: NodeJS.ProcessEnv): Promise<EngineAddress> {
+    if (this.isStopping) return Promise.reject(new Error('Probe is shutting down.'));
     const startedAt = Date.now();
     const child = utilityProcess.fork(path.join(__dirname, 'engine.mjs'), [], {
       env,
@@ -52,10 +53,14 @@ export class EngineProcess {
       serviceName: 'Probe engine',
     });
     this.child = child;
-    child.on('exit', () => {
+    child.on('exit', (code) => {
       if (this.isStopping || this.child !== child) return;
       this.child = null;
       if (Date.now() - startedAt >= MIN_UPTIME_TO_RESTART_MS) this.restart(env);
+      else {
+        this.address = Promise.reject(new Error(`The Probe engine stopped (code ${code}).`));
+        this.address.catch(() => {});
+      }
     });
     return waitUntilReady(child);
   }
@@ -68,10 +73,10 @@ export class EngineProcess {
 
 function waitUntilReady(child: UtilityProcess): Promise<EngineAddress> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error('The Probe engine did not start in 20 seconds.')),
-      START_TIMEOUT_MS,
-    );
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error('The Probe engine did not start in 20 seconds.'));
+    }, START_TIMEOUT_MS);
     child.on('message', (message: { type?: string; url?: string; token?: string }) => {
       if (message?.type !== 'ready' || !message.url || !message.token) return;
       clearTimeout(timer);
@@ -98,12 +103,13 @@ function readLoginPath(): Promise<string> {
   const currentPath = process.env.PATH ?? '';
   if (process.platform === 'win32') return Promise.resolve(currentPath);
   const shell = process.env.SHELL || '/bin/zsh';
-  const printPath = ['-ilc', 'printf "<<%s>>" "$PATH"'];
+  const printPath = ['-ilc', 'printf "__PROBE_PATH_START__%s__PROBE_PATH_END__" "$PATH"'];
   return new Promise((resolve) => {
     execFile(shell, printPath, { timeout: 5000 }, (_error, output) => {
-      const loginPath = /<<(.*)>>/s.exec(output ?? '')?.[1];
+      const rawPath = /__PROBE_PATH_START__([^\r\n]*)__PROBE_PATH_END__/.exec(output ?? '')?.[1];
+      const loginPath = rawPath?.replace(/\p{Cc}+/gu, '');
       if (!loginPath) return resolve(currentPath);
-      const directories = new Set([...loginPath.split(':'), ...currentPath.split(':')]);
+      const directories = new Set([...loginPath.split(':'), ...currentPath.split(':')].filter(Boolean));
       resolve([...directories].join(':'));
     });
   });

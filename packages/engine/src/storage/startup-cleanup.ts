@@ -58,6 +58,7 @@ function mustKeep(store: Store, session: SessionSummary) {
 }
 
 function isProcessAlive(pid: number) {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
     return true;

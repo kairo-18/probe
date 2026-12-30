@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { FindingScreenshot } from '../../components/FindingScreenshot.tsx';
 import { Icon } from '../../components/icons.tsx';
 import { ModalOverlay } from '../../components/ModalOverlay.tsx';
@@ -12,6 +13,9 @@ export function ScreenshotDialog({ id }: { id: string }) {
   const finding = useStore(data, (state) =>
     state.details[sessionId ?? '']?.findings.find((candidate) => candidate.id === id),
   );
+  useEffect(() => {
+    if (!finding) closeDialog();
+  }, [finding]);
   if (!finding) return null;
   return (
     <ModalOverlay

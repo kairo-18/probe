@@ -82,17 +82,20 @@ async function takeMaskedScreenshot(tab: BrowserTab) {
 /** Elements that show a secret: they are painted over in the screenshot. */
 async function findSecretsOnPage({ page, mask }: BrowserTab): Promise<PageElement[]> {
   if (!mask.enabled) return [];
-  const fields = page.locator('input:not([type=password]),textarea');
-  const fieldValues = await fields.evaluateAll((nodes) => nodes.map((node) => (node as HTMLInputElement).value));
+  const fields = page.locator('input:not([type=password]),textarea,[contenteditable=""],[contenteditable="true"]');
+  const fieldValues = await fields.evaluateAll((nodes) =>
+    nodes.map((node) => ('value' in node ? (node as HTMLInputElement).value : (node.textContent ?? ''))),
+  );
   const pageText = await page.locator('body').innerText({ timeout: 500 });
 
-  const isSecret = (value: string) => isSecretCardNumber(value) || mask.secretValues.has(value);
-  const secretFields = fieldValues.flatMap((value, index) => (isSecret(value) ? [fields.nth(index)] : []));
-  const cardNumbers = (pageText.match(CARD_NUMBER_CANDIDATE) ?? []).filter(isSecretCardNumber);
   const typedSecrets = [...mask.secretValues].filter(Boolean);
-  return [
-    page.locator('input[type=password]'),
-    ...secretFields,
-    ...[...cardNumbers, ...typedSecrets].map((text) => page.getByText(text)),
-  ];
+  const containsSecret = (value: string) =>
+    (value.match(CARD_NUMBER_CANDIDATE) ?? []).some(isSecretCardNumber) ||
+    typedSecrets.some((secret) => value.includes(secret));
+  const secretFields = fieldValues.flatMap((value, index) => (containsSecret(value) ? [fields.nth(index)] : []));
+  const cardNumbers = (pageText.match(CARD_NUMBER_CANDIDATE) ?? []).filter(isSecretCardNumber);
+  const textLocators = [...cardNumbers, ...typedSecrets].map((text) =>
+    page.getByText(text, { exact: text.length < 4 }),
+  );
+  return [page.locator('input[type=password]'), ...secretFields, ...textLocators];
 }

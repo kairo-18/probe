@@ -11,10 +11,14 @@ import { type Dialog, showToast, ui } from './ui.ts';
 type ExportDialog = Extract<Dialog, { mode: 'export' }>;
 type AgentDialog = Extract<Dialog, { mode: 'agent' }>;
 
+let dialogRequestId = 0;
+
 export function closeDialog() {
+  dialogRequestId++;
   ui.set({ palette: null, dialog: null });
 }
-function closeWithError(error: unknown): void {
+function closeWithError(requestId: number, error: unknown): void {
+  if (requestId !== dialogRequestId) return;
   closeDialog();
   showError(error);
 }
@@ -38,14 +42,19 @@ export function exportAll(): void {
 export function chooseExportFormat(format: ExportFormat): void {
   const { dialog } = ui.get();
   if (dialog?.mode !== 'export') return;
-  ui.set({ dialog: { ...dialog, choice: format } });
+  const requestId = ++dialogRequestId;
+  ui.set({ dialog: { ...dialog, choice: format, text: null } });
   client()
     .call('finding.export', { ids: dialog.ids, format })
-    .then(({ text }) => showExportText(format, text), closeWithError);
+    .then(
+      ({ text }) => showExportText(requestId, format, text),
+      (error: unknown) => closeWithError(requestId, error),
+    );
 }
 
 /** Ignores the answer when another format was chosen, or the dialog closed, in the meantime. */
-function showExportText(format: ExportFormat, text: string): void {
+function showExportText(requestId: number, format: ExportFormat, text: string): void {
+  if (requestId !== dialogRequestId) return;
   ui.set(({ dialog }) =>
     dialog?.mode === 'export' && dialog.choice === format ? { dialog: { ...dialog, text } } : {},
   );
@@ -54,17 +63,22 @@ function showExportText(format: ExportFormat, text: string): void {
 // ---------- send to a coding agent ----------
 export function openAgentDialog(finding: Finding): void {
   pause();
+  const requestId = ++dialogRequestId;
   const { fixAgents, settings } = data.get();
   const installed = fixAgents.filter((agent) => agent.path);
   const preselected = installed.find((agent) => agent.id === settings.fixAgent) ?? installed[0];
   ui.set({ dialog: { mode: 'agent', ids: [finding.id], choice: preselected?.id ?? '', text: null } });
   client()
     .call('finding.agentPrompt', { id: finding.id })
-    .then(({ text }) => showAgentPrompt(text), closeWithError);
+    .then(
+      ({ text }) => showAgentPrompt(requestId, text),
+      (error: unknown) => closeWithError(requestId, error),
+    );
 }
 
 /** Never replaces text that the user already edits. */
-function showAgentPrompt(text: string): void {
+function showAgentPrompt(requestId: number, text: string): void {
+  if (requestId !== dialogRequestId) return;
   ui.set(({ dialog }) => (dialog?.mode === 'agent' && dialog.text === null ? { dialog: { ...dialog, text } } : {}));
 }
 

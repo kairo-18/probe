@@ -73,14 +73,18 @@ export function createRpc(services: RpcServices): CallRpc {
     ...createFindingHandlers(services),
     'regression.list': ({ projectId }) => services.store.listRegressions(requiredText.parse(projectId)),
     'regression.save': ({ id, expectedText }) => {
-      assertIdle(id);
+      const checkedId = requiredText.parse(id);
+      assertIdle(checkedId);
       return saveRegression(
         services.store,
-        id,
+        checkedId,
         expectedText === null ? null : requiredText.max(300).parse(expectedText),
       );
     },
-    'regression.run': ({ id }) => runAlone(id, () => runRegression(services, id)),
+    'regression.run': ({ id }) => {
+      const checkedId = requiredText.parse(id);
+      return runAlone(checkedId, () => runRegression(services, checkedId));
+    },
   };
   return async (method, params) => {
     if (!Object.hasOwn(handlers, method)) throw Error('Unknown method');
@@ -222,8 +226,9 @@ function createSessionHandlers({ store, sessions }: RpcServices): HandlersFor<'s
       return null;
     },
     'session.steer': ({ id, testerId, text }) => {
-      const [run] = sessions.selectRuns(id, requiredText.parse(testerId));
-      return run!.steer(requiredText.parse(text));
+      const [run] = sessions.selectRuns(requiredText.parse(id), requiredText.parse(testerId));
+      if (!run) throw Error('Tester not active in this engine');
+      return run.steer(requiredText.parse(text));
     },
   };
 }

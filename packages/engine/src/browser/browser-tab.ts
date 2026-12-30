@@ -1,6 +1,6 @@
 import type { Browser, Locator as PageElement, Page } from 'playwright-core';
 import type { ReplayAction } from '@probe/contract';
-import { assertUrlInScope } from '../safety/network-scope.ts';
+import { assertUrlInScope, isPrivateAddress, resolveScopedUrl } from '../safety/network-scope.ts';
 import { SecretMask } from '../safety/secret-mask.ts';
 import { type BrowserState, findTokens } from './browser-state.ts';
 import { type ActivityListeners, type ActivityLogs, PageActivity } from './page-activity.ts';
@@ -56,14 +56,16 @@ export interface BrowserTab {
 
 export async function openTab(browser: Browser, options: OpenTabOptions): Promise<BrowserTab> {
   const { targetUrl, localOnly, instructions } = options;
-  const { origin } = await assertUrlInScope(targetUrl, localOnly);
+  const { url: target, addresses } = await resolveScopedUrl(targetUrl, localOnly);
+  const { origin } = target;
+  const blockPrivate = !localOnly && addresses.length > 0 && addresses.every((address) => !isPrivateAddress(address));
   const context = await createContext(browser, options);
   const page = await context.newPage();
 
   const mask = new SecretMask(options.maskSecrets ?? true, options.onSecretTyped);
   const ownTokens = options.signInState ? findTokens(options.signInState) : [];
   for (const token of [...ownTokens, ...(options.secretTokens ?? [])]) mask.secretValues.add(token);
-  const scopeGuard = new ScopeGuard(origin, localOnly, options.blockedPaths);
+  const scopeGuard = new ScopeGuard(origin, localOnly, options.blockedPaths, blockPrivate);
   await scopeGuard.install(context, page);
   const activity = new PageActivity(mask, options, options.saveBodies ?? false);
   activity.watch(page);

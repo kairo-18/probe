@@ -34,7 +34,13 @@ export async function openWith(
   signal.throwIfAborted();
   if (isInUse) throw new DeviceError('Another Android session is still open. Probe runs one at a time');
   isInUse = true;
-  const link = new WorkerLink(program);
+  let link: WorkerLink;
+  try {
+    link = new WorkerLink(program);
+  } catch (error) {
+    isInUse = false;
+    throw error;
+  }
   const stopOnAbort = () => link.close(signal.reason as Error).catch(() => {}); // close() reports it to the caller
   signal.addEventListener('abort', stopOnAbort, { once: true });
   const close = async () => {

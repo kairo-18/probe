@@ -35,7 +35,8 @@ async function readOrCreateKey(account: string) {
 async function findKey(account: string) {
   try {
     const output = await runSecurity(['find-generic-password', '-s', SERVICE, '-a', account, '-w']);
-    return Buffer.from(output.trim(), 'hex');
+    const key = Buffer.from(output.trim(), 'hex');
+    return key.length === 32 ? key : null;
   } catch (error) {
     if ((error as { code?: unknown }).code === EXIT_CODE_NOT_FOUND) return null;
     throw error;

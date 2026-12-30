@@ -46,6 +46,7 @@ export class SessionManager {
   private readonly options: SessionManagerOptions;
   private readonly activeSessions = new Map<string, ActiveSession>();
   private readonly startQueue: TesterStartQueue;
+  private readonly pendingPrepares = new Set<Promise<void>>();
 
   constructor(options: SessionManagerOptions) {
     this.options = options;
@@ -80,12 +81,15 @@ export class SessionManager {
     const testerTasks = new Map(session.testers.map((tester, index) => [tester.id, testerPlans[index]?.task ?? '']));
     const activeSession = this.activate(session, { input, model, settings, testerTasks });
 
-    void this.prepareTarget(project, activeSession).then(
-      () => this.startQueue.add(activeSession.runs),
-      (error: Error) => {
-        for (const run of activeSession.runs) void run.stop('error', error.message);
-      },
-    );
+    const preparing = this.prepareTarget(project, activeSession)
+      .then(
+        () => this.startQueue.add(activeSession.runs),
+        (error: Error) => {
+          for (const run of activeSession.runs) void run.stop('error', error.message);
+        },
+      )
+      .finally(() => this.pendingPrepares.delete(preparing));
+    this.pendingPrepares.add(preparing);
     return store.summarize(session);
   }
 
@@ -137,8 +141,8 @@ export class SessionManager {
 
   findRunByMcpPath(path: string) {
     const active = this.android.active;
-    if (active && path === '/mcp/' + active.mcpToken) return active;
-    return this.allRuns().find((run) => path === '/mcp/' + run.mcpToken);
+    if (active && path === '/mcp/' + active.mcpPathId) return active;
+    return this.allRuns().find((run) => path === '/mcp/' + run.mcpPathId);
   }
 
   async stopAll() {
@@ -151,7 +155,7 @@ export class SessionManager {
 
   /** Waits for testers that were still starting when they were stopped. */
   async startsSettled() {
-    await this.startQueue.settled();
+    await Promise.allSettled([...this.pendingPrepares, this.startQueue.settled()]);
   }
 
   private allRuns() {

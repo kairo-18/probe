@@ -123,7 +123,7 @@ export function readPageText(page: Page) {
 
 function isPageBlank(page: Page) {
   return page.evaluate(
-    () => !document.body.innerText.trim() && !document.querySelector('input,button,img,canvas,video'),
+    () => !(document.body?.innerText ?? '').trim() && !document.querySelector('input,button,img,canvas,video'),
   );
 }
 

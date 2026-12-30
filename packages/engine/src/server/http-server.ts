@@ -6,7 +6,7 @@ import type { Store } from '../storage/store.ts';
 import { handleMcpRequest } from '../tester/tools/mcp-endpoint.ts';
 import type { LiveClients } from './live-clients.ts';
 import { parseRecordingPath, sendRecordingFile } from './recording-files.ts';
-import { isAuthorized, isOriginAllowed } from './request-access.ts';
+import { isAuthorized, isOriginAllowed, matchesSecret } from './request-access.ts';
 
 const HOST = '127.0.0.1';
 const MAX_REQUEST_LENGTH = 1e6;
@@ -72,7 +72,8 @@ async function handleTesterRequest(
   response: ServerResponse,
 ) {
   const run = sessions.findRunByMcpPath(url.pathname);
-  const isHarness = run && request.headers.authorization === 'Bearer ' + run.mcpToken && !request.headers.origin;
+  const isHarness =
+    run && matchesSecret(request.headers.authorization, 'Bearer ' + run.mcpToken) && !request.headers.origin;
   if (!isHarness) return sendStatus(response, 403);
   await handleMcpRequest(
     request,

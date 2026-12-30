@@ -1,3 +1,4 @@
+import { appPathOf, isDesktopApp } from '../../lib/format.ts';
 import { planTesters } from '../../lib/plan.ts';
 import { data } from '../../state/data-store.ts';
 import {
@@ -46,12 +47,20 @@ function WebSessionForm() {
     : [];
   const testers = canPlan && plan?.testers.length === input.testers ? plan.testers : previewedTesters;
   const isDesktop = isDesktopTarget(formState, projects);
-  const targetName =
-    effectiveTargetMode(formState, projects) === 'project'
-      ? (selectedProject(formState, projects)?.name ?? '')
-      : formState.mode === 'electron'
-        ? formState.appPath
-        : formState.url;
+  const chosenProject =
+    effectiveTargetMode(formState, projects) === 'project' ? selectedProject(formState, projects) : null;
+  const targetName = chosenProject
+    ? chosenProject.name
+    : formState.mode === 'electron'
+      ? formState.appPath
+      : formState.url;
+  const commandTarget = chosenProject
+    ? isDesktopApp(chosenProject.url)
+      ? appPathOf(chosenProject.url)
+      : chosenProject.url
+    : formState.mode === 'electron'
+      ? formState.appPath
+      : formState.url;
   return (
     <SessionFormLayout
       problem={formState.problem}
@@ -64,6 +73,8 @@ function WebSessionForm() {
           plan={plan}
           testers={testers}
           targetName={targetName}
+          commandTarget={commandTarget}
+          isDesktop={isDesktop}
         />
       }
     >

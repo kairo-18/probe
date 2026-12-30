@@ -32,6 +32,8 @@ async function connectToMock(): Promise<void> {
   connectClient(mock);
 }
 
+const LOOPBACK_ENGINE_URL = /^http:\/\/(127\.0\.0\.1|localhost):\d+\/?$/;
+
 /** The address comes from the query in a browser, and from the shell in the app. */
 async function connectToEngine(): Promise<void> {
   let engineClient: EngineClient | null = null;
@@ -43,8 +45,19 @@ async function connectToEngine(): Promise<void> {
     }
   };
   const url = query.get('engine');
-  if (url) connectTo({ url, token: query.get('token') ?? '' });
-  else if (bridge) {
+  if (url) {
+    if (!LOOPBACK_ENGINE_URL.test(url)) {
+      data.set({ phase: 'failed', problem: 'Only loopback engine URLs are allowed.' });
+      return;
+    }
+    const token = query.get('token') ?? '';
+    if (query.has('token')) {
+      const cleaned = new URL(location.href);
+      cleaned.searchParams.delete('token');
+      history.replaceState(null, '', cleaned.pathname + cleaned.search + cleaned.hash);
+    }
+    connectTo({ url, token });
+  } else if (bridge) {
     bridge.onEngine(connectTo);
     connectTo(await bridge.engine());
   } else data.set({ phase: 'absent' });

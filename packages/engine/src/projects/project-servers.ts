@@ -39,6 +39,7 @@ export class ProjectServers {
         throw Error('Start command exited before the app was ready.' + server.output.describe());
       await sleep(POLL_INTERVAL_MS);
     }
+    if (shouldGiveUp()) return;
     const output = this.servers.get(project.id)?.output.describe() ?? '';
     throw Error(`${project.url} did not respond in 60 seconds.` + output);
   }
@@ -59,11 +60,17 @@ export class ProjectServers {
 
   private async start(projectId: string, command: string, cwd: string) {
     const server = spawn('/bin/sh', ['-c', command], { cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    this.servers.set(projectId, { process: server, output: new OutputTail(server.stdout, server.stderr) });
-    await new Promise<void>((resolve, reject) => {
-      server.once('spawn', resolve);
-      server.once('error', reject);
-    });
+    const entry = { process: server, output: new OutputTail(server.stdout, server.stderr) };
+    this.servers.set(projectId, entry);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        server.once('spawn', resolve);
+        server.once('error', reject);
+      });
+    } catch (error) {
+      if (this.servers.get(projectId) === entry) this.servers.delete(projectId);
+      throw error;
+    }
   }
 }
 

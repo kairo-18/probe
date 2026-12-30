@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
-import { statSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { lstatSync, realpathSync, statSync } from 'node:fs';
+import { basename, join, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { bundleIdOf, createAppFolder, forgetApp, removeAppFolder } from './app-folders.ts';
 
@@ -41,17 +41,52 @@ export class PrivateRuntimes {
   private async copy(bundle: string) {
     const folder = createAppFolder();
     this.folders.push(folder);
-    const copy = join(folder, basename(bundle));
-    // -c shares the data on disk until one side changes it, so this takes a moment and no space.
-    await run('/bin/cp', ['-cR', bundle, copy]).catch(() => run('/bin/cp', ['-R', bundle, copy]));
-    const plist = join(copy, 'Contents/Info.plist');
-    await run(EDIT_PLIST, ['-replace', 'CFBundleIdentifier', '-string', bundleIdOf(folder), plist]);
-    // Without a Dock icon, and never in front.
-    await run(EDIT_PLIST, ['-replace', 'LSUIElement', '-bool', 'true', plist]);
-    for (const key of ANNOUNCEMENTS) await run(EDIT_PLIST, ['-remove', key, plist]).catch(() => {});
-    const { stdout } = await run(EDIT_PLIST, ['-extract', 'CFBundleExecutable', 'raw', plist]);
-    return join(copy, 'Contents/MacOS', stdout.trim());
+    try {
+      const copy = join(folder, basename(bundle));
+      // -c shares the data on disk until one side changes it, so this takes a moment and no space.
+      await run('/bin/cp', ['-cR', bundle, copy]).catch(() => run('/bin/cp', ['-R', bundle, copy]));
+      const plist = assertContainedFile(copy, 'Contents/Info.plist');
+      await run(EDIT_PLIST, ['-replace', 'CFBundleIdentifier', '-string', bundleIdOf(folder), plist]);
+      // Without a Dock icon, and never in front.
+      await run(EDIT_PLIST, ['-replace', 'LSUIElement', '-bool', 'true', plist]);
+      for (const key of ANNOUNCEMENTS) await run(EDIT_PLIST, ['-remove', key, plist]).catch(() => {});
+      const { stdout } = await run(EDIT_PLIST, ['-extract', 'CFBundleExecutable', 'raw', plist]);
+      return resolveBundleExecutable(copy, stdout.trim());
+    } catch (error) {
+      const index = this.folders.indexOf(folder);
+      if (index >= 0) this.folders.splice(index, 1);
+      await removeAppFolder(folder);
+      throw error;
+    }
   }
+}
+
+/** Verifies every path component under `root` is a real entry inside `root` (no symlinks escaping the copy). */
+function assertContainedFile(root: string, relativePath: string) {
+  const realRoot = realpathSync(root);
+  let current = root;
+  for (const part of relativePath.split('/')) {
+    current = join(current, part);
+    if (lstatSync(current).isSymbolicLink()) throw Error('App bundle contains a symlink at ' + relativePath);
+  }
+  const realTarget = realpathSync(current);
+  if (!realTarget.startsWith(realRoot + sep)) throw Error('App bundle path escapes its copy');
+  return realTarget;
+}
+
+function resolveBundleExecutable(copy: string, executableName: string) {
+  if (
+    !executableName ||
+    executableName === '.' ||
+    executableName === '..' ||
+    basename(executableName) !== executableName
+  )
+    throw Error('Invalid CFBundleExecutable in app bundle');
+  const macOsDir = realpathSync(join(copy, 'Contents/MacOS'));
+  const candidate = join(macOsDir, executableName);
+  const realCandidate = realpathSync(candidate);
+  if (!realCandidate.startsWith(macOsDir + sep)) throw Error('CFBundleExecutable escapes Contents/MacOS');
+  return realCandidate;
 }
 
 /** Changes when the app is built again. */

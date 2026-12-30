@@ -45,6 +45,8 @@ export class ElectronTab implements BrowserTab {
   private isClosed = false;
   /** Copies that are on their way out. */
   private readonly stopping = new Set<Promise<void>>();
+  /** In-flight startCopy call, if any. */
+  private startingCopy?: Promise<void>;
 
   private constructor(startApp: StartApp, options: OpenTabOptions) {
     this.startApp = startApp;
@@ -90,6 +92,7 @@ export class ElectronTab implements BrowserTab {
 
   close = async () => {
     this.isClosed = true;
+    await this.startingCopy?.catch(() => {});
     if (this.copy) this.retire(this.copy);
     await Promise.all(this.stopping);
   };
@@ -122,7 +125,15 @@ export class ElectronTab implements BrowserTab {
   }
 
   /** The recording shows the old copy until the new one is ready. */
-  private async startCopy() {
+  private startCopy() {
+    const run = this.launchNextCopy().finally(() => {
+      if (this.startingCopy === run) this.startingCopy = undefined;
+    });
+    this.startingCopy = run;
+    return run;
+  }
+
+  private async launchNextCopy() {
     const previous = this.copy as AppCopy | undefined;
     const activity = new PageActivity(this.mask, this.options, this.options.saveBodies ?? false, this.logs);
     const app = await this.startApp((note) => activity.addConsoleEntry(note.level, note.text, 'main process'));
@@ -130,6 +141,7 @@ export class ElectronTab implements BrowserTab {
     const scope = new AppScope(this.options.localOnly);
     const copy = { app, windows, activity, scope, watched: new WeakSet<Page>() };
     try {
+      if (this.isClosed) throw Error('Stopped');
       app.context.setDefaultTimeout(this.context.isReplay ? REPLAY_TIMEOUT_MS : ACTION_TIMEOUT_MS);
       app.context.on('page', (page) => watch(copy, page));
       for (const page of app.context.pages()) watch(copy, page);

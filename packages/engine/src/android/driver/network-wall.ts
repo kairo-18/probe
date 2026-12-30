@@ -41,13 +41,23 @@ export function confineGuest(side: Side, ports: number[]) {
  * apart, so a listener could get the number of a port that is allowed for another protocol. Such a one is replaced.
  */
 export async function openWitnesses(localPorts: number[]) {
-  const allowed = await listenOnBoth(localPorts);
-  const taken = [...localPorts, allowed.port];
-  const tcp = await openApart(taken, () => listen('ipv4'));
-  const tcp6 = await openApart(taken, () => listen('ipv6'));
-  const udp = await openApart(taken, listenForDatagrams);
-  // The allowed one stays open until this process ends, so that no other program can get its port.
-  return { allowed, tcp, tcp6, udp, closeOthers: () => [tcp, tcp6, udp].forEach((witness) => witness.close()) };
+  const opened: Array<{ close: () => void }> = [];
+  try {
+    const allowed = await listenOnBoth(localPorts);
+    opened.push(allowed.ipv4, allowed.ipv6);
+    const taken = [...localPorts, allowed.port];
+    const tcp = await openApart(taken, () => listen('ipv4'));
+    opened.push(tcp);
+    const tcp6 = await openApart(taken, () => listen('ipv6'));
+    opened.push(tcp6);
+    const udp = await openApart(taken, listenForDatagrams);
+    opened.push(udp);
+    // The allowed one stays open until this process ends, so that no other program can get its port.
+    return { allowed, tcp, tcp6, udp, closeOthers: () => [tcp, tcp6, udp].forEach((witness) => witness.close()) };
+  } catch (error) {
+    for (const witness of opened) witness.close();
+    throw error;
+  }
 }
 
 export type Witnesses = Awaited<ReturnType<typeof openWitnesses>>;

@@ -32,6 +32,7 @@ const MAX_RESTARTS = 8;
 export class AndroidRun {
   readonly tester: Tester;
   readonly session: SessionSummary;
+  readonly mcpPathId = crypto.randomUUID();
   readonly mcpToken = crypto.randomUUID();
   readonly tools = androidTools;
   private readonly services: SessionManagerOptions;
@@ -230,7 +231,7 @@ export class AndroidRun {
       systemPrompt: androidPrompt,
       title: 'Probe ' + tester.name,
       signal,
-      mcpUrl: getEngineUrl() + '/mcp/' + this.mcpToken,
+      mcpUrl: getEngineUrl() + '/mcp/' + this.mcpPathId,
       mcpToken: this.mcpToken,
       onUsage: (usage) => {
         if (!signal.aborted) {

@@ -2,7 +2,8 @@ const MAX_LENGTH = 5000;
 /** Enough to see what a list is about. A tester can choose one that is not shown by its name. */
 const MAX_PLAIN_OPTIONS = 12;
 
-const CONTROL_ROLES = /button|textbox|checkbox|combobox|link |radio |spinbutton|listbox|slider|switch |menuitem|tab "/;
+const CONTROL_ROLES =
+  /^- '?(?:button|textbox|checkbox|combobox|link|radio|spinbutton|listbox|slider|switch|menuitem|tab)(?: |"|\[|:|$)/;
 /** Also usable, though not a control by role: canvas nodes, list options, anything with a hand cursor, and cells that hold only an icon. */
 const USABLE_ELEMENTS = /^- '?(?:group|option|treeitem|gridcell)\b|\(clickable\)|^- cell "(?:[^\p{L}\p{N}"]{1,3}|x)"/iu;
 const UNNAMED_CONTAINER =

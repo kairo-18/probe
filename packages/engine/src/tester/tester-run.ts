@@ -72,7 +72,9 @@ export interface TesterRunOptions {
 export class TesterRun {
   readonly tester: Tester;
   readonly session: SessionSummary;
-  /** Identifies this tester's MCP endpoint, and is its password. */
+  /** Identifies this tester's MCP endpoint (non-secret path segment). */
+  readonly mcpPathId = crypto.randomUUID();
+  /** Authenticates this tester's MCP endpoint (stays in env, never written to disk). */
   readonly mcpToken = crypto.randomUUID();
   private readonly options: TesterRunOptions;
   private readonly lifetime = new AbortController();
@@ -124,11 +126,16 @@ export class TesterRun {
     if (!this.isPaused) await this.beginExploring();
   }
 
+  /** Shares a secret typed by another tester so this tab masks it too. */
+  addSharedSecret(secret: string) {
+    this.tab?.mask.secretValues.add(secret);
+  }
+
   async pause() {
     if (this.isPaused || this.hasEnded()) return;
     this.isPaused = true;
     await this.lastCall;
-    if (this.hasEnded()) return;
+    if (this.hasEnded() || !this.isPaused) return;
     this.setStatus('paused', 'Paused');
     await this.harness?.abort();
   }
@@ -230,6 +237,7 @@ export class TesterRun {
     this.steps = new StepExecutor({
       session,
       tester,
+      instructions: [this.options.instructions, this.options.task].filter(Boolean).join('\n'),
       store,
       map,
       unusedControls: this.options.unusedControls,
@@ -254,7 +262,7 @@ export class TesterRun {
       model,
       systemPrompt: systemPrompt(tester, this.session.targetUrl),
       title: 'Probe ' + tester.name,
-      mcpUrl: engineUrl + '/mcp/' + this.mcpToken,
+      mcpUrl: engineUrl + '/mcp/' + this.mcpPathId,
       mcpToken: this.mcpToken,
       signal,
       onUsage: (usage) => {

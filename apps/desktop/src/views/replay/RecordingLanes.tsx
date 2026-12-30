@@ -16,9 +16,11 @@ const SPACE_BESIDE_LANES = 120;
 const SNAP_DISTANCE = 0.006;
 
 const timeAt = (area: DOMRect, clientX: number, end: number) =>
-  Math.max(0, Math.min(end, ((clientX - area.left) / area.width) * end));
+  area.width > 0 ? Math.max(0, Math.min(end, ((clientX - area.left) / area.width) * end)) : 0;
 const laneAt = (area: DOMRect, clientY: number, count: number) =>
-  Math.max(0, Math.min(count - 1, Math.floor(((clientY - area.top) / area.height) * count)));
+  area.height > 0 && count > 0
+    ? Math.max(0, Math.min(count - 1, Math.floor(((clientY - area.top) / area.height) * count)))
+    : 0;
 
 function estimateLaneWidth(state: UiState): number {
   const isInspectorBeside = isPanelBeside(state) && (!state.isNarrow || isRightPanelOpen(state));

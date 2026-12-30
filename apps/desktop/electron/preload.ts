@@ -1,10 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
-/** Returns a function that subscribes to messages on a channel. */
+/** Returns a function that subscribes to messages on a channel and returns an unsubscribe callback. */
 const listenOn =
   <T>(channel: string) =>
   (listener: (value: T) => void) => {
-    ipcRenderer.on(channel, (_event, value: T) => listener(value));
+    const handler = (_event: Electron.IpcRendererEvent, value: T) => listener(value);
+    ipcRenderer.on(channel, handler);
+    return () => ipcRenderer.removeListener(channel, handler);
   };
 
 // Typed as ProbeBridge in src/bridge.ts.

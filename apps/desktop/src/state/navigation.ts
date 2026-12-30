@@ -74,6 +74,7 @@ export async function openFinding(findingId: string, sessionId = knownSessionOf(
   }
   if (owner !== ui.get().sessionId) selectSession(owner, 'findings');
   await loadSessionDetail(owner);
+  if (ui.get().sessionId !== owner) return;
   const finding = data.get().details[owner]?.findings.find((candidate) => candidate.id === findingId);
   showView('findings', {
     verificationFilter: '',
@@ -98,9 +99,11 @@ export async function openRecordingLink(url: string): Promise<void> {
     showToast('That recording is no longer stored.');
     return;
   }
-  const position = Number(new URLSearchParams(query).get('t') ?? 0) * 1000;
+  const rawSeconds = Number(new URLSearchParams(query).get('t') ?? 0);
+  const position = Number.isFinite(rawSeconds) ? Math.max(0, rawSeconds * 1000) : 0;
   selectSession(session.id, 'replay');
   await loadSessionDetail(session.id);
+  if (ui.get().sessionId !== session.id) return;
 
   // Links are made from bugs: show the tester that found the one at this position.
   const nearestBug = nextBug(data.get().details[session.id]?.findings ?? [], position - 1500);

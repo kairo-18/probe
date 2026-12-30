@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { LaunchInput, LaunchPlan, ModelInfo, TesterPlan } from '@probe/contract';
-import { mod } from '../../bridge.ts';
+import { copyText, mod } from '../../bridge.ts';
 import { formatSize, plural, testerRole } from '../../lib/format.ts';
 import { planCommand, planSummary } from '../../lib/plan.ts';
 import type { FormState } from '../../state/form.ts';
@@ -13,19 +13,38 @@ interface LaunchPanelProps {
   testers: TesterPlan[];
   loading: boolean;
   targetName: string;
+  commandTarget?: string;
+  isDesktop?: boolean;
 }
 
 /** What will run, what it will use, and the button that starts it. */
-export function LaunchPanel({ formState, input, model, plan, testers, targetName, loading }: LaunchPanelProps) {
+export function LaunchPanel({
+  formState,
+  input,
+  model,
+  plan,
+  testers,
+  targetName,
+  commandTarget,
+  isDesktop = false,
+  loading,
+}: LaunchPanelProps) {
   const { launching, problem, maxMinutes } = formState;
   const [copied, setCopied] = useState(false);
-  const command = plan?.command ?? planCommand(input, targetName, input.modelRef);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const command = plan?.command ?? planCommand(input, commandTarget ?? targetName, input.modelRef, isDesktop);
+
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
 
   const copyCommand = () => {
-    void navigator.clipboard?.writeText(command).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    });
+    void copyText(command)
+      .then((didCopy) => {
+        if (!didCopy) return;
+        setCopied(true);
+        clearTimeout(copyTimer.current);
+        copyTimer.current = setTimeout(() => setCopied(false), 1800);
+      })
+      .catch(() => {});
   };
 
   return (

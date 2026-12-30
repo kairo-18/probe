@@ -1,4 +1,4 @@
-import { accessSync, constants } from 'node:fs';
+import { accessSync, constants, statSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import type { FixAgentInfo, Settings } from '@probe/contract';
 
@@ -16,7 +16,7 @@ function executableCandidates(nameOrPath: string) {
 function isExecutable(path: string) {
   try {
     accessSync(path, constants.X_OK);
-    return true;
+    return statSync(path).isFile();
   } catch {
     return false;
   }

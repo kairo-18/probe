@@ -1,5 +1,6 @@
 // The only process that touches Android. Started by worker-link.ts, and does one thing at a time.
 // `work` of the G1 tools is shared by a whole process, which is one reason why each device has a process of its own.
+import { rm } from 'node:fs/promises';
 import type { Writable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { findStranger } from '../../../../../eval/android/ownership/preflight.ts';
@@ -64,6 +65,10 @@ async function open({ apk, localPorts }: { apk: string; localPorts: number[] }) 
     throw new DeviceError('Android is busy. Close any other Probe Android run first.');
   });
   const runFolder = await createRunFolder();
+  if (work.signal.aborted) {
+    await rm(runFolder, { recursive: true, force: true }).catch(() => {});
+    work.signal.throwIfAborted();
+  }
   const reportFile = `${runFolder}.cleanup.json`;
   watchdog = { ...startWatchdog(runFolder, reportFile), reportFile };
   send({ reportFile });
@@ -88,15 +93,19 @@ async function giveUpBesideStrangers(runFolder: string) {
 }
 
 /** Ends whatever is running and refuses everything after it. The first reason counts. */
-function giveUp(reason: DeviceError) {
-  work.abort(reason);
+function giveUp(reason: DeviceError, shouldStop = true) {
+  if (!work.signal.aborted) {
+    work.abort(reason);
+    send({ fatal: reason.message });
+  }
+  if (shouldStop) void stop();
 }
 
 /** Nothing new may start once the watchdog looks for what is left. */
 async function stop() {
   if (isStopping) return;
   isStopping = true;
-  giveUp(new DeviceError('The Android device was closed'));
+  giveUp(new DeviceError('The Android device was closed'), false);
   await Promise.race([queue, sleep(SETTLE_MS)]);
   watchdog?.pipe.end();
   // Otherwise the engine waits for the report and removes it.

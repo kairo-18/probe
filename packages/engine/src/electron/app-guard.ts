@@ -82,7 +82,7 @@ export function hideWindows({ app, BrowserWindow }: ElectronModule) {
 }
 
 /** Nothing of the user's computer outside the app changes: no links, files, sign-in items, shortcuts or updates. */
-export function keepToItself({ app, shell, clipboard, globalShortcut, autoUpdater, Notification }: ElectronModule) {
+export function keepToItself({ app, shell, globalShortcut, autoUpdater, Notification }: ElectronModule) {
   const note = (text: string) =>
     (globalThis as unknown as { probeNote: SendNote }).probeNote(JSON.stringify({ level: 'info', text }));
   const replace = (owner: Replaceable, name: string, answer: unknown, describe?: (value: string) => string) => {
@@ -107,20 +107,52 @@ export function keepToItself({ app, shell, clipboard, globalShortcut, autoUpdate
   Notification.prototype.show = function (this: { title?: string; body?: string }) {
     note(`The app shows a system notification: "${this.title ?? ''}" ${this.body ?? ''}`.trim());
   };
+}
 
-  // The user's clipboard stays theirs. What the app copies, it can also paste.
+/** The user's clipboard stays theirs. What the app copies, it can also paste. */
+export function keepClipboardInMain({ clipboard }: ElectronModule) {
+  const note = (text: string) =>
+    (globalThis as unknown as { probeNote: SendNote }).probeNote(JSON.stringify({ level: 'info', text }));
   const copied = new Map<string, unknown>();
-  for (const kind of ['Text', 'HTML', 'Image', 'RTF', 'Buffer']) {
+  const buffers = new Map<string, Buffer>();
+  let findText = '';
+  let bookmark = { title: '', url: '' };
+  for (const kind of ['Text', 'HTML', 'Image', 'RTF']) {
     clipboard['write' + kind] = (value: unknown) => {
       copied.set(kind, value);
       if (kind === 'Text') note('Copied to the clipboard: ' + String(value).slice(0, 200));
     };
     clipboard['read' + kind] = () => copied.get(kind) ?? '';
   }
-  clipboard.write = (content: Record<string, unknown>) => {
-    if (typeof content.text === 'string') clipboard.writeText!(content.text);
+  clipboard.writeBuffer = (format: string, buffer: Buffer) => void buffers.set(format, buffer);
+  clipboard.readBuffer = (format: string) => buffers.get(format) ?? Buffer.alloc(0);
+  clipboard.read = (format: string) => {
+    const stored = buffers.get(format)?.toString('utf8') ?? copied.get(format);
+    return typeof stored === 'string' ? stored : '';
   };
-  clipboard.clear = () => copied.clear();
+  clipboard.has = (format: string) => buffers.has(format) || copied.has(format);
+  clipboard.availableFormats = () => [...new Set([...copied.keys(), ...buffers.keys()])];
+  clipboard.writeFindText = (value: unknown) => {
+    findText = typeof value === 'string' ? value : '';
+  };
+  clipboard.readFindText = () => findText;
+  clipboard.writeBookmark = (title: unknown, url: unknown) => {
+    bookmark = { title: typeof title === 'string' ? title : '', url: typeof url === 'string' ? url : '' };
+  };
+  clipboard.readBookmark = () => ({ ...bookmark });
+  clipboard.write = (content: Record<string, unknown>) => {
+    for (const [key, method] of [
+      ['text', 'writeText'],
+      ['html', 'writeHTML'],
+      ['rtf', 'writeRTF'],
+    ] as const)
+      if (typeof content[key] === 'string') clipboard[method]!(content[key]);
+    if (typeof content.bookmark === 'string') bookmark = { title: content.bookmark, url: '' };
+  };
+  clipboard.clear = () => {
+    copied.clear();
+    buffers.clear();
+  };
 }
 
 /** Nobody can see or press a native dialog. Each is answered as if the user cancelled it, and the tester hears so. */
@@ -220,4 +252,11 @@ export function keepClipboardInPage() {
     read: async () => [],
   };
   Object.defineProperty(navigator, 'clipboard', { configurable: true, get: () => clipboard });
+  const originalExec = document.execCommand?.bind(document);
+  if (originalExec) {
+    document.execCommand = (commandId: string, showUI?: boolean, value?: string) => {
+      if (/^(copy|cut|paste)$/i.test(commandId)) return false;
+      return originalExec(commandId, showUI, value);
+    };
+  }
 }

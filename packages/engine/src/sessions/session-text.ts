@@ -1,7 +1,6 @@
 import type { ProbeEvent, SessionSummary } from '@probe/contract';
 import { maskTypedSecrets, maskUserText } from '../safety/user-text-secrets.ts';
 import type { Store } from '../storage/store.ts';
-import { nameFromInstructions } from './new-session.ts';
 
 /**
  * Keeps passwords out of the stored text of a session: instructions, name, steering notes and remarks.
@@ -39,11 +38,10 @@ export class SessionText {
   private cleanSession() {
     const { session, store } = this;
     const instructions = this.maskTyped(session.instructions);
-    let didChange = instructions !== session.instructions;
-    if (didChange) {
-      session.instructions = instructions;
-      session.name = nameFromInstructions(instructions) || session.projectName;
-    }
+    const name = this.maskTyped(session.name);
+    let didChange = instructions !== session.instructions || name !== session.name;
+    if (instructions !== session.instructions) session.instructions = instructions;
+    if (name !== session.name) session.name = name;
     for (const tester of session.testers) {
       if (!tester.task) continue;
       const cleanedTask = this.maskTyped(tester.task);

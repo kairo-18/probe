@@ -50,7 +50,7 @@ export class AppOnDevice {
   /** Clearing the data also ends the app and takes back its permissions. */
   async reset(): Promise<AndroidScreen> {
     const { side, build, launcher } = this.device;
-    const cleared = await runOnDevice(side, ['shell', 'pm', 'clear', build.packageName]);
+    const cleared = await runOnDevice(side, ['shell', 'pm', 'clear', `'${build.packageName}'`]);
     if (cleared !== 'Success') throw new DeviceError('Android could not clear the data of the app');
     const launch = ['-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER'];
     // The name of a nested class holds a dollar sign, which the device's shell would replace.
@@ -108,7 +108,14 @@ export class AppOnDevice {
     const startedAt = Date.now();
     let previous = '';
     while (Date.now() - startedAt < FIRST_SCREEN_TIMEOUT_MS) {
-      const { nodes } = await this.observe(false);
+      let nodes: AndroidNode[];
+      try {
+        ({ nodes } = await this.observe(false));
+      } catch (error) {
+        if (!(error instanceof ScreenNotReady)) throw error;
+        await sleep(RETRY_MS, undefined, { signal: work.signal });
+        continue;
+      }
       const current = JSON.stringify(nodes);
       const isAtRest = current === previous || Date.now() - startedAt > REST_TIMEOUT_MS;
       if (nodes.length > 0 && isAtRest) return;
@@ -152,7 +159,7 @@ export class AppOnDevice {
   private async explainAbsence(error: ScreenNotReady) {
     if (!(error instanceof AppNotInFront)) return error;
     // pidof fails when it finds nothing, so the answer is made of words instead.
-    const command = `pidof ${this.device.build.packageName} >/dev/null && echo running || echo ended`;
+    const command = `pidof '${this.device.build.packageName}' >/dev/null && echo running || echo ended`;
     const state = await runOnDevice(this.device.side, ['shell', command]);
     return state === 'ended' ? new DeviceError(APP_ENDED) : error;
   }

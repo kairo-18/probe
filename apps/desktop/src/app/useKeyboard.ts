@@ -10,10 +10,16 @@ const REFOCUS_DELAY_MS = 30;
 /** Shortcuts for the whole window. */
 export function useKeyboard(): void {
   useEffect(() => {
+    let refocusTimer: ReturnType<typeof setTimeout> | undefined;
+    const scheduleRefocus = () => {
+      clearTimeout(refocusTimer);
+      refocusTimer = setTimeout(refocusAppIfLost, REFOCUS_DELAY_MS);
+    };
     window.addEventListener('keydown', handleKeyDown);
-    const observer = new MutationObserver(() => setTimeout(refocusAppIfLost, REFOCUS_DELAY_MS));
+    const observer = new MutationObserver(scheduleRefocus);
     observer.observe(document.getElementById('root')!, { childList: true, subtree: true });
     return () => {
+      clearTimeout(refocusTimer);
       window.removeEventListener('keydown', handleKeyDown);
       observer.disconnect();
     };
