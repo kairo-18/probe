@@ -1,30 +1,3 @@
-const download = document.querySelector('dialog[aria-labelledby="download-title"]');
-if (download) {
-  for (const button of document.querySelectorAll('button[aria-haspopup="dialog"]')) {
-    button.onclick = () => download.showModal();
-  }
-  download.querySelector('a[href="#install"]')?.addEventListener('click', () => download.close());
-  download.onclick = (event) => {
-    if (event.target === download) download.close();
-  };
-
-  fetch('https://api.github.com/repos/kairo-18/probe/releases/latest', {
-    headers: { Accept: 'application/vnd.github+json' },
-  })
-    .then((response) => (response.ok ? response.json() : null))
-    .then((release) => {
-      const assets = Array.isArray(release?.assets) ? release.assets : [];
-      for (const link of download.querySelectorAll('a[data-asset]')) {
-        const suffix = link.dataset.asset;
-        const match = assets.find((asset) => typeof asset?.name === 'string' && asset.name.endsWith(suffix));
-        if (typeof match?.browser_download_url === 'string' && match.browser_download_url.startsWith('https://')) {
-          link.href = match.browser_download_url;
-        }
-      }
-    })
-    .catch(() => {});
-}
-
 // Header scroll state, reading progress bar, and sidebar active section tracking
 function setupScrollTracking() {
   const header = document.querySelector('header');
@@ -157,7 +130,6 @@ function setupSidebarFilter() {
     const tag = document.activeElement?.tagName;
     if (event.key === '/' && tag !== 'INPUT' && tag !== 'TEXTAREA' && !event.metaKey && !event.ctrlKey) {
       event.preventDefault();
-      if (download.open) return;
       if (input.closest('dialog:not([open])')) document.querySelector('.docs-mobile-toggle').click();
       input.focus();
       input.select();

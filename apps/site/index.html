@@ -14,23 +14,10 @@
   <div class="bar">
     <a class="brand" href="#top"><img src="mark.svg" alt="" width="26" height="26">Probe</a>
     <nav aria-label="Main"><span class="nav-pill" aria-hidden="true"></span><a href="#demo">How it works</a><a href="#features">Features</a><a href="#start">Quickstart</a><a href="#faq">FAQ</a><a href="docs.html">Docs</a></nav>
-    <button class="button compact" aria-haspopup="dialog">Download <span aria-hidden="true">↓</span></button>
+    <a class="button compact" href="download.html">Download <span aria-hidden="true">↓</span></a>
   </div>
   <div class="progress" aria-hidden="true"></div>
 </header>
-<dialog aria-labelledby="download-title">
-  <form method="dialog"><button aria-label="Close">×</button></form>
-  <h2 id="download-title">Download Probe</h2>
-  <h3>macOS</h3>
-  <p>Check your chip in the Apple menu under About This Mac.</p>
-  <a class="button primary" data-asset="-arm64.dmg" href="https://github.com/kairo-18/probe/releases/latest">Apple silicon <span aria-hidden="true">↓</span></a>
-  <a class="button" data-asset="-x64.dmg" href="https://github.com/kairo-18/probe/releases/latest">Intel <span aria-hidden="true">↓</span></a>
-  <h3>Windows</h3>
-  <a class="button" data-asset="-x64.exe" href="https://github.com/kairo-18/probe/releases/latest">Windows installer (x64) <span aria-hidden="true">↓</span></a>
-  <p>macOS builds are self-signed (not notarized) and the Windows installer is unsigned, so Gatekeeper or SmartScreen may warn on first launch. Electron app testing and Android preview are macOS-only.</p>
-  <a href="https://github.com/kairo-18/probe/releases/latest">GitHub releases <span class="arrow" aria-hidden="true">↗</span></a>
-  <a href="#start">Build from source</a>
-</dialog>
 <main>
   <div class="intro">
     <div class="field" aria-hidden="true"><div class="field-art"><span>Otis</span><span>Wren</span><span>Juno</span></div></div>
@@ -38,7 +25,7 @@
     <h1><span class="mask"><span class="line">AI testers that find</span></span><span class="mask"><span class="line accent-line">and replay your bugs.</span></span></h1>
     <p>Probe explores your app, finds bugs, and replays each one to confirm it. Free, open source, and running on your machine.</p>
     <div class="buttons">
-      <button class="button primary" aria-haspopup="dialog">Download Probe <span aria-hidden="true">↓</span></button>
+      <a class="button primary" href="download.html">Download Probe <span aria-hidden="true">↓</span></a>
       <a class="button" href="https://github.com/kairo-18/probe">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .7a11.6 11.6 0 0 0-3.67 22.6c.58.11.79-.25.79-.56v-2.17c-3.23.7-3.91-1.37-3.91-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.16.08 1.78 1.2 1.78 1.2 1.04 1.78 2.72 1.27 3.38.97.11-.75.41-1.27.74-1.56-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.2-3.12-.12-.29-.52-1.47.11-3.08 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.8 0c2.21-1.5 3.18-1.19 3.18-1.19.64 1.61.24 2.79.12 3.08.75.81 1.19 1.85 1.19 3.12 0 4.46-2.72 5.44-5.31 5.73.42.36.79 1.07.79 2.15v3.2c0 .31.21.68.8.56A11.6 11.6 0 0 0 12 .7Z"/></svg>
         View on GitHub
@@ -115,6 +102,7 @@ pnpm dev</code></pre>
   <div class="bar">
     <a class="brand" href="#top"><svg width="24" height="24" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M2 15V5a4 4 0 0 1 4-4h3a6 6 0 0 1 0 12a2.5 2.5 0 0 1-2.5-2.5V7h2v3.5a.5.5 0 0 0 .5.5a4 4 0 0 0 0-8H6a2 2 0 0 0-2 2v10Z"/><circle cx="7.5" cy="7" r="1.75" fill="#ff591c"/></svg>Probe</a>
     <div style="display:flex;gap:20px;align-items:center">
+      <a href="download.html">Download</a>
       <a href="docs.html">Docs</a>
       <a href="https://github.com/kairo-18/probe">GitHub <span class="arrow" aria-hidden="true">↗</span></a>
     </div>

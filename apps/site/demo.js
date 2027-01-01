@@ -1,33 +1,3 @@
-const download = document.querySelector('dialog');
-for (const button of document.querySelectorAll('button[aria-haspopup="dialog"]')) {
-  button.onclick = () => {
-    download.showModal();
-    schedule();
-  };
-}
-download.querySelector('a[href="#start"]').onclick = () => download.close();
-download.onclick = (event) => {
-  if (event.target === download) download.close();
-};
-download.onclose = () => schedule();
-
-// Resolve direct download URLs from the latest GitHub release; links fall back to /releases/latest.
-fetch('https://api.github.com/repos/kairo-18/probe/releases/latest', {
-  headers: { Accept: 'application/vnd.github+json' },
-})
-  .then((response) => (response.ok ? response.json() : null))
-  .then((release) => {
-    const assets = Array.isArray(release?.assets) ? release.assets : [];
-    for (const link of download.querySelectorAll('a[data-asset]')) {
-      const suffix = link.dataset.asset;
-      const match = assets.find((asset) => typeof asset?.name === 'string' && asset.name.endsWith(suffix));
-      if (typeof match?.browser_download_url === 'string' && match.browser_download_url.startsWith('https://')) {
-        link.href = match.browser_download_url;
-      }
-    }
-  })
-  .catch(() => {});
-
 const stage = document.querySelector('.window');
 const camera = stage.querySelector('.camera');
 const cursor = stage.querySelector('.cursor');
@@ -57,7 +27,7 @@ new ResizeObserver(() => {
 function schedule() {
   clearTimeout(timer);
   toggle.textContent = tick === tourEnd ? 'Restart tour' : paused ? 'Play tour' : 'Pause tour';
-  const running = visible && !paused && !document.hidden && !download.open && tick !== tourEnd;
+  const running = visible && !paused && !document.hidden && tick !== tourEnd;
   if (!running) {
     cursor.style.opacity = 0;
     camera.classList.remove('zoom');

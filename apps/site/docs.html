@@ -20,24 +20,10 @@
       <a href="index.html#start">Quickstart</a>
       <a href="docs.html" aria-current="true">Docs</a>
     </nav>
-    <button class="button compact" aria-haspopup="dialog">Download <span aria-hidden="true">↓</span></button>
+    <a class="button compact" href="download.html">Download <span aria-hidden="true">↓</span></a>
   </div>
   <div class="progress" aria-hidden="true"></div>
 </header>
-
-<dialog aria-labelledby="download-title">
-  <form method="dialog"><button aria-label="Close">×</button></form>
-  <h2 id="download-title">Download Probe</h2>
-  <h3>macOS</h3>
-  <p>Check your chip in the Apple menu under About This Mac.</p>
-  <a class="button primary" data-asset="-arm64.dmg" href="https://github.com/kairo-18/probe/releases/latest">Apple silicon <span aria-hidden="true">↓</span></a>
-  <a class="button" data-asset="-x64.dmg" href="https://github.com/kairo-18/probe/releases/latest">Intel <span aria-hidden="true">↓</span></a>
-  <h3>Windows</h3>
-  <a class="button" data-asset="-x64.exe" href="https://github.com/kairo-18/probe/releases/latest">Windows installer (x64) <span aria-hidden="true">↓</span></a>
-  <p>macOS builds are self-signed (not notarized) and the Windows installer is unsigned, so Gatekeeper or SmartScreen may warn on first launch. Electron app testing and Android preview are macOS-only.</p>
-  <a href="https://github.com/kairo-18/probe/releases/latest">GitHub releases <span class="arrow" aria-hidden="true">↗</span></a>
-  <a href="#install">Build from source</a>
-</dialog>
 
 <div class="docs-mobile-bar">
   <button type="button" class="docs-mobile-toggle" aria-expanded="false" aria-controls="docs-menu">Sections</button>
@@ -1097,6 +1083,7 @@ pnpm probe android app-debug.apk --journey fixtures/android/one-add.json</code><
     <a class="brand" href="index.html"><svg width="24" height="24" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M2 15V5a4 4 0 0 1 4-4h3a6 6 0 0 1 0 12a2.5 2.5 0 0 1-2.5-2.5V7h2v3.5a.5.5 0 0 0 .5.5a4 4 0 0 0 0-8H6a2 2 0 0 0-2 2v10Z"/><circle cx="7.5" cy="7" r="1.75" fill="#ff591c"/></svg>Probe</a>
     <div style="display:flex;gap:20px;align-items:center">
       <a href="index.html">Home</a>
+      <a href="download.html">Download</a>
       <a href="https://github.com/kairo-18/probe">GitHub <span class="arrow" aria-hidden="true">↗</span></a>
     </div>
   </div>

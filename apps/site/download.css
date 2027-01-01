@@ -1,0 +1,453 @@
+/* Dedicated Downloads page — unslop pass on Probe's graphite ramp & 4px grid */
+
+:root {
+  --dl-muted: #7b7f88;
+  --dl-hairline: rgba(245, 245, 246, 0.08);
+  --dl-hairline-strong: rgba(245, 245, 246, 0.14);
+}
+
+header .compact[aria-current="page"] {
+  background: var(--raised);
+  color: var(--text);
+  border-color: var(--dl-hairline-strong);
+}
+
+/* Asymmetric split hero: left value + action, right live build manifest */
+.dl-hero {
+  width: min(89%, 1160px);
+  margin: 0 auto;
+  padding: 72px 0 88px;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 48px 56px;
+  align-items: center;
+}
+
+.dl-release-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 24px;
+  font: 400 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.dl-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+
+.dl-sep {
+  color: var(--dl-muted);
+}
+
+.dl-release-line a {
+  color: var(--text);
+}
+
+.dl-hero h1 {
+  font-size: clamp(36px, 4vw, 52px);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  margin: 0 0 20px;
+}
+
+.dl-lead {
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  max-width: 46ch;
+}
+
+.dl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 20px;
+  margin-top: 32px;
+}
+
+.dl-primary-btn {
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 8px;
+  background: #f2f2f3;
+  border-color: transparent;
+  color: #090a0b;
+  font-weight: 500;
+  box-shadow: none;
+}
+
+.dl-secondary-link {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.dl-specs {
+  margin: 40px 0 0;
+  padding-top: 24px;
+  border-top: 1px solid var(--dl-hairline);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 24px;
+}
+
+.dl-specs dt {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--dl-muted);
+  margin-bottom: 4px;
+}
+
+.dl-specs dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Signature moment: Release Manifest panel */
+.dl-manifest {
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--dl-hairline);
+  overflow: hidden;
+}
+
+.dl-manifest-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--dl-hairline);
+  background: var(--ink-surface);
+  font: 500 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--text-secondary);
+}
+
+.dl-manifest-tag {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.dl-group {
+  padding: 20px;
+  border-bottom: 1px solid var(--dl-hairline);
+}
+
+.dl-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+
+.dl-group-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dl-group-name svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.dl-group-name h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.3;
+}
+
+.dl-detected {
+  font: 500 12px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--accent);
+}
+
+.dl-group-req {
+  font-size: 12px;
+  color: var(--dl-muted);
+}
+
+.dl-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dl-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px 64px 140px;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 12px 12px 16px;
+  border-radius: 8px;
+  background: var(--ink-surface);
+  border: 1px solid var(--dl-hairline);
+  transition: border-color 150ms var(--ease), background-color 150ms var(--ease);
+}
+
+.dl-item-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dl-item-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.dl-item-sub {
+  font-size: 12px;
+  color: var(--dl-muted);
+  line-height: 1.3;
+}
+
+.dl-item-arch,
+.dl-item-size {
+  font: 400 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.dl-item-arch {
+  text-align: left;
+}
+
+.dl-item-size {
+  text-align: right;
+  color: var(--dl-muted);
+}
+
+.dl-item-btn {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  background: var(--raised);
+  border-color: var(--dl-hairline-strong);
+  box-shadow: none;
+}
+
+.dl-item-btn.primary {
+  background: #f2f2f3;
+  border-color: transparent;
+  color: #090a0b;
+  box-shadow: none;
+}
+
+.dl-manifest-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 20px;
+  font-size: 12px;
+  color: var(--dl-muted);
+}
+
+.dl-manifest-foot a {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+/* Section 01: Asymmetric two-column index list (replaces template 2x2 card grid) */
+.dl-notes {
+  width: min(89%, 1160px);
+  margin: 0 auto;
+  padding: 72px 0 88px;
+  border-top: 1px solid var(--dl-hairline);
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: 32px 56px;
+  align-items: start;
+}
+
+.dl-notes-intro small {
+  margin-bottom: 12px;
+}
+
+.dl-notes-intro h2 {
+  font-size: clamp(28px, 3vw, 36px);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  margin: 0 0 16px;
+}
+
+.dl-notes-intro p {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.dl-notes-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.dl-note-row {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 12px 24px;
+  padding: 24px 0;
+  border-top: 1px solid var(--dl-hairline);
+}
+
+.dl-note-row:first-child {
+  padding-top: 4px;
+  border-top: 0;
+}
+
+.dl-note-label {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.dl-note-num {
+  font: 400 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  color: var(--dl-muted);
+  flex: none;
+}
+
+.dl-note-row h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+
+.dl-note-row p {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.dl-note-row strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.dl-note-row code {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--surface);
+  border: 1px solid var(--dl-hairline);
+  font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--text);
+}
+
+.dl-note-row a {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+#start small {
+  margin-bottom: 12px;
+}
+
+#start h2 {
+  font-weight: 500;
+}
+
+.dl-footer-links {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dl-release-line a:hover,
+  .dl-secondary-link:hover,
+  .dl-manifest-foot a:hover {
+    color: var(--accent);
+  }
+  .dl-primary-btn:hover,
+  .dl-item-btn.primary:hover {
+    background: #ffffff;
+    color: #090a0b;
+  }
+  .dl-item:hover {
+    border-color: var(--dl-hairline-strong);
+  }
+  .dl-item-btn:hover {
+    background: #2a2c30;
+    border-color: var(--dl-hairline-strong);
+    color: var(--text);
+  }
+}
+
+@media (max-width: 1020px) {
+  .dl-hero {
+    grid-template-columns: 100%;
+    padding: 56px 0 64px;
+    gap: 40px;
+  }
+  .dl-notes {
+    grid-template-columns: 100%;
+    padding: 56px 0 64px;
+  }
+}
+
+@media (max-width: 680px) {
+  .dl-specs {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .dl-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+  }
+  .dl-item-arch {
+    display: none;
+  }
+  .dl-item-size {
+    text-align: left;
+    grid-column: 1;
+  }
+  .dl-item-btn {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .dl-note-row {
+    grid-template-columns: 100%;
+    gap: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dl-hero-copy {
+    animation: rise-support 420ms var(--ease) 20ms both;
+  }
+  .dl-manifest {
+    animation: rise-support 460ms var(--ease) 80ms both;
+  }
+}
