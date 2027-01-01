@@ -1,6 +1,6 @@
 # Releasing Probe for Mac
 
-Installed copies of Probe update themselves from the GitHub Releases of this repository. A release is a version tag, a draft that the `Release` workflow fills, and a person who publishes it.
+Installed copies of Probe update themselves from the GitHub Releases of this repository. Pushing a matching version tag starts the Release workflow. It publishes automatically after verification.
 
 ## Signing
 
@@ -10,24 +10,15 @@ The release Mac stores the encrypted identity in `~/.config/probe-signing/probe.
 
 Run `pnpm --filter @probe/desktop release --publish never` to package locally. The script imports the key into a temporary private keychain, signs both architectures and verifies each signature before archiving.
 
-For Actions, configure `PROBE_P12_BASE64` with the base64-encoded P12 and `PROBE_P12_PASSWORD` with its password as repository secrets. Only push trusted stable tags. Never put either value in Git or a release. The public repository serves updates without a token.
+The GitHub Actions environment `release` holds `PROBE_P12_BASE64` (the base64-encoded P12) and `PROBE_P12_PASSWORD`. Only version tags can deploy to it. The release tag ruleset restricts creation, updates and deletion to repository admins. Never tag untrusted code. The workflow checks the signing identity against the original certificate fingerprint.
 
-## Testing delivery
+## Publishing
 
-Use two increasing beta versions and publish them in order as GitHub prereleases. For example, from the desktop folder run the following for each version.
+1. Set the stable version in `apps/desktop/package.json`, run `pnpm test`, and merge the changes to main. The workflow runs typecheck, lint and desktop tests.
+2. On the intended commit, create and push one tag. For version `0.2.0` use `git tag v0.2.0-beta.1 && git push origin v0.2.0-beta.1` to publish a preview or `git tag v0.2.0 && git push origin v0.2.0` to publish to all stable installations.
+3. Actions builds both architectures, verifies the signed apps inside the ZIPs, checks the update metadata and publishes all nine assets. Leave those files in place. The DMGs are for new installations and the updater uses the ZIPs, block maps and channel metadata.
 
-```sh
-pnpm release --publish never -c.productName=ProbePreview -c.appId=dev.probe.preview -c.extraMetadata.name=probe-preview -c.extraMetadata.productName=ProbePreview -c.extraMetadata.version=0.1.0-beta.1 -c.publish.channel=beta
-```
-
-Upload the DMGs, ZIPs, block maps and `beta-mac.yml` under the corresponding tag (for example `v0.1.0-beta.1`). Keep the preview app separate from Probe. Download the first DMG without authentication, install the app, publish the second prerelease, then check for updates, restart and verify the new version in Settings. Prerelease tags skip the stable workflow.
-
-## Every release
-
-1. Set the new `version` in `apps/desktop/package.json`, run `pnpm test`, and merge it. The workflow does not run the engine tests.
-2. Tag that commit and push the tag: `git tag v0.2.0 && git push origin v0.2.0`.
-3. The workflow builds for Apple silicon and Intel, self-signs and uploads to a **draft** release. It refuses a tag that differs from the version.
-4. Open the draft, try the `.dmg`, write the notes, and publish. **Publishing sends it to every user.** Leave all files in place: the app downloads the `.zip` and reads `latest-mac.yml`; the `.dmg` is for new users.
+Beta tags publish GitHub prereleases with a separate ProbePreview app, profile and beta channel. To test delivery, install the first preview from GitHub, then push a higher beta tag and use Settings → Updates to install it. Verify the version after restart.
 
 To withdraw a bad release, publish a higher version. Copies that already updated never go back.
 
