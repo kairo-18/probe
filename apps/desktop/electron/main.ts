@@ -1,5 +1,6 @@
 // Desktop shell: one window, the engine as a child process, and native dialogs. No product logic.
 import { app } from 'electron';
+import { AppUpdater } from './app-updater.ts';
 import { EngineProcess } from './engine-process.ts';
 import { registerIpcHandlers } from './ipc.ts';
 import { MainWindow } from './main-window.ts';
@@ -14,7 +15,11 @@ registerAppScheme();
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.setAsDefaultProtocolClient('probe');
+  if (app.getName() === 'ProbePreview') {
+    process.env.PROBE_DATA_DIR = app.getPath('userData');
+  } else {
+    app.setAsDefaultProtocolClient('probe');
+  }
 
   app.on('open-url', (event, url) => {
     event.preventDefault();
@@ -34,17 +39,26 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', (event) => {
     if (isQuitting) return;
     event.preventDefault();
-    isQuitting = true;
-    void (engine?.stop() ?? Promise.resolve()).finally(() => app.quit());
+    void stopEngine().finally(() => app.quit());
   });
 
   void app.whenReady().then(() => {
     engine = new EngineProcess((address) => mainWindow.send('engine', address));
+    const updater = new AppUpdater((update) => mainWindow.send('update', update), stopEngine);
     serveWebContent();
-    registerIpcHandlers(engine, mainWindow);
-    setApplicationMenu();
+    registerIpcHandlers(engine, mainWindow, updater);
+    setApplicationMenu(() => {
+      updater.check();
+      mainWindow.openAndSend('show-updates', undefined);
+    });
     const coldLink = process.argv.find((argument) => argument.startsWith('probe://'));
     if (coldLink) mainWindow.openLink(coldLink);
     mainWindow.openIfClosed();
+    updater.start();
   });
+}
+
+async function stopEngine(): Promise<void> {
+  isQuitting = true;
+  await engine?.stop();
 }

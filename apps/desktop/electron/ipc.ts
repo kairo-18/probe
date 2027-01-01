@@ -10,6 +10,8 @@ import {
 } from 'electron';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { matchesOrigin } from './app-origin.ts';
+import type { AppUpdater } from './app-updater.ts';
 import type { EngineProcess } from './engine-process.ts';
 import type { MainWindow } from './main-window.ts';
 
@@ -21,7 +23,7 @@ interface NotificationRequest {
 }
 
 /** Answers what preload.ts exposes to the page. The page is not trusted: every sender and argument is checked. */
-export function registerIpcHandlers(engine: EngineProcess, mainWindow: MainWindow): void {
+export function registerIpcHandlers(engine: EngineProcess, mainWindow: MainWindow, updater: AppUpdater): void {
   const handle = (channel: string, run: (...args: unknown[]) => unknown) => {
     ipcMain.handle(channel, (event, ...args: unknown[]) => {
       assertTrustedSender(event, mainWindow);
@@ -40,6 +42,13 @@ export function registerIpcHandlers(engine: EngineProcess, mainWindow: MainWindo
   ipcMain.on('notify', (event, request: NotificationRequest) => {
     if (isTrustedSender(event, mainWindow)) showNotification(mainWindow, request);
   });
+  handle('update', () => updater.state);
+  ipcMain.on('check-for-update', (event) => {
+    if (isTrustedSender(event, mainWindow)) updater.check();
+  });
+  ipcMain.on('restart-to-update', (event) => {
+    if (isTrustedSender(event, mainWindow)) void updater.restart();
+  });
 }
 
 function assertTrustedSender(event: IpcMainInvokeEvent, mainWindow: MainWindow): void {
@@ -52,7 +61,7 @@ function isTrustedSender(event: IpcMainInvokeEvent | IpcMainEvent, mainWindow: M
   const senderUrl = event.senderFrame?.url;
   if (!senderUrl) return false;
   const parsed = URL.parse(senderUrl);
-  return parsed?.origin === mainWindow.allowedOrigin;
+  return !!parsed && matchesOrigin(parsed, mainWindow.allowedOrigin);
 }
 
 function isLocalAbsolutePath(target: string): boolean {

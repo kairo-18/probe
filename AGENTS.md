@@ -10,6 +10,7 @@ Local-first desktop app: autonomous AI testers explore web apps, verify bugs by 
 | Look and behaviour of every screen | `docs/DESIGN.md`, `docs/FEATURES.md`, `docs/USER-FLOWS.md`, `docs/design-reference/*.png` |
 | Known design contradictions and decisions (C-xx) | `docs/IMPLEMENTATION-GAPS.md` section 3 |
 | Phases and acceptance | `docs/IMPLEMENTATION-ROADMAP.md` |
+| Releases, signing, app updates | `docs/RELEASING.md` |
 | Harness facts, provider terms | `docs/RESEARCH.md` |
 | Measured quality, how to score a change | `docs/EVALUATION.md` |
 

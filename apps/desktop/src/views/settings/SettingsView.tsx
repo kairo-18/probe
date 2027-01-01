@@ -7,6 +7,7 @@ import { AgentCliSettings, ProviderSettings } from './HarnessSettings.tsx';
 import { ShortcutList } from './ShortcutList.tsx';
 import { StorageSettings } from './StorageSettings.tsx';
 import { TestingSettings } from './TestingSettings.tsx';
+import { UpdateSettings } from './UpdateSettings.tsx';
 
 interface Section {
   title: string;
@@ -44,6 +45,11 @@ const SECTIONS: Record<SettingsTab, Section> = {
     title: 'Keyboard shortcuts',
     intro: 'Every action in Probe can be reached from the keyboard.',
     Content: ShortcutList,
+  },
+  updates: {
+    title: 'Updates',
+    intro: 'Probe looks for new versions on GitHub and downloads them. Nothing about you or your projects is sent.',
+    Content: UpdateSettings,
   },
 };
 const SECTION_IDS = Object.keys(SECTIONS) as SettingsTab[];

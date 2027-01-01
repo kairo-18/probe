@@ -1,8 +1,9 @@
 import { client, messageOf, type ProbeClient, setClient } from '../api/client.ts';
 import { bridge } from '../bridge.ts';
+import { followAppUpdates } from './app-update.ts';
 import { data } from './data-store.ts';
 import { receiveMessage } from './incoming-messages.ts';
-import { openFinding, openFirstSession, openRecordingLink, openSession } from './navigation.ts';
+import { openFinding, openFirstSession, openRecordingLink, openSession, showView } from './navigation.ts';
 import { loadProjectOverview } from './project-overview.ts';
 import { loadSessionDetail } from './session-details.ts';
 import { ui } from './ui.ts';
@@ -85,4 +86,6 @@ export function connectDesktopShell(): void {
   bridge?.onOpenFinding((findingId) => runWhenReady(() => void openFinding(findingId)));
   bridge?.onOpenSession((sessionId) => runWhenReady(() => openSession(sessionId)));
   bridge?.onDeepLink((url) => runWhenReady(() => void openRecordingLink(url)));
+  bridge?.onShowUpdates(() => runWhenReady(() => showView('settings', { settingsTab: 'updates' })));
+  followAppUpdates();
 }

@@ -161,6 +161,7 @@ Entities are defined in `IMPLEMENTATION-GAPS.md` section 2.
 | F-615 | Theme, applies at once | settings | Real, not saved |
 | F-616 | Reset panels | UI state | Real |
 | F-617 | Shortcut list | | Real, incomplete |
+| F-618 | Updates: version, check, download progress, restart to update; asks first while a session is active | desktop shell | Not in the design |
 
 ## Palette, toasts
 

@@ -25,4 +25,9 @@ contextBridge.exposeInMainWorld('probe', {
   onOpenFinding: listenOn('open-finding'),
   onOpenSession: listenOn('open-session'),
   onDeepLink: listenOn('deep-link'),
+  update: () => ipcRenderer.invoke('update'),
+  onUpdate: listenOn('update'),
+  onShowUpdates: listenOn('show-updates'),
+  checkForUpdate: () => ipcRenderer.send('check-for-update'),
+  restartToUpdate: () => ipcRenderer.send('restart-to-update'),
 });

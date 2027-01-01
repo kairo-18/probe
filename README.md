@@ -13,7 +13,7 @@ pnpm dev                                       # the desktop app
 pnpm skerry                                    # optional: a sample app with six bugs on http://localhost:3000
 ```
 
-Build the Mac app: `pnpm --filter @probe/desktop package`, then open `apps/desktop/release/mac-arm64/Probe.app`. It is signed for this computer only, not notarized.
+Build the Mac app: `pnpm --filter @probe/desktop package`, then open `apps/desktop/release/mac-arm64/Probe.app`. It is signed for this computer only, not notarized, and does not update itself. Releases do: see [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Command line
 

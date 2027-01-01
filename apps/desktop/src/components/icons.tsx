@@ -16,6 +16,7 @@ const ICON_PATHS = {
   close: 'M4 4l8 8M12 4l-8 8',
   check: 'M3 8.5l3 3 7-7.5',
   max: 'M3.5 3.5h9v9h-9z',
+  restart: 'M13 8a5 5 0 1 1-1.5-3.6M12 1.8v3h-3',
   x: 'M3.5 3.5l9 9M12.5 3.5l-9 9',
 };
 

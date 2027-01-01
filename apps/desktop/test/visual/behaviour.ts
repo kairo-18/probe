@@ -710,6 +710,63 @@ const checks: Record<string, () => Promise<void>> = {
     await p.waitForTimeout(600);
     assert.notEqual(await p.locator('[data-playhead]').evaluate((e) => (e as HTMLElement).style.left), t0);
   },
+  async 'a downloaded update is offered, and restarting asks first while testers are active'() {
+    const p = await open();
+    await p.addInitScript(() => {
+      const listeners: Record<string, (value?: unknown) => void> = {};
+      const update = { version: '0.1.0', newVersion: null, percent: 0, hasChecked: true, problem: '' };
+      const calls: string[] = [];
+      Object.assign(window, {
+        shell: { listeners, update, calls },
+        probe: {
+          platform: 'darwin',
+          onOpenFinding() {},
+          onOpenSession() {},
+          onDeepLink() {},
+          onShowUpdates: (listener: () => void) => (listeners.show = listener),
+          onUpdate: (listener: () => void) => (listeners.update = listener),
+          update: () => Promise.resolve({ ...update, status: 'idle' }),
+          checkForUpdate: () => calls.push('check'),
+          restartToUpdate: () => calls.push('restart'),
+        },
+      });
+    });
+    await p.reload();
+    const calls = () => p.evaluate('window.shell.calls.join()');
+    const push = (changes: object) =>
+      p.evaluate(`window.shell.listeners.update({ ...window.shell.update, ...${JSON.stringify(changes)} })`);
+    await p.locator('main [role=tabpanel]').first().waitFor();
+    const offer = p.getByRole('navigation').getByRole('button', { name: 'Restart to update' });
+    assert.equal(await offer.count(), 0);
+
+    await p.evaluate('window.shell.listeners.show()');
+    await p.getByText('You have the latest version.').waitFor();
+    await p.getByRole('button', { name: 'Check for updates' }).click();
+    assert.equal(await calls(), 'check');
+    await push({ status: 'failed', problem: 'No connection.' });
+    await p.getByText('No connection.').waitFor();
+    await push({ status: 'downloading', newVersion: '0.2.0', percent: 40 });
+    await p.getByText('Downloading version 0.2.0, 40%').waitFor();
+    assert.equal(await offer.count(), 0);
+
+    await push({ status: 'ready', newVersion: '0.2.0' });
+    await p.screenshot({ path: fileURLToPath(new URL('out/update-ready.png', import.meta.url)) });
+    await offer.click();
+    await p.getByRole('dialog', { name: 'Restart to update' }).waitFor();
+    await p.screenshot({ path: fileURLToPath(new URL('out/update-dialog.png', import.meta.url)) });
+    await p.getByRole('button', { name: 'Later' }).click();
+    assert.equal(await calls(), 'check');
+    await offer.click();
+    await p.getByRole('button', { name: 'Stop and restart' }).click();
+    assert.equal(await calls(), 'check,restart');
+
+    await push({ status: 'idle' });
+    await p.getByRole('button', { name: 'Hide sidebar' }).click();
+    await push({ status: 'ready', newVersion: '0.2.0' });
+    await p.getByText('Probe 0.2.0 is ready to install.').waitFor();
+    await p.locator('.pb > [role=status]').getByRole('button', { name: 'Restart to update' }).click();
+    await p.getByRole('dialog', { name: 'Restart to update' }).waitFor();
+  },
 };
 const failed: string[] = [];
 await Promise.all(

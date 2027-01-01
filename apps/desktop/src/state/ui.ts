@@ -15,6 +15,7 @@ export type Dialog =
   | { mode: 'export'; ids: string[]; choice: string; text: string | null }
   | { mode: 'project'; id: string }
   | { mode: 'delete'; id: string }
+  | { mode: 'restart' }
   | { mode: 'rename'; id: string }
   | { mode: 'screenshot'; id: string }
   /** Without a tester: all testers of the session. */
@@ -28,7 +29,7 @@ export interface SidebarMenu {
   y: number;
 }
 export type ProjectTab = 'bugs' | 'checks';
-export type SettingsTab = 'providers' | 'agentClis' | 'testing' | 'storage' | 'appearance' | 'shortcuts';
+export type SettingsTab = 'providers' | 'agentClis' | 'testing' | 'storage' | 'appearance' | 'shortcuts' | 'updates';
 
 // ---------- panel sizes ----------
 export type PanelSizeKey = 'sidebarWidth' | 'rightPanelWidth' | 'dockHeight';

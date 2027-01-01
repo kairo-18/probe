@@ -1,6 +1,6 @@
 import { app, BrowserWindow, session } from 'electron';
 import path from 'node:path';
-import { APP_ORIGIN } from './web-content.ts';
+import { APP_ORIGIN } from './app-origin.ts';
 
 const LOOPBACK_DEV_URL = /^http:\/\/(127\.0\.0\.1|localhost):\d+(?:\/.*)?$/;
 
@@ -22,7 +22,8 @@ export class MainWindow {
   }
 
   get allowedOrigin(): string {
-    return new URL(resolveStartUrl()).origin;
+    const start = new URL(resolveStartUrl());
+    return start.protocol === 'http:' ? start.origin : APP_ORIGIN;
   }
 
   open(): void {

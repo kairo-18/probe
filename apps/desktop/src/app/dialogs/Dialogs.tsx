@@ -7,6 +7,7 @@ import { RenameSessionDialog } from './RenameSessionDialog.tsx';
 import { SaveCheckDialog } from './SaveCheckDialog.tsx';
 import { ScreenshotDialog } from './ScreenshotDialog.tsx';
 import { StopDialog } from './StopDialog.tsx';
+import { RestartDialog } from './RestartDialog.tsx';
 
 /** The open dialog, if there is one. */
 export function Dialogs() {
@@ -26,6 +27,8 @@ export function Dialogs() {
       return <ScreenshotDialog id={dialog.id} />;
     case 'stop':
       return <StopDialog sessionId={dialog.sessionId} testerId={dialog.testerId} />;
+    case 'restart':
+      return <RestartDialog />;
     case 'agent':
     case 'export':
       return <FindingTextDialog dialog={dialog} />;

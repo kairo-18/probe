@@ -2,8 +2,8 @@ import { net, protocol } from 'electron';
 import { statSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { APP_ORIGIN, matchesOrigin } from './app-origin.ts';
 
-export const APP_ORIGIN = 'probe-app://app';
 const WEB_ROOT = path.join(__dirname, '../dist');
 const CONTENT_SECURITY_POLICY =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: http://127.0.0.1:*; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:*; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-src 'none'; frame-ancestors 'none'; form-action 'none'";
@@ -19,7 +19,7 @@ export function registerAppScheme(): void {
 export function serveWebContent(): void {
   protocol.handle('probe-app', async (request) => {
     const parsed = URL.parse(request.url);
-    if (!parsed || parsed.origin !== APP_ORIGIN) return new Response('Not found', { status: 404 });
+    if (!parsed || !matchesOrigin(parsed, APP_ORIGIN)) return new Response('Not found', { status: 404 });
     let requestedPath: string;
     try {
       requestedPath = decodeURIComponent(parsed.pathname);

@@ -1,3 +1,17 @@
+/** The running version of Probe, and what is known about a newer one. */
+export interface AppUpdate {
+  version: string;
+  /** 'unsupported' in a browser and in builds that are not releases. 'ready' means downloaded and checked. */
+  status: 'unsupported' | 'idle' | 'checking' | 'downloading' | 'ready' | 'failed';
+  newVersion: string | null;
+  /** How much of the new version is downloaded, 0 to 100. */
+  percent: number;
+  /** False until GitHub has answered once since Probe was opened. */
+  hasChecked: boolean;
+  /** Why it failed and what to do, in words for the user. Empty otherwise. */
+  problem: string;
+}
+
 /** The desktop shell's preload API. Absent in a plain browser, where each call has a quiet fallback. */
 export interface ProbeBridge {
   platform: 'darwin' | 'win32' | 'linux';
@@ -15,6 +29,13 @@ export interface ProbeBridge {
   onOpenFinding(listener: (findingId: string) => void): void;
   onOpenSession(listener: (sessionId: string) => void): void;
   onDeepLink(listener: (url: string) => void): void;
+  update(): Promise<AppUpdate>;
+  onUpdate(listener: (update: AppUpdate) => void): void;
+  /** "Check for Updates…" was chosen in the menu. */
+  onShowUpdates(listener: () => void): void;
+  checkForUpdate(): void;
+  /** Quits, installs the version that is ready and opens it. */
+  restartToUpdate(): void;
 }
 declare global {
   interface Window {

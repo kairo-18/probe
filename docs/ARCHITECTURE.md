@@ -62,7 +62,7 @@ The contract is `packages/contract/src/index.ts`. UI, CLI and engine depend on i
 
 | Folder | Does |
 |---|---|
-| `electron/` | The shell: window, engine process, native dialogs |
+| `electron/` | The shell: window, engine process, native dialogs, app updates |
 | `src/app/` | Frame around the views: header, sidebar, palette, dialogs, keyboard |
 | `src/views/<view>/` | One folder per screen. `<View>View.tsx` is the entry |
 | `src/components/` | Pieces that several views use |
@@ -222,4 +222,4 @@ All windows have one size, 1280 x 800. Saved users and blocked paths are for sit
 
 ## Desktop shell
 
-Main process: one window (`hiddenInset` title bar on macOS), starts the engine as a `utilityProcess`, restarts it once if it crashes. Preload exposes only: engine URL and token, choose folder or file, reveal, clipboard, notification, platform. `contextIsolation` and `sandbox` on; navigation and window opening denied. "Send to agent" writes the prompt to a private file and opens a small script that starts the agent's CLI interactively in the project folder, so the user keeps its permission prompts and page text is never typed into a shell. The script's `PATH` includes a `probe` command, so the agent can run `probe verify`.
+Main process: one window (`hiddenInset` title bar on macOS), starts the engine as a `utilityProcess`, restarts it once if it crashes. Preload exposes only: engine URL and token, choose folder or file, reveal, clipboard, notification, platform, app updates. `app-updater.ts` gets new versions from GitHub Releases with `electron-updater`; it stops the engine before it installs, and macOS checks that the signature is by the same developer. `contextIsolation` and `sandbox` on; navigation and window opening denied. "Send to agent" writes the prompt to a private file and opens a small script that starts the agent's CLI interactively in the project folder, so the user keeps its permission prompts and page text is never typed into a shell. The script's `PATH` includes a `probe` command, so the agent can run `probe verify`.

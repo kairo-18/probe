@@ -9,6 +9,7 @@ import { plural, portOf } from '../lib/format.ts';
 import { isRunning, sessionAge, sessionClock } from '../lib/select.ts';
 import { isSessionView } from '../lib/shortcuts.ts';
 import { buildTicks } from '../lib/ticks.ts';
+import { appUpdate, requestRestart } from '../state/app-update.ts';
 import { data } from '../state/data-store.ts';
 import { openProject, openSession, showView } from '../state/navigation.ts';
 import { isCurrentBug, isFailingCheck } from '../state/project-overview.ts';
@@ -252,6 +253,7 @@ export function Sidebar() {
       </div>
       {!isNarrow && <Toasts />}
       <div style={{ borderTop: '1px solid var(--line)', padding: '6px 8px', display: 'flex', flexDirection: 'column' }}>
+        <UpdateButton />
         <button
           className={'r' + (view === 'settings' ? ' on' : '')}
           onClick={() => showView('settings')}
@@ -265,6 +267,21 @@ export function Sidebar() {
         </button>
       </div>
     </nav>
+  );
+}
+
+/** Appears once a new version is downloaded. */
+function UpdateButton() {
+  const newVersion = useStore(appUpdate, (state) => (state.status === 'ready' ? state.newVersion : null));
+  if (!newVersion) return null;
+  return (
+    <button className="r" onClick={requestRestart} style={{ ...actionStyle, color: 'var(--tx)' }}>
+      <Icon name="restart" />
+      <span style={{ flex: 1 }}>Restart to update</span>
+      <span className="m" style={{ color: 'var(--tx3)' }}>
+        {newVersion}
+      </span>
+    </button>
   );
 }
 

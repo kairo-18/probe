@@ -11,12 +11,14 @@
     "test": "node --test 'test/**/*.test.ts'",
     "dev": "node scripts/dev.mjs",
     "bundle": "node scripts/bundle.mjs",
-    "build": "vite build && node scripts/bundle.mjs",
+    "build": "vite build && node scripts/bundle.mjs && node -e \"import('./out/engine.mjs')\"",
     "start": "electron .",
-    "package": "pnpm build && electron-builder --mac dir"
+    "package": "pnpm build && electron-builder --mac dir -c.mac.identity=- --publish never",
+    "release": "bash scripts/release.sh"
   },
   "dependencies": {
-    "playwright-core": "1.66.1"
+    "playwright-core": "1.66.1",
+    "zod": "^4"
   },
   "devDependencies": {
     "@fontsource/ibm-plex-mono": "^5",
@@ -28,6 +30,7 @@
     "@vitejs/plugin-react": "^6.4.0",
     "electron": "45.8.2",
     "electron-builder": "^26",
+    "electron-updater": "6.8.9",
     "esbuild": "^0.28.2",
     "react": "^19",
     "react-dom": "^19",
@@ -61,10 +64,29 @@
     ],
     "mac": {
       "category": "public.app-category.developer-tools",
-      "identity": "-",
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
       "target": [
-        "dir"
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
       ]
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "kairo-18",
+      "repo": "probe",
+      "releaseType": "draft"
     }
   }
 }
