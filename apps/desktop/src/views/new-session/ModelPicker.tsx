@@ -303,6 +303,12 @@ function ChosenModel({ model, harnesses, onChange }: ChosenModelProps) {
           'No model is chosen. Models that are billed per use are never chosen for you.'
         )}
       </span>
+      {model && (
+        <span style={{ flexBasis: '100%', fontSize: 12, color: 'var(--tx3)' }}>
+          The model decides what testers notice and try. The harness runs the model on your computer and connects it to
+          Probe; its provider and account affect available models, speed and cost.
+        </span>
+      )}
       {model && model.ref !== defaultModelRef && (
         <button
           type="button"

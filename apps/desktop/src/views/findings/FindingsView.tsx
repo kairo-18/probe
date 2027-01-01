@@ -149,6 +149,9 @@ export function FindingsView({ session }: { session: SessionSummary }) {
                   <button className="b" onClick={() => prepareRetry(session)}>
                     Set up rerun
                   </button>
+                  <button className="b" onClick={() => showView('new')}>
+                    Test your own site
+                  </button>
                 </div>
               </div>
             )}

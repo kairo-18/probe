@@ -55,6 +55,14 @@ export function AndroidLaunchPanel({ values, model, isLoading, isLaunching, prob
           ? `${plural(steps.length, 'step')} and one text check. No model is used.`
           : modelText(model, maxMinutes)}
       </div>
+      <section aria-label="What happens next" style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>
+        <b style={{ fontWeight: 600 }}>What happens next</b>
+        <ol style={{ margin: '6px 0 0', paddingLeft: 18, color: 'var(--tx2)' }}>
+          <li>Configure and launch.</li>
+          <li>Watch the live tester or check.</li>
+          <li>Review findings and the recording.</li>
+        </ol>
+      </section>
       <div style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>
         <h3 className="h3">Limits of this preview</h3>
         <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 6, color: 'var(--tx2)' }}>
@@ -74,7 +82,13 @@ export function AndroidLaunchPanel({ values, model, isLoading, isLaunching, prob
           Checking the build and starting an emulator. This can take a few minutes. The session opens by itself.
         </div>
       )}
-      <button className="b p" type="submit" disabled={isLaunching || !canLaunch} style={{ height: 36, flex: 'none' }}>
+      <button
+        id="launch-session"
+        className="b p"
+        type="submit"
+        disabled={isLaunching || !canLaunch}
+        style={{ height: 36, flex: 'none' }}
+      >
         {!canLaunch ? missingModelText : isLaunching ? 'Launching' : readyText}
         {canLaunch && (
           <span className="m" style={{ opacity: 0.7 }}>

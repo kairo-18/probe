@@ -219,7 +219,7 @@ export function LimitFields({
   return (
     <FormSection title="Limits" gap={12}>
       <Slider
-        name="Testers"
+        name={`Testers (1–${MAX_TESTERS})`}
         min={1}
         max={MAX_TESTERS}
         value={testers}
