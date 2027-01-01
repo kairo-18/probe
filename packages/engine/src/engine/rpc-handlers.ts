@@ -273,12 +273,13 @@ function createFindingHandlers(services: RpcServices): HandlersFor<'finding'> {
       await openFindingSource(store, id);
       return null;
     },
-    'finding.agentPrompt': ({ id }) => {
-      const finding = store.get('findings', id);
-      return { text: buildFixPrompt(finding, store.get('sessions', finding.sessionId)) };
+    'finding.agentPrompt': ({ ids }) => {
+      if (!ids.length) throw Error('Select at least one bug to send.');
+      const findings = ids.map((id) => store.get('findings', id));
+      return { text: buildFixPrompt(findings, store.get('sessions', findings[0]!.sessionId)) };
     },
-    'finding.send': ({ id, agent, prompt }) =>
-      sendFindingToAgent(store, dataDir, { findingId: id, agentId: agent, prompt: requiredText.parse(prompt) }),
+    'finding.send': ({ ids, agent, prompt }) =>
+      sendFindingToAgent(store, dataDir, { findingIds: ids, agentId: agent, prompt: requiredText.parse(prompt) }),
   };
 }
 

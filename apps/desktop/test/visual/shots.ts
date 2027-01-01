@@ -448,8 +448,8 @@ const shots: Shot[] = [
     go: async (page) => {
       await tab(page, 'Findings');
       await btn(page, /^Critical/);
-      await btn(page, 'Send to coding agent');
-      await btn(page, /^Send to Claude/);
+      await btn(page, 'Send to agent');
+      await page.getByRole('dialog').getByRole('button', { name: 'Send to agent' }).click();
       await btn(page, 'Check fix');
       await page.getByText('Every replay ran the original steps').waitFor();
     },

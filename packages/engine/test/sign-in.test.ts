@@ -235,7 +235,7 @@ test('testers work at the same time as different users, and a bug replays as the
   const finding = session.findings[0]!;
   assert.equal(finding.signInAs, 'Member');
   assert.equal(finding.verification, 'Verified', JSON.stringify(finding));
-  assert.match((await rpc('finding.agentPrompt', { id: finding.id })).text, /signed in as Member/);
+  assert.match((await rpc('finding.agentPrompt', { ids: [finding.id] })).text, /signed in as Member/);
 
   // A saved check runs as that user too, and does not pass when the user is gone.
   await rpc('regression.save', { id: finding.id, expectedText: 'Forbidden' });

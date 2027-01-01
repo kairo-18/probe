@@ -1,4 +1,4 @@
-import type { ExportFormat, Finding } from '@probe/contract';
+import type { ExportFormat } from '@probe/contract';
 import { client } from '../api/client.ts';
 import { copyText } from '../bridge.ts';
 import { bySeverity } from '../lib/select.ts';
@@ -35,8 +35,7 @@ export function openExportDialog(ids: string[]): void {
 }
 
 export function exportAll(): void {
-  const findings = bySeverity(currentDetail()?.findings ?? []).filter((finding) => finding.triage !== 'dismissed');
-  openExportDialog(findings.map((finding) => finding.id));
+  openExportDialog(openFindingIds());
 }
 
 export function chooseExportFormat(format: ExportFormat): void {
@@ -61,19 +60,37 @@ function showExportText(requestId: number, format: ExportFormat, text: string): 
 }
 
 // ---------- send to a coding agent ----------
-export function openAgentDialog(finding: Finding): void {
+export function openAgentDialog(ids: string[]): void {
+  if (!ids.length) {
+    showToast('There are no bugs to send yet.');
+    return;
+  }
   pause();
   const requestId = ++dialogRequestId;
   const { fixAgents, settings } = data.get();
   const installed = fixAgents.filter((agent) => agent.path);
   const preselected = installed.find((agent) => agent.id === settings.fixAgent) ?? installed[0];
-  ui.set({ dialog: { mode: 'agent', ids: [finding.id], choice: preselected?.id ?? '', text: null } });
+  ui.set({ dialog: { mode: 'agent', ids, choice: preselected?.id ?? '', text: null } });
   client()
-    .call('finding.agentPrompt', { id: finding.id })
+    .call('finding.agentPrompt', { ids })
     .then(
       ({ text }) => showAgentPrompt(requestId, text),
       (error: unknown) => closeWithError(requestId, error),
     );
+}
+
+export function sendAllToAgent(): void {
+  openAgentDialog(openFindingIds());
+}
+
+export async function copyAgentPrompt(field: HTMLTextAreaElement | null): Promise<void> {
+  const { dialog } = ui.get();
+  if (dialog?.mode !== 'agent' || dialog.text === null) return;
+  const isCopied = await copyText(dialog.text, field);
+  closeDialog();
+  showToast(
+    isCopied ? 'Copied prompt to the clipboard.' : 'The clipboard is blocked here. Select the text and copy it.',
+  );
 }
 
 /** Never replaces text that the user already edits. */
@@ -103,11 +120,21 @@ async function sendToAgent({ ids, choice, text }: AgentDialog): Promise<void> {
   const agent = data.get().fixAgents.find((candidate) => candidate.id === choice);
   if (!agent) return;
   try {
-    const finding = await client().call('finding.send', { id: ids[0]!, agent: agent.id, prompt: text ?? '' });
-    updateFinding(finding);
-    ui.set({ dialog: null, findingFilter: 'accepted', selectedFindingId: finding.id });
-    showToast('Sent to ' + agent.label + '. Verify the bug again when the fix lands.');
+    const findings = await client().call('finding.send', { ids, agent: agent.id, prompt: text ?? '' });
+    for (const finding of findings) updateFinding(finding);
+    ui.set({ dialog: null, findingFilter: 'accepted', selectedFindingId: findings[0]?.id ?? null });
+    const message =
+      findings.length === 1
+        ? 'Sent to ' + agent.label + '. Verify the bug again when the fix lands.'
+        : `Sent ${findings.length} bugs to ${agent.label}. Verify them again when the fixes land.`;
+    showToast(message);
   } catch (error) {
     showError(error);
   }
+}
+
+function openFindingIds(): string[] {
+  return bySeverity(currentDetail()?.findings ?? [])
+    .filter((finding) => finding.triage !== 'dismissed')
+    .map((finding) => finding.id);
 }

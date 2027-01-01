@@ -185,6 +185,19 @@ const checks: Record<string, () => Promise<void>> = {
     await limit.press('Home');
     assert.equal(await limit.inputValue(), '0.25');
   },
+  async 'bulk actions include open and accepted bugs across filters'() {
+    const page = await open('&late');
+    await page.keyboard.press('3');
+    await page.getByRole('button', { name: 'Accept', exact: true }).click();
+    await page.getByRole('button', { name: 'Dismiss', exact: true }).click();
+    await page.getByLabel('Verification', { exact: true }).selectOption('Verifying');
+    const bulk = page.getByRole('group', { name: 'Open and accepted bugs' });
+    await bulk.getByRole('button', { name: 'Export all' }).click();
+    await page.getByRole('dialog', { name: 'Export 5 bugs' }).waitFor();
+    await page.keyboard.press('Escape');
+    await bulk.getByRole('button', { name: 'Send all' }).click();
+    await page.getByRole('dialog', { name: 'Send 5 bugs to coding agent' }).waitFor();
+  },
   async 'More follows replay and dismisses on escape and export after a wide layout reset'() {
     const page = await open('&late');
     await page.keyboard.press(',');
@@ -484,7 +497,7 @@ const checks: Record<string, () => Promise<void>> = {
     await page.keyboard.press('3');
     await page.getByRole('button', { name: 'Check fix' }).waitFor();
     await page.keyboard.press('s');
-    await page.getByRole('button', { name: /^Send to Claude/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Send to agent' }).click();
     await page.getByRole('button', { name: 'Check fix' }).click();
     await page.getByText('Every replay ran the original steps').waitFor();
     await page.getByRole('button', { name: /^All bugs/ }).click();

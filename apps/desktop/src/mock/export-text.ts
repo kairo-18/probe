@@ -17,11 +17,17 @@ export function exportText(world: MockWorld, ids: string[], format: ExportFormat
   }
 }
 
-export function fixPrompt(world: MockWorld, id: string): string {
-  const { session, finding } = findFinding(world, id);
+export function fixPrompt(world: MockWorld, ids: string[]): string {
+  const items = ids.map((id) => findFinding(world, id));
+  const { session, finding } = items[0]!;
   const projectName = world.projects.find((project) => project.id === session.projectId)?.name;
-  const startingPoint = finding.where ? ' Start in ' + finding.where + '.' : '';
-  return `Fix this bug in ${projectName}.${startingPoint}\nAdd a regression test, then run \`probe verify ${finding.label}\` to replay it.\n\n${toMarkdown(world, id)}`;
+  if (items.length === 1) {
+    const startingPoint = finding.where ? ' Start in ' + finding.where + '.' : '';
+    return `Fix this bug in ${projectName}.${startingPoint}\nAdd a regression test, then run \`probe verify ${finding.label}\` to replay it.\n\n${toMarkdown(world, finding.id)}`;
+  }
+  const verifyLines = items.map((item) => `- \`probe verify ${item.finding.label}\``);
+  const reports = items.map((item) => toMarkdown(world, item.finding.id)).join('\n\n---\n\n');
+  return `Fix these ${items.length} bugs in ${projectName}. Add regression tests, then verify each fix by running:\n${verifyLines.join('\n')}\n\n${reports}`;
 }
 
 function toMarkdown(world: MockWorld, id: string): string {

@@ -224,14 +224,15 @@ export function createMockRpc(world: MockWorld, onLaunch: () => void): MockRpc {
     'finding.openSource': () => {
       throw new RpcFailure('mock', 'In the app, this opens the file in your editor.');
     },
-    'finding.agentPrompt': ({ id }) => ({ text: fixPrompt(world, id) }),
-    'finding.send': ({ id, agent }) => {
-      const { sentHistory } = findFinding(world, id).finding;
-      return updateFinding(world, id, {
-        triage: 'accepted',
-        sentHistory: [...sentHistory, { agent, at: world.now }],
-      });
-    },
+    'finding.agentPrompt': ({ ids }) => ({ text: fixPrompt(world, ids) }),
+    'finding.send': ({ ids, agent }) =>
+      ids.map((id) => {
+        const { sentHistory } = findFinding(world, id).finding;
+        return updateFinding(world, id, {
+          triage: 'accepted',
+          sentHistory: [...sentHistory, { agent, at: world.now }],
+        });
+      }),
   };
 }
 

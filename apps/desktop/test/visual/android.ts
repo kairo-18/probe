@@ -509,7 +509,7 @@ const checks: Record<string, () => Promise<void>> = {
     });
     const { page } = opened;
     const form = page.getByRole('form', { name: 'Compare another build' });
-    for (const name of ['Check fix', 'Verify again', 'Send to coding agent', 'View coverage'])
+    for (const name of ['Check fix', 'Verify again', 'Send to agent', 'View coverage'])
       assert.equal(await page.getByRole('button', { name }).count(), 0, name);
     await page.keyboard.press('s');
     assert.equal(paramsOf(opened, 'finding.agentPrompt').length, 0);

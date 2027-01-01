@@ -45,7 +45,7 @@ const ACTIONS: Record<Action, () => boolean | void> = {
   prevFinding: () => moveFindingSelection(-1),
   accept: () => triageSelected('accepted'),
   dismiss: () => triageSelected('dismissed'),
-  send: () => onlyForWeb(() => withSelectedFinding(openAgentDialog)),
+  send: () => onlyForWeb(() => withSelectedFinding((finding) => openAgentDialog([finding.id]))),
   export: () => withSelectedFinding((finding) => openExportDialog([finding.id])),
   watch: () => withSelectedFinding(replayFinding),
 

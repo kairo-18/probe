@@ -15,7 +15,7 @@ export function FindingActions({ finding }: { finding: Finding }) {
   const isWeb = !useIsAndroid(finding);
   const isProven = verification === 'Verified' || !!finding.wasVerified;
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+    <div className="bug-actions">
       <button
         className={'b' + (triage === 'accepted' ? '' : ' p')}
         onClick={() => triageSelected('accepted')}
@@ -27,8 +27,8 @@ export function FindingActions({ finding }: { finding: Finding }) {
         {triage === 'dismissed' ? 'Reopen' : 'Dismiss'}
       </button>
       {isWeb && (
-        <button className="b" onClick={() => openAgentDialog(finding)} title="S">
-          Send to coding agent
+        <button className="b" onClick={() => openAgentDialog([finding.id])} title="S">
+          Send to agent
         </button>
       )}
       {isWeb && verification !== 'Verifying' && (
@@ -40,11 +40,13 @@ export function FindingActions({ finding }: { finding: Finding }) {
           {isProven ? 'Check fix' : 'Verify again'}
         </button>
       )}
-      <button className="b jump" onClick={() => replayFinding(finding)} title="R">
-        <Icon name="play" />
-        Replay from {formatClock(finding.t)}
-      </button>
-      <MoreActions finding={finding} canSaveCheck={isWeb && isProven} />
+      <div style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
+        <button className="g" onClick={() => replayFinding(finding)} title="R">
+          <Icon name="play" />
+          Replay from {formatClock(finding.t)}
+        </button>
+        <MoreActions finding={finding} canSaveCheck={isWeb && isProven} />
+      </div>
     </div>
   );
 }

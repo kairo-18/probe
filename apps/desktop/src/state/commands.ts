@@ -2,7 +2,7 @@ import type { Finding, MapNode, Project, SessionSummary } from '@probe/contract'
 import { isAndroidSession, isAndroidUrl } from '../lib/android.ts';
 import type { Command } from '../lib/commands.ts';
 import { bySeverity, isActive } from '../lib/select.ts';
-import { exportAll } from './finding-dialogs.ts';
+import { exportAll, sendAllToAgent } from './finding-dialogs.ts';
 import { openFinding, openProject, selectSession, showView } from './navigation.ts';
 import { prepareRetry } from './new-session.ts';
 import { switchTheme } from './settings.ts';
@@ -66,6 +66,7 @@ function sessionCommands(session: SessionSummary): Command[] {
           },
         ]
       : []),
+    ...(isWeb ? [{ id: 'send-all', name: 'Send all bugs to agent', run: sendAllToAgent }] : []),
     { id: 'export', name: 'Export all bugs', run: exportAll },
     { id: 'rerun', name: 'Set up rerun of this session', run: () => prepareRetry(session) },
     { id: 'rename', name: 'Rename this session', run: () => ui.set({ dialog: { mode: 'rename', id } }) },

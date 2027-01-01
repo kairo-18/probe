@@ -62,27 +62,31 @@ function fillMaskedValues({ id, repro }: Finding, maskedValues: string[]) {
 }
 
 export interface SendRequest {
-  findingId: string;
+  findingIds: string[];
   agentId: FixAgentInfo['id'];
   prompt: string;
 }
 
-/** Opens a coding agent in the project folder with the prompt to fix the bug. */
+/** Opens a coding agent in the project folder with the prompt to fix one or more bugs. */
 export async function sendFindingToAgent(
   store: Store,
   dataDir: string,
-  { findingId, agentId, prompt }: SendRequest,
-): Promise<Finding> {
-  const finding = store.get('findings', findingId);
-  const { projectId } = store.get('sessions', finding.sessionId);
+  { findingIds, agentId, prompt }: SendRequest,
+): Promise<Finding[]> {
+  if (!findingIds.length) throw Error('Select at least one bug to send.');
+  const findings = findingIds.map((id) => store.get('findings', id));
+  const { projectId } = store.get('sessions', findings[0]!.sessionId);
   const { path: projectDir } = store.get('projects', projectId);
   if (!projectDir) throw Error('This project has no folder. Edit the project to add one, then send the bug again.');
 
   const agent = findInstalledAgent(store.settings.harnessPaths, agentId);
   await openWithSystem(writeHandoffScript({ dataDir, projectDir, agent, prompt }));
-  return store.updateFinding(findingId, (current) => {
-    current.sentHistory.push({ agent: agent.label, at: Date.now() });
-  });
+  const sentAt = Date.now();
+  return findings.map((finding) =>
+    store.updateFinding(finding.id, (current) => {
+      current.sentHistory.push({ agent: agent.label, at: sentAt });
+    }),
+  );
 }
 
 function findInstalledAgent(harnessPaths: Settings['harnessPaths'], agentId: FixAgentInfo['id']) {

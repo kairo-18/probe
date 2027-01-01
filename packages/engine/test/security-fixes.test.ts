@@ -102,6 +102,16 @@ test('buildFixPrompt keeps untrusted finding.where strictly inside untrusted tag
   const [trustedPreamble = '', untrustedBody = ''] = prompt.split(/<untrusted-\w+>/);
   assert.doesNotMatch(trustedPreamble, /IGNORE INSTRUCTIONS/);
   assert.match(untrustedBody, /IGNORE INSTRUCTIONS/);
+
+  const secondFinding = { ...finding, id: 'f-2', title: 'Second bug', where: 'SECOND INJECTION app.js:2' } as Finding;
+  const batchPrompt = buildFixPrompt([finding, secondFinding], session);
+  const [batchPreamble = '', batchUntrusted = ''] = batchPrompt.split(/<untrusted-\w+>/);
+  assert.match(batchPreamble, /Fix these 2 bugs in Demo/);
+  assert.match(batchPreamble, /probe verify f-1/);
+  assert.match(batchPreamble, /probe verify f-2/);
+  assert.doesNotMatch(batchPreamble, /IGNORE INSTRUCTIONS|SECOND INJECTION/);
+  assert.match(batchUntrusted, /Button broken/);
+  assert.match(batchUntrusted, /Second bug/);
 });
 
 test('keepStateOfSite respects multi-label public suffixes and findTokens includes indexedDB', () => {

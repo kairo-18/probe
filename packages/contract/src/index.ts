@@ -735,9 +735,9 @@ export interface RpcMethods {
   /** Opens `where` in the user's editor. Refused when it is not a file inside the project folder. */
   'finding.openSource': { params: { id: string }; result: null };
   /** The prompt offered for editing before sending. */
-  'finding.agentPrompt': { params: { id: string }; result: { text: string } };
+  'finding.agentPrompt': { params: { ids: string[] }; result: { text: string } };
   /** Opens an interactive terminal session of the agent in the project folder. */
-  'finding.send': { params: { id: string; agent: FixAgentInfo['id']; prompt: string }; result: Finding };
+  'finding.send': { params: { ids: string[]; agent: FixAgentInfo['id']; prompt: string }; result: Finding[] };
   'storage.stats': { params: {}; result: { recordingsDir: string; bytes: number } };
   'settings.update': { params: { patch: Partial<Settings> }; result: Settings };
 }

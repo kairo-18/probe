@@ -4,7 +4,7 @@ import { SegmentedControl } from '../../components/controls.tsx';
 import { ModalOverlay } from '../../components/ModalOverlay.tsx';
 import { isAndroidSession } from '../../lib/android.ts';
 import { data } from '../../state/data-store.ts';
-import { chooseExportFormat, closeDialog, confirmDialog } from '../../state/finding-dialogs.ts';
+import { chooseExportFormat, closeDialog, confirmDialog, copyAgentPrompt } from '../../state/finding-dialogs.ts';
 import { currentSession } from '../../state/selection.ts';
 import { useStore } from '../../state/store.ts';
 import { type Dialog, ui } from '../../state/ui.ts';
@@ -26,11 +26,17 @@ export function FindingTextDialog({ dialog }: { dialog: TextDialog }) {
   const [isConfirming, setConfirming] = useState(false);
   const fixAgents = useStore(data, (state) => state.fixAgents);
   const installedAgents = fixAgents.filter((agent) => agent.path);
-  const agentName = installedAgents.find((agent) => agent.id === choice)?.label;
+  const hasInstalledAgent = installedAgents.length > 0;
 
-  const title = isForAgent ? 'Send to a coding agent' : ids.length === 1 ? 'Export bug' : `Export ${ids.length} bugs`;
-  const confirmLabel = isForAgent ? 'Send' + (agentName ? ' to ' + agentName : '') : 'Copy ' + choice;
-  const canConfirm = !isConfirming && text !== null && (!isForAgent || !!agentName);
+  const title = isForAgent
+    ? ids.length === 1
+      ? 'Send to agent'
+      : `Send ${ids.length} bugs to agent`
+    : ids.length === 1
+      ? 'Export bug'
+      : `Export ${ids.length} bugs`;
+  const confirmLabel = isForAgent ? 'Send to agent' : 'Copy ' + choice;
+  const canConfirm = !isConfirming && text !== null && (!isForAgent || hasInstalledAgent);
   const confirm = async () => {
     setConfirming(true);
     await confirmDialog(fieldRef.current);
@@ -48,19 +54,9 @@ export function FindingTextDialog({ dialog }: { dialog: TextDialog }) {
           options={formats.map((format) => ({ id: format as string, label: format }))}
         />
       )}
-      {isForAgent && installedAgents.length > 0 && (
-        <SegmentedControl
-          label="Agent"
-          padding="0 10px"
-          value={choice}
-          onSelect={(agentId) => ui.set({ dialog: { ...dialog, choice: agentId } })}
-          options={installedAgents.map((agent) => ({ id: agent.id as string, label: agent.label }))}
-        />
-      )}
-      {isForAgent && !installedAgents.length && (
-        <div style={{ color: 'var(--warn)' }}>
-          No coding agent was found on your PATH. Install Claude Code, Codex CLI, OpenCode or PI, or export the bug
-          instead.
+      {isForAgent && (
+        <div style={{ color: 'var(--tx2)', fontSize: 12.5 }}>
+          One prompt for any coding agent. Edit if needed, then copy or send directly.
         </div>
       )}
       <label>
@@ -76,23 +72,49 @@ export function FindingTextDialog({ dialog }: { dialog: TextDialog }) {
           style={{ height: 'auto', padding: '11px 12px', lineHeight: 1.6, resize: 'vertical', display: 'block' }}
         />
       </label>
-      <DialogFooter hint={isForAgent ? <AgentSessionHint /> : 'Links to recordings open in Probe on this computer.'}>
+      <DialogFooter
+        hint={
+          isForAgent ? (
+            <AgentSessionHint hasInstalledAgent={hasInstalledAgent} />
+          ) : (
+            'Links to recordings open in Probe on this computer.'
+          )
+        }
+      >
         <button className="b" onClick={closeDialog}>
           Cancel
         </button>
-        <button className="b p" disabled={!canConfirm} onClick={() => void confirm()}>
-          {confirmLabel}
-        </button>
+        {isForAgent ? (
+          <>
+            <button
+              className={hasInstalledAgent ? 'b' : 'b p'}
+              disabled={isConfirming || text === null}
+              onClick={() => void copyAgentPrompt(fieldRef.current)}
+            >
+              Copy prompt
+            </button>
+            {hasInstalledAgent && (
+              <button className="b p" disabled={!canConfirm} onClick={() => void confirm()}>
+                {confirmLabel}
+              </button>
+            )}
+          </>
+        ) : (
+          <button className="b p" disabled={!canConfirm} onClick={() => void confirm()}>
+            {confirmLabel}
+          </button>
+        )}
       </DialogFooter>
     </ModalOverlay>
   );
 }
 
-function AgentSessionHint() {
+function AgentSessionHint({ hasInstalledAgent }: { hasInstalledAgent: boolean }) {
   const folder = useStore(data, ({ projects }) => {
     const projectId = currentSession()?.projectId;
     return projects.find((project) => project.id === projectId)?.path;
   });
+  if (!hasInstalledAgent) return 'No coding agent CLI found on PATH. Copy the prompt into any coding agent.';
   return folder
     ? 'Opens a new agent session in ' + folder + '.'
     : 'Opens a new agent session. This target has no project folder.';

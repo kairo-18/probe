@@ -18,9 +18,7 @@ function executableCandidates(nameOrPath: string, platform: NodeJS.Platform) {
         .map((dir) => join(dir, nameOrPath));
   if (platform !== 'win32') return bases;
   const extensions = windowsExtensions();
-  return bases.flatMap((base) =>
-    extname(base) ? [base] : [base, ...extensions.map((extension) => base + extension)],
-  );
+  return bases.flatMap((base) => (extname(base) ? [base] : [base, ...extensions.map((extension) => base + extension)]));
 }
 
 function windowsExtensions() {

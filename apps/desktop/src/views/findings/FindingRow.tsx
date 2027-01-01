@@ -20,7 +20,8 @@ export const FindingRow = memo(function FindingRow({ finding, isSelected }: { fi
         display: 'flex',
         gap: 11,
         width: '100%',
-        padding: '10px 14px 11px',
+        padding: '16px 14px',
+        boxShadow: isSelected ? 'inset 3px 0 var(--tx)' : undefined,
         borderRadius: 0,
         borderBottom: '1px solid var(--line)',
       }}
@@ -36,14 +37,14 @@ export const FindingRow = memo(function FindingRow({ finding, isSelected }: { fi
         }}
       />
       <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: 'flex', gap: 8, fontSize: 12 }}>
+        <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 12, color: 'var(--tx2)' }}>
           <span style={{ color, fontWeight: 500 }}>{finding.severity}</span>
           <span className={isGoodNews(finding) ? 'verified' : ''} style={{ flex: 1 }}>
             {finding.verification}
           </span>
           <span style={{ color: 'var(--tx2)' }}>{finding.triage === 'accepted' ? sentToText(finding) : ''}</span>
         </span>
-        <span style={{ display: 'block', fontWeight: 600, margin: '2px 0', overflowWrap: 'anywhere' }}>
+        <span style={{ display: 'block', fontWeight: 600, margin: '6px 0 4px', overflowWrap: 'anywhere' }}>
           {finding.title}
         </span>
         <span className="m" style={{ color: 'var(--tx3)', overflowWrap: 'anywhere' }}>

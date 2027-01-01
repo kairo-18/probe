@@ -120,7 +120,9 @@ export function TesterRosterFields({
             style={{ width: 46, height: 28, padding: '0 6px', textAlign: 'center', background: 'var(--bg)' }}
           />
         </div>
-        <span className="m" style={{ color: 'var(--tx3)' }}>1–{MAX_TESTERS}</span>
+        <span className="m" style={{ color: 'var(--tx3)' }}>
+          1–{MAX_TESTERS}
+        </span>
         <button
           type="button"
           className={'b' + (isExpanded ? ' on' : '')}
