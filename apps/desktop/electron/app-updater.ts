@@ -62,8 +62,9 @@ export class AppUpdater {
       this.change({ status: 'downloading', newVersion: version, percent: 0, hasChecked: true }),
     );
     autoUpdater.on('download-progress', ({ percent }) => this.showPercent(Math.floor(percent)));
-    // From macOS and not from electron-updater, which reports the download before its signature is checked.
-    squirrel.on('update-downloaded', () => this.change({ status: 'ready' }));
+    // On macOS, wait for Squirrel so the signature is checked; on Windows, electron-updater verifies the SHA-512 hash.
+    if (process.platform === 'darwin') squirrel.on('update-downloaded', () => this.change({ status: 'ready' }));
+    else autoUpdater.on('update-downloaded', () => this.change({ status: 'ready' }));
     autoUpdater.on('error', (error) => this.fail(error));
   }
 
@@ -83,9 +84,11 @@ export class AppUpdater {
   }
 }
 
-/** electron-builder adds this file to release builds only. Local builds have no signature that macOS could compare. */
+/** electron-builder adds this file to release builds only. Local builds do not auto-update. */
 const canUpdate = (): boolean =>
-  process.platform === 'darwin' && app.isPackaged && existsSync(path.join(process.resourcesPath, 'app-update.yml'));
+  (process.platform === 'darwin' || process.platform === 'win32') &&
+  app.isPackaged &&
+  existsSync(path.join(process.resourcesPath, 'app-update.yml'));
 
 /** The engine has already stopped, so the running app is of no use any more. */
 function reopenApp(): void {

@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "pnpm --filter @probe/desktop dev",
+    "build:site": "node apps/desktop/scripts/build-site.mjs",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "lint": "oxlint",

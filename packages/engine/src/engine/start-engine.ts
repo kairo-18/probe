@@ -39,8 +39,15 @@ export interface EngineOptions {
 }
 
 export function defaultDataDir() {
+  if (process.env.PROBE_DATA_DIR) return process.env.PROBE_DATA_DIR;
   const folder = process.env.PROBE_ANDROID === '1' ? 'Probe Android Preview' : 'Probe';
-  return process.env.PROBE_DATA_DIR || join(homedir(), 'Library/Application Support', folder);
+  if (process.platform === 'win32') {
+    const base = process.env.APPDATA || join(homedir(), 'AppData', 'Roaming');
+    return join(base, folder);
+  }
+  if (process.platform === 'darwin') return join(homedir(), 'Library/Application Support', folder);
+  const xdgBase = process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share');
+  return join(xdgBase, folder);
 }
 
 /** Creates the engine's parts, connects them and starts serving. */

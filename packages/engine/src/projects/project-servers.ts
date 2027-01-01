@@ -59,7 +59,7 @@ export class ProjectServers {
   }
 
   private async start(projectId: string, command: string, cwd: string) {
-    const server = spawn('/bin/sh', ['-c', command], { cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const server = spawnProjectCommand(command, cwd);
     const entry = { process: server, output: new OutputTail(server.stdout, server.stderr) };
     this.servers.set(projectId, entry);
     try {
@@ -72,6 +72,18 @@ export class ProjectServers {
       throw error;
     }
   }
+}
+
+function spawnProjectCommand(command: string, cwd: string) {
+  if (process.platform === 'win32') {
+    const shell = process.env.COMSPEC || 'cmd.exe';
+    return spawn(shell, ['/d', '/s', '/c', command], {
+      cwd,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+  }
+  return spawn('/bin/sh', ['-c', command], { cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
 const hasExited = ({ exitCode, signalCode }: ChildProcess) => exitCode !== null || signalCode !== null;

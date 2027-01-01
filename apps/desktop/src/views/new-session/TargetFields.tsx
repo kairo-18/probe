@@ -1,4 +1,5 @@
 import type { Project } from '@probe/contract';
+import { isMac } from '../../bridge.ts';
 import { SegmentedControl } from '../../components/controls.tsx';
 import { FolderField } from '../../components/FolderField.tsx';
 import { bareUrl, isDesktopApp } from '../../lib/format.ts';
@@ -28,7 +29,7 @@ export function TargetFields({ formState }: { formState: FormState }) {
           { id: 'project', label: 'Project', disabled: !projects.length },
           { id: 'create', label: 'New project' },
           { id: 'url', label: 'URL only' },
-          { id: 'electron', label: 'Electron app' },
+          ...(isMac ? [{ id: 'electron' as const, label: 'Electron app' }] : []),
         ]}
       />
       {mode === 'project' && <ProjectList projects={projects} selected={selectedProject(formState, allProjects)} />}

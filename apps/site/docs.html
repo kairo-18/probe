@@ -1,0 +1,1105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Documentation — Probe</title>
+  <meta name="description" content="Complete user documentation for Probe: installation, AI harnesses and billing, desktop UI, live steering, replay, findings verification, regression checks, sign-ins, Electron, Android preview, CLI reference, shortcuts, and security.">
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="docs.css">
+  <script defer src="docs.js"></script>
+</head>
+<body id="top">
+<header>
+  <div class="bar">
+    <a class="brand" href="index.html"><img src="mark.svg" alt="" width="26" height="26">Probe</a>
+    <nav aria-label="Main">
+      <a href="index.html#demo">How it works</a>
+      <a href="index.html#features">Features</a>
+      <a href="index.html#start">Quickstart</a>
+      <a href="docs.html" aria-current="true">Docs</a>
+    </nav>
+    <button class="button compact" aria-haspopup="dialog">Download <span aria-hidden="true">↓</span></button>
+  </div>
+  <div class="progress" aria-hidden="true"></div>
+</header>
+
+<dialog aria-labelledby="download-title">
+  <form method="dialog"><button aria-label="Close">×</button></form>
+  <h2 id="download-title">Download Probe</h2>
+  <h3>macOS</h3>
+  <p>Check your chip in the Apple menu under About This Mac.</p>
+  <a class="button primary" data-asset="-arm64.dmg" href="https://github.com/kairo-18/probe/releases/latest">Apple silicon <span aria-hidden="true">↓</span></a>
+  <a class="button" data-asset="-x64.dmg" href="https://github.com/kairo-18/probe/releases/latest">Intel <span aria-hidden="true">↓</span></a>
+  <h3>Windows</h3>
+  <a class="button" data-asset="-x64.exe" href="https://github.com/kairo-18/probe/releases/latest">Windows installer (x64) <span aria-hidden="true">↓</span></a>
+  <p>macOS builds are self-signed (not notarized) and the Windows installer is unsigned, so Gatekeeper or SmartScreen may warn on first launch. Electron app testing and Android preview are macOS-only.</p>
+  <a href="https://github.com/kairo-18/probe/releases/latest">GitHub releases <span class="arrow" aria-hidden="true">↗</span></a>
+  <a href="#install">Build from source</a>
+</dialog>
+
+<div class="docs-mobile-bar">
+  <button type="button" class="docs-mobile-toggle" aria-expanded="false" aria-controls="docs-menu">Sections</button>
+  <span class="docs-mobile-current">Overview</span>
+</div>
+
+<dialog id="docs-menu" aria-label="Documentation sections">
+  <form method="dialog">Documentation<button aria-label="Close navigation">×</button></form>
+</dialog>
+
+<main>
+  <div class="docs-shell">
+    <aside class="docs-sidebar" aria-label="Documentation navigation">
+      <div class="docs-sidebar-title">PROBE DOCUMENTATION</div>
+      <div class="docs-search-wrap">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8.5" cy="8.5" r="5.8"/><path d="m13 13 4 4"/></svg>
+        <input type="search" class="docs-search" placeholder="Filter sections..." aria-label="Filter documentation sections">
+        <span class="docs-search-kbd" aria-hidden="true">/</span>
+      </div>
+      <p class="docs-search-empty">No matching sections.</p>
+
+      <div class="docs-nav-group">
+        <div class="docs-nav-label">Getting Started</div>
+        <ul class="docs-nav-list">
+          <li data-keywords="intro requirements platform macos windows node pnpm chromium chrome"><a href="#overview">Overview &amp; requirements</a></li>
+          <li data-keywords="download dmg exe gatekeeper smartscreen source build package skerry updates"><a href="#install">Installation &amp; updates</a></li>
+          <li data-keywords="opencode pi claude code codex ollama models billing subscription api key tokens budget policy blocked caution"><a href="#harnesses">AI harnesses, models &amp; billing</a></li>
+        </ul>
+      </div>
+
+      <div class="docs-nav-group">
+        <div class="docs-nav-label">Using the Desktop App</div>
+        <ul class="docs-nav-list">
+          <li data-keywords="new session project url target instructions strategies viewports custom testers limits block path"><a href="#sessions">Launching a session</a></li>
+          <li data-keywords="live grid steer pause resume stop pin step timeline console network dock"><a href="#live">Live view &amp; steering</a></li>
+          <li data-keywords="replay speed scrub lane before after tool call map graph journeys pan zoom"><a href="#replay-map">Replay &amp; Map</a></li>
+          <li data-keywords="findings verification verdicts triage accept dismiss check fix send coding agent export playwright markdown json source"><a href="#findings">Findings, verification &amp; triage</a></li>
+          <li data-keywords="project bugs standing regression checks save run all passed returned needs review"><a href="#regressions">Project bugs &amp; regression checks</a></li>
+        </ul>
+      </div>
+
+      <div class="docs-nav-group">
+        <div class="docs-nav-label">Auth &amp; Platforms</div>
+        <ul class="docs-nav-list">
+          <li data-keywords="login auth cookies localstorage indexeddb sso multi-user roles admin member sign up expired"><a href="#sign-in">Testing behind a sign-in</a></li>
+          <li data-keywords="electron desktop app macos isolation guard clipboard dialogs inspect fuse"><a href="#electron">Testing Electron apps</a></li>
+          <li data-keywords="android apk emulator apple silicon sdk journey local port metro react native reset command internet"><a href="#android">Testing Android apps (preview)</a></li>
+        </ul>
+      </div>
+
+      <div class="docs-nav-group">
+        <div class="docs-nav-label">Reference &amp; Safety</div>
+        <ul class="docs-nav-list">
+          <li data-keywords="cli terminal command flags exit codes json probe run verify models sessions findings sign-in android regression"><a href="#cli">CLI reference</a></li>
+          <li data-keywords="settings preferences shortcuts hotkeys keyboard command palette theme storage retention editor env variables"><a href="#settings-shortcuts">Settings, shortcuts &amp; env vars</a></li>
+          <li data-keywords="security safety privacy prompt injection ssrf local only destructive secrets masking keychain storage sqlite database"><a href="#safety-storage">Safety, privacy &amp; local storage</a></li>
+        </ul>
+      </div>
+    </aside>
+
+    <div class="docs-content">
+      <div class="docs-hero">
+        <h1>Everything you need to run Probe</h1>
+        <p>Probe is a free, open-source, local-first desktop app and CLI where autonomous AI testers explore your web, Electron, or Android apps, verify bugs by replaying them in clean environments, and save deterministic regression checks.</p>
+        <div class="docs-quick-links">
+          <a href="#install">Install &amp; Quickstart</a>
+          <a href="#harnesses">Harnesses &amp; Models</a>
+          <a href="#findings">Verification Verdicts</a>
+          <a href="#cli">CLI Reference</a>
+          <a href="#settings-shortcuts">Keyboard Shortcuts</a>
+          <a href="#safety-storage">Safety &amp; Privacy</a>
+        </div>
+      </div>
+
+      <!-- 01. OVERVIEW -->
+      <section class="doc-section" id="overview">
+        <small>01 / Overview</small>
+        <h2>Overview &amp; requirements</h2>
+        <p>Probe runs entirely on your machine. There is no Probe account, no cloud sync, and no separate AI billing: Probe drives the AI coding harness you already have signed in (<strong>OpenCode</strong>, <strong>PI</strong>, <strong>Claude Code</strong>, or <strong>Codex</strong>), sends testers into real browsers or isolated app copies, and automatically replays every reported bug to confirm whether it reliably reproduces.</p>
+
+        <h3 id="overview-platform-support">Platform support</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Capability</th>
+                <th>macOS (Apple silicon)</th>
+                <th>macOS (Intel)</th>
+                <th>Windows (x64)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Web apps (Chromium, desktop/tablet/phone viewports)</strong></td>
+                <td><span class="badge ok">Supported</span></td>
+                <td><span class="badge ok">Supported</span></td>
+                <td><span class="badge ok">Supported</span></td>
+              </tr>
+              <tr>
+                <td><strong>Saved sign-ins (multi-user &amp; SSO)</strong></td>
+                <td><span class="badge ok">Supported</span></td>
+                <td><span class="badge ok">Supported</span></td>
+                <td><span class="badge ok">Supported</span></td>
+              </tr>
+              <tr>
+                <td><strong>Electron desktop apps</strong></td>
+                <td><span class="badge ok">Supported</span></td>
+                <td><span class="badge ok">Supported</span></td>
+                <td><span class="badge">macOS only</span></td>
+              </tr>
+              <tr>
+                <td><strong>Android apps (source preview)</strong></td>
+                <td><span class="badge accent">Preview</span></td>
+                <td><span class="badge">Apple silicon only</span></td>
+                <td><span class="badge">macOS only</span></td>
+              </tr>
+              <tr>
+                <td><strong>Auto-updating installer</strong></td>
+                <td><span class="badge ok">DMG (arm64)</span></td>
+                <td><span class="badge ok">DMG (x64)</span></td>
+                <td><span class="badge ok">NSIS (.exe)</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="overview-prerequisites">Prerequisites</h3>
+        <ul>
+          <li><strong>AI Harness (at least one):</strong> <a href="https://opencode.ai">OpenCode</a> 2.x, <a href="https://pi.dev">PI</a> 1.11+, Claude Code, or Codex CLI installed and signed in to at least one model provider.</li>
+          <li><strong>Browser:</strong> Google Chrome installed, or Playwright’s Chromium (<code>npx playwright-core@1.66.1 install chromium</code>).</li>
+          <li><strong>From source only:</strong> Node.js 24+ and <code>pnpm</code> (11.x).</li>
+          <li><strong>Android preview only:</strong> Apple silicon Mac, 8 GB free disk space, source checkout, and Android Studio with pinned SDK tool versions (see <a href="#android">Android preview</a>).</li>
+        </ul>
+
+        <div class="callout">
+          <div class="callout-title">Out of scope</div>
+          <p>Probe currently targets Chromium (with viewport emulation for tablet and phone), macOS Electron apps, and the Android emulator preview. Firefox, WebKit, physical mobile devices, iOS apps, Linux release installers, and cloud/team sync are not part of v1.</p>
+        </div>
+      </section>
+
+      <!-- 02. INSTALLATION -->
+      <section class="doc-section" id="install">
+        <small>02 / Installation</small>
+        <h2>Installation &amp; updates</h2>
+
+        <h3 id="install-option-a-prebuilt-desktop-installers">Option A: Prebuilt desktop installers</h3>
+        <p>Download the latest release for macOS (<code>-arm64.dmg</code> for Apple silicon, <code>-x64.dmg</code> for Intel) or Windows (<code>-x64.exe</code>) from <a href="https://github.com/kairo-18/probe/releases/latest">GitHub Releases</a>.</p>
+
+        <div class="callout warn">
+          <div class="callout-title">First-launch OS warnings</div>
+          <p>macOS releases are self-signed (not Apple-notarized) and the Windows installer is unsigned, so macOS Gatekeeper or Windows SmartScreen may warn on first launch. Open the app through your OS’s normal override rather than disabling system security settings.</p>
+        </div>
+
+        <h3 id="install-option-b-run-from-source">Option B: Run from source</h3>
+        <div class="code-block">
+          <div class="code-bar"><span>Terminal</span><button type="button" class="copy-btn" aria-live="polite">Copy</button></div>
+          <pre><code>git clone https://github.com/kairo-18/probe.git
+cd probe
+pnpm install
+npx playwright-core@1.66.1 install chromium   # skipped if Google Chrome is installed
+pnpm dev                                       # launches the desktop app</code></pre>
+        </div>
+
+        <h3 id="install-try-the-built-in-sample-app-skerry">Try the built-in sample app (Skerry)</h3>
+        <p>Probe ships with <strong>Skerry</strong>, a local ferry-booking web app containing six intentional bugs so you can try sessions, live steering, replay, and verification immediately:</p>
+        <div class="code-block">
+          <div class="code-bar"><span>Terminal</span><button type="button" class="copy-btn" aria-live="polite">Copy</button></div>
+          <pre><code>pnpm skerry   # starts Skerry on http://localhost:3000</code></pre>
+        </div>
+        <p>Point Probe at <code>http://localhost:3000</code> and ask testers to book a crossing and try to break it.</p>
+
+        <h3 id="install-build-a-local-mac-app">Build a local Mac <code>.app</code></h3>
+        <div class="code-block">
+          <div class="code-bar"><span>Terminal</span><button type="button" class="copy-btn" aria-live="polite">Copy</button></div>
+          <pre><code>pnpm --filter @probe/desktop package
+open apps/desktop/release/mac-arm64/Probe.app</code></pre>
+        </div>
+        <p>Local builds from <code>package</code> and <code>pnpm dev</code> are signed for your machine only and do not auto-update.</p>
+
+        <h3 id="install-automatic-updates">Automatic updates</h3>
+        <p>Installed GitHub Releases check for updates <strong>15 seconds after launch</strong> and <strong>every 4 hours</strong> thereafter, downloading updates in the background from GitHub Releases (nothing about you or your projects is sent):</p>
+        <ul>
+          <li>When an update is ready, <strong>Restart to update</strong> appears above Settings in the sidebar (or in a toast if the sidebar is closed).</li>
+          <li>If a testing session is active, Probe asks for confirmation before restarting; otherwise the update installs automatically when you quit.</li>
+          <li>You can check manually anytime via <strong>Settings → Updates</strong> or <strong>Probe → Check for Updates…</strong>.</li>
+          <li>Beta tags publish prereleases as a separate <code>ProbePreview</code> app with its own profile and beta update channel.</li>
+        </ul>
+      </section>
+
+      <!-- 03. AI HARNESSES & BILLING -->
+      <section class="doc-section" id="harnesses">
+        <small>03 / Models &amp; Billing</small>
+        <h2>AI harnesses, models &amp; billing</h2>
+        <p>Probe uses a <strong>harness-first</strong> architecture. You never paste API keys into Probe—all credentials stay inside your installed CLI harness. Probe discovers available models from whichever harnesses are installed on your <code>PATH</code>:</p>
+        <ul>
+          <li><strong>OpenCode</strong> (<code>opencode</code>, v2.x)</li>
+          <li><strong>PI</strong> (<code>pi</code>, v1.11+)</li>
+          <li><strong>Claude Code</strong> (<code>claude</code>)</li>
+          <li><strong>Codex</strong> (<code>codex</code>)</li>
+        </ul>
+        <p>If a CLI isn’t found automatically on your <code>PATH</code>, open <strong>Settings → Agent CLIs</strong> and click <strong>Locate</strong> to select its binary. After installing a CLI or signing in to a new provider, click <strong>Check again</strong>.</p>
+
+        <h3 id="harnesses-model-references">Model references</h3>
+        <p>Models are identified as <code>harness:provider/model</code> (for example, <code>pi:openai-codex/gpt-6-luna</code> or <code>opencode:opencode-go/deepseek-v4.1-flash</code>). List every discovered model, its billing classification, and any policy notes from the terminal:</p>
+        <div class="code-block">
+          <div class="code-bar"><span>Terminal</span><button type="button" class="copy-btn" aria-live="polite">Copy</button></div>
+          <pre><code>pnpm probe models</code></pre>
+        </div>
+
+        <h3 id="harnesses-billing-categories-spend-limits">Billing categories &amp; spend limits</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Billing type</th>
+                <th>How Probe classifies it</th>
+                <th>Cap enforced</th>
+                <th>Preselected?</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Subscription</strong></td>
+                <td>OAuth sign-in or plan providers (e.g. <code>opencode-go</code>, <code>zai-coding-plan</code>, Claude, ChatGPT)</td>
+                <td>Token limit: 1–50M tokens (default 10M, cached input included; <code>--max-tokens</code>)</td>
+                <td>Yes</td>
+              </tr>
+              <tr>
+                <td><strong>Free tier</strong></td>
+                <td>Models ending in <code>:free</code> or <code>-free</code></td>
+                <td>Token limit (default 10M)</td>
+                <td>Yes</td>
+              </tr>
+              <tr>
+                <td><strong>Local model</strong></td>
+                <td><code>ollama</code>, <code>lmstudio</code>, or <code>llama.cpp</code></td>
+                <td>Token limit (default 10M)</td>
+                <td>Yes</td>
+              </tr>
+              <tr>
+                <td><strong>API key (pay per use)</strong></td>
+                <td>API key auth in the harness</td>
+                <td>Dollar budget: $1–$25 (<code>--budget</code>)</td>
+                <td>Never — must be explicitly chosen</td>
+              </tr>
+              <tr>
+                <td><strong>Unknown billing</strong></td>
+                <td>Auth method not recognized as covered by a plan</td>
+                <td>Treated as possibly billed; requires explicit selection</td>
+                <td>Never</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>When a plan’s usage limit or your token/dollar cap is reached, the tester stops cleanly. <strong>Probe never switches model or provider on failure.</strong></p>
+
+        <h3 id="harnesses-provider-terms-policy-enforcement">Provider terms &amp; policy enforcement</h3>
+        <p>Some AI providers restrict automated testing on consumer subscriptions. Probe classifies every route and displays the status in both Settings and the model picker:</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Status</th>
+                <th>Routes affected</th>
+                <th>Reason</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="badge blocked">Blocked</span></td>
+                <td>Antigravity logins; Claude subscription through any harness other than Claude Code; Z.AI coding plan through PI</td>
+                <td>Provider terms do not permit these routes.</td>
+              </tr>
+              <tr>
+                <td><span class="badge blocked">Blocked</span></td>
+                <td>Pay-per-use API or unknown billing on <code>claude-code</code> or <code>codex</code></td>
+                <td>Live USD budget tracking is not supported on these harnesses yet.</td>
+              </tr>
+              <tr>
+                <td><span class="badge caution">Caution</span></td>
+                <td>Claude Code subscription; Codex (ChatGPT) subscription; Z.AI coding plan; Copilot, Google, or free-tier models</td>
+                <td>Terms for automated QA may be unclear or prompts may be reviewed; check your plan terms.</td>
+              </tr>
+              <tr>
+                <td><span class="badge ok">OK</span></td>
+                <td>Local models, OpenCode Go subscription, supported API routes with live cost tracking</td>
+                <td>No known route restriction.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 04. LAUNCHING A SESSION -->
+      <section class="doc-section" id="sessions">
+        <small>04 / New Session</small>
+        <h2>Launching a session</h2>
+        <p>Press <kbd>N</kbd> anywhere in Probe (or click <strong>New session</strong> in the sidebar) to configure a run. The form remembers your previous values after launch, and pressing <kbd>⌘↵</kbd> / <kbd>Ctrl+↵</kbd> launches immediately.</p>
+
+        <h3 id="sessions-1-target">1. Target</h3>
+        <ul>
+          <li><strong>Existing project:</strong> Pick a saved project with its folder, URL, and saved users.</li>
+          <li><strong>New project:</strong> Provide a name, project folder, optional start command (default <code>npm run dev</code> — Probe starts and health-checks your server automatically), and URL.</li>
+          <li><strong>URL only:</strong> Point directly at any URL; Probe creates a sidebar group named after the host.</li>
+          <li><strong>Electron app (macOS):</strong> Pick a built Electron project folder or packaged <code>.app</code>. Sign-in and Viewports are hidden for desktop apps.</li>
+          <li><strong>Android app, preview (Apple silicon, <code>PROBE_ANDROID=1</code>):</strong> Select an <code>.apk</code> file for AI exploration or a deterministic journey.</li>
+        </ul>
+
+        <h3 id="sessions-2-sign-in-web-android">2. Sign-in (Web &amp; Android)</h3>
+        <p>Toggle any saved users for the target project (see <a href="#sign-in">Testing behind a sign-in</a>). When multiple users are enabled, testers rotate across them simultaneously—each in its own isolated browser context—so you can test role permissions side by side. You cannot enable more saved users than testers.</p>
+
+        <h3 id="sessions-3-instructions">3. Instructions</h3>
+        <p>Describe what testers should accomplish or try to break in plain English. If left blank, Probe offers starter prompts. The session is automatically named from the first sentence of your instructions (up to 80 characters).</p>
+
+        <h3 id="sessions-4-model">4. Model</h3>
+        <p>Displays your current default model on one line. Click <strong>Change model</strong> to pick another discovered model or set a new default.</p>
+
+        <h3 id="sessions-5-testers-customize-testers">5. Testers &amp; Customize testers</h3>
+        <p>Run <strong>1 to 12 testers</strong> per session. Up to <strong>6 run concurrently</strong>; any additional testers queue and start as slots free up. Click <strong>Customize testers</strong> to configure each tester individually:</p>
+        <ul>
+          <li><strong>Name &amp; Role</strong> (e.g. <em>Otis — Checkout Auditor</em>)</li>
+          <li><strong>Strategy</strong> (override the session default)</li>
+          <li><strong>Viewport</strong> (web targets only)</li>
+          <li><strong>Saved user</strong> (web targets only)</li>
+          <li><strong>Per-tester task</strong> layered on top of the shared session instructions</li>
+        </ul>
+
+        <h3 id="sessions-6-advanced-settings">6. Advanced settings</h3>
+        <ul>
+          <li><strong>Strategies (multi-select):</strong> <code>exploratory</code>, <code>functional</code>, <code>edge-cases</code>, <code>responsive</code>.</li>
+          <li><strong>Viewports (multi-select, web only):</strong> Desktop (<code>1280×800</code>), Tablet (<code>768×1024</code>), Phone (<code>390×844</code>).</li>
+          <li><strong>Time limit:</strong> 5 to 60 minutes in 5-minute steps (default 15 minutes).</li>
+          <li><strong>Budget / Token limit:</strong> $1–$25 for pay-per-use API models, or 1–50 million tokens (default 10M, cached input included) for subscriptions, free, and local models.</li>
+          <li><strong>Blocked paths:</strong> URL path prefixes that testers and replays are forbidden from requesting (equivalent to <code>--block-path</code>).</li>
+        </ul>
+        <p>The <strong>What will run</strong> summary updates live to show every tester’s assigned user, role, strategy, and viewport, and the <strong>Same run from a terminal</strong> disclosure gives you the exact equivalent CLI command.</p>
+      </section>
+
+      <!-- 05. LIVE VIEW -->
+      <section class="doc-section" id="live">
+        <small>05 / Live View</small>
+        <h2>Live view &amp; steering</h2>
+        <p>Press <kbd>1</kbd> to open <strong>Live</strong> while a session is running. Opening an active or paused session from the sidebar automatically lands on Live; opening a finished session lands on Findings.</p>
+
+        <div class="doc-cards">
+          <div class="doc-card">
+            <h3 id="live-stage">Live stage &amp; activity line</h3>
+            <p>Watch each tester’s scaled browser frame in real time. A status line above the page explains what the tester is doing and why in its own words, while a pointer moves to the target before the page updates. If a model takes longer than 10 seconds to respond, the line counts the wait so you know it isn’t frozen.</p>
+          </div>
+          <div class="doc-card">
+            <h3 id="live-grid">All-testers grid (<kbd>G</kbd>)</h3>
+            <p>View every tester side by side with widths proportional to their viewport (wrapping cleanly into two rows when more than 3 testers are active). Click any tile to focus it; an outline highlights the tester currently tied to the timeline and controls.</p>
+          </div>
+          <div class="doc-card">
+            <h3 id="live-pin">Pin any past step</h3>
+            <p>Click any step in the timeline to rewind the stage, URL bar, console, and network tables to that exact moment while new steps continue arriving in the background. Click the step again, click <strong>Back to live</strong>, or press <kbd>Esc</kbd> to resume following.</p>
+          </div>
+          <div class="doc-card">
+            <h3 id="live-steer">Steer testers mid-run</h3>
+            <p>Type a message in the steer box to redirect a single tester (allowed while running or paused) or broadcast to all testers from grid view. Your note appears inline under the current step and resets the timeline filter to All.</p>
+          </div>
+        </div>
+
+        <h3 id="live-panels-controls">Panels &amp; controls</h3>
+        <ul>
+          <li><strong>Timeline panel (<kbd>\</kbd>):</strong> Lists every action, first-person observation, steering note, and inline bug card. Filter by <strong>All</strong>, <strong>Actions</strong>, or <strong>Notes</strong>.</li>
+          <li><strong>Console &amp; Network dock (<kbd>]</kbd>):</strong> Starts closed by default to keep the stage spacious. The <strong>Console</strong> tab turns coral on new errors and includes Probe’s own <code>probe</code> diagnostics (such as covered tap targets). The <strong>Network</strong> tab shows timestamp, method, path, status, resource type, and duration.</li>
+          <li><strong>Session &amp; tester controls:</strong> Pause/resume all (<kbd>Space</kbd>), pause/resume one tester, or stop one/all testers (Stop always asks for confirmation). When a run ends, a summary banner appears at the top linking straight to Findings and Replay.</li>
+          <li><strong>Responsive layout:</strong> Below 1024px window width, Live and Map switch to slide-over drawers so the stage stays usable in split-screen windows.</li>
+        </ul>
+      </section>
+
+      <!-- 06. REPLAY & MAP -->
+      <section class="doc-section" id="replay-map">
+        <small>06 / Replay &amp; Map</small>
+        <h2>Replay &amp; Map</h2>
+
+        <h3 id="replay-map-replay-2">Replay (<kbd>2</kbd>)</h3>
+        <p>Every session is recorded step-by-step and can be replayed both after completion and while the session is still running:</p>
+        <ul>
+          <li><strong>Playback controls:</strong> Play/pause (<kbd>Space</kbd>), step back/forward (<kbd>←</kbd> <kbd>→</kbd>), playback speeds (<code>0.5×</code>, <code>1×</code>, <code>2×</code>, <code>4×</code>), jump to next bug across all testers (<kbd>B</kbd>), and cycle testers (<kbd>T</kbd>).</li>
+          <li><strong>Multi-tester shared timeline:</strong> One horizontal lane per tester on a shared clock with diamond markers for bugs. Drag to scrub, click to snap to a step, hover to preview steps, or solo a single tester track.</li>
+          <li><strong>Before/after &amp; tool call inspector:</strong> Compare adjacent screenshots before and after an action, inspect the exact tool call (name, input, result, model, viewport), and click any console or network entry to jump straight to that moment.</li>
+          <li><strong>Deep links:</strong> Exported Markdown reports include <code>probe://&lt;sessionId&gt;?t=&lt;seconds&gt;</code> links that open Replay at the exact timestamp.</li>
+        </ul>
+
+        <h3 id="replay-map-map-4">Map (<kbd>4</kbd>)</h3>
+        <p>Map builds a visual graph of every page (square nodes) and UI state (rounded nodes) discovered during a web session:</p>
+        <ul>
+          <li><strong>Coverage visibility:</strong> Shows tested pages, failed nodes, bug counts per page, and <strong>unexplored targets</strong> (links discovered on visited pages that no tester reached yet).</li>
+          <li><strong>Filters &amp; journeys:</strong> Filter by node status (non-matching nodes fade to 12%) or highlight a specific journey path. Live tester badges sit on whichever node each tester is currently occupying.</li>
+          <li><strong>Navigation:</strong> Drag or use arrow keys (<kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd>) to pan, <kbd>+</kbd> / <kbd>−</kbd> to zoom (40%–200%), and <kbd>0</kbd> to reset fit.</li>
+          <li><strong>Node inspector:</strong> Click any node to view its URL, bugs found there, recent tester actions (click to jump into Replay), or click <strong>Send a tester here</strong> to prefill a new session targeting that page.</li>
+        </ul>
+      </section>
+
+      <!-- 07. FINDINGS & VERIFICATION -->
+      <section class="doc-section" id="findings">
+        <small>07 / Findings &amp; Verification</small>
+        <h2>Findings, verification &amp; triage</h2>
+        <p>Press <kbd>3</kbd> to open <strong>Findings</strong>. Above the bug list, <strong>What limited this run</strong> surfaces any places where testers got stuck, couldn’t reach a page, or hit blocked controls—so an empty bug list is never confused with exhaustive coverage.</p>
+
+        <h3 id="findings-how-automatic-verification-works">How automatic verification works</h3>
+        <ol>
+          <li><strong>Immediate validation:</strong> When a tester reports a bug, it supplies expected vs. actual behavior, reproduction steps starting from an <code>open</code> step, and one or more machine checks (such as <code>textVisible</code>, <code>elementCovered</code>, <code>horizontalOverflow</code>, <code>consoleError</code>, or <code>requestStatus</code>). Probe immediately rejects checks that don’t hold right now or can’t isolate the bug (like generated IDs or only a URL).</li>
+          <li><strong>De-duplication:</strong> Duplicates within the same session or matching a previously dismissed project bug are filtered out unless the tester explicitly marks them as distinct.</li>
+          <li><strong>Clean-browser replay queue:</strong> Accepted reports enter a background verification queue (2 replays running concurrently) and are replayed from a clean browser context <strong>N times</strong> (1, 3, or 5 — configured in Settings). Actions use durable locators (ARIA role + name, then CSS), never ephemeral snapshot IDs.</li>
+          <li><strong>Fallback from start:</strong> If the first replay fails (for example, because earlier cart state was needed), Probe automatically retries the full sequence from the start of the run (up to 40 actions).</li>
+          <li><strong>Non-triviality check:</strong> To prevent false positives, the bug check must be false at least once after the entry page loads and before the triggering action (except initial-load checks like <code>elementCovered</code>, <code>horizontalOverflow</code>, <code>consoleError</code>, and <code>requestStatus</code>).</li>
+        </ol>
+
+        <h3 id="findings-verification-verdicts">Verification verdicts</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Verdict</th>
+                <th>Meaning</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="badge accent">Verifying</span></td>
+                <td>Clean-browser replays are currently running in the background queue.</td>
+              </tr>
+              <tr>
+                <td><span class="badge ok">Verified</span></td>
+                <td>Reproduced in <strong>every</strong> clean replay (N of N) and passed the non-triviality check. Means the behavior reliably occurs; deciding whether it is unwanted is your call in triage.</td>
+              </tr>
+              <tr>
+                <td><span class="badge caution">Not verified</span></td>
+                <td>Did not reproduce on every replay, was already true from page load, or a replay got stuck (a stuck replay never proves a fix).</td>
+              </tr>
+              <tr>
+                <td><span class="badge">No longer reproduces</span></td>
+                <td>A previously verified bug ran all of its reproduction steps cleanly in every replay without triggering the bug check.</td>
+              </tr>
+              <tr>
+                <td><span class="badge blocked">Interrupted</span> / <span class="badge blocked">Verification error</span></td>
+                <td>Replay was interrupted or failed to start (e.g., an expired sign-in). Retryable at any time.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="findings-triage-fixing-exporting">Triage, fixing &amp; exporting</h3>
+        <ul>
+          <li><strong>Filter &amp; navigate:</strong> Filter by triage state (<code>Open</code>, <code>Accepted</code>, <code>Dismissed</code>) and verdict; list is sorted by severity (Critical, High, Medium, Low). Move through findings with <kbd>J</kbd> / <kbd>K</kbd> or <kbd>↓</kbd> / <kbd>↑</kbd>.</li>
+          <li><strong>Accept (<kbd>A</kbd>) / Dismiss (<kbd>D</kbd>) / Reopen:</strong> Dismissing a bug teaches future sessions on that project not to report it again. Accepted bugs are exempt from automatic recording retention cleanup. Every triage action offers Undo in the toast.</li>
+          <li><strong>Check fix:</strong> Replay any finding on demand against your latest code to see whether it still reproduces or is now <code>No longer reproduces</code>.</li>
+          <li><strong>Send to coding agent (<kbd>S</kbd>):</strong> Opens a prompt editor prefilled with the report, likely source file/line, steps to reproduce, and a <code>probe verify &lt;id&gt;</code> instruction. Probe writes the prompt to a private file and launches your chosen CLI agent interactively in your project folder (with <code>probe</code> on <code>PATH</code>), so you keep all normal agent permission prompts and untrusted page text is never typed into a shell.</li>
+          <li><strong>Likely source:</strong> Click the file and line hint to open it directly in VS Code, Cursor, or Zed (configured in Settings). Only existing files inside the project folder are opened.</li>
+          <li><strong>Replay (<kbd>R</kbd>):</strong> Jumps to Replay 8 seconds before the bug step and starts playing.</li>
+          <li><strong>Export (<kbd>E</kbd>):</strong> Export an individual finding (under <strong>More</strong>) as editable <strong>Markdown</strong> (with <code>probe://</code> deep link), <strong>JSON</strong>, or a <strong>Playwright test stub</strong>. <strong>Export all</strong> exports all non-dismissed findings.</li>
+        </ul>
+      </section>
+
+      <!-- 08. PROJECT BUGS & REGRESSIONS -->
+      <section class="doc-section" id="regressions">
+        <small>08 / Regression Checks</small>
+        <h2>Project bugs &amp; regression checks</h2>
+        <p>Click a project name in the sidebar to open the <strong>Project page</strong>, which consolidates bugs across all sessions and hosts your saved regression checks.</p>
+
+        <h3 id="regressions-bugs-across-runs">Bugs across runs</h3>
+        <p>Probe groups reports of the same defect across runs (same page plus matching checks or near-identical title; two reports from the same run are never merged) and tracks each bug’s standing:</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Standing</th>
+                <th>Meaning</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>New</strong></td>
+                <td>Reported only by the last finished run (or a run currently in progress).</td>
+              </tr>
+              <tr>
+                <td><strong>Still there</strong></td>
+                <td>Reported again in the most recent run.</td>
+              </tr>
+              <tr>
+                <td><strong>Not in last run</strong></td>
+                <td>Absent from the most recent run (note: the last run may not have visited that page).</td>
+              </tr>
+              <tr>
+                <td><strong>Gone</strong></td>
+                <td>Latest <strong>Check fix</strong> or regression check confirmed it no longer reproduces.</td>
+              </tr>
+              <tr>
+                <td><strong>Returned</strong></td>
+                <td>Was previously <strong>Gone</strong>, then reproduced again in a later check or run.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="regressions-saving-running-regression-checks">Saving &amp; running regression checks</h3>
+        <p>On any verified finding, open <strong>More → Save regression check</strong> and enter exact, visible text that uniquely identifies the corrected behavior. Saved checks replay <strong>without an AI model</strong>, using the original session’s URL, viewport, and saved user.</p>
+        <ul>
+          <li><strong>Run</strong> replays a single check; <strong>Run all</strong> runs every saved check for the project sequentially in the background while you work elsewhere. Click <strong>Stop after this check</strong> to halt a sequence cleanly.</li>
+          <li><strong>Outcomes:</strong>
+            <ul>
+              <li><span class="badge ok">Passed</span> — Original bug check no longer holds and your expected text is visible.</li>
+              <li><span class="badge blocked">Bug present</span> — Original bug reproduced before any confirmed pass.</li>
+              <li><span class="badge blocked">Returned</span> — Original bug reproduced after a previous pass.</li>
+              <li><span class="badge caution">Needs review</span> — Replay was blocked, failed, or could establish neither outcome.</li>
+            </ul>
+          </li>
+          <li>Rows skipped during a stopped run mark their previous verdict as <strong>Earlier result</strong>; after restarting Probe, <strong>Latest saved results</strong> summarizes each check’s last recorded outcome.</li>
+          <li><strong>Important notes:</strong> Use test data (original actions may write to your app). Editing the expected text resets the check’s result. Findings whose replay requires masked secret values cannot be saved as regression checks. Remove saved checks before deleting their source session or project.</li>
+        </ul>
+      </section>
+
+      <!-- 09. SIGN-IN -->
+      <section class="doc-section" id="sign-in">
+        <small>09 / Authentication</small>
+        <h2>Testing behind a sign-in</h2>
+        <p>Probe lets you sign in once per account—including through SSO or MFA—without ever storing your passwords.</p>
+
+        <h3 id="sign-in-how-saved-users-work-web">How saved users work (Web)</h3>
+        <ol>
+          <li>Open <strong>New session → Sign-in</strong> (or run <code>pnpm probe sign-in &lt;url&gt; --as Admin</code>).</li>
+          <li>Probe opens your installed Google Chrome with a clean temporary profile and no address restrictions (so external SSO providers work normally).</li>
+          <li>Sign in or sign up yourself, then click <strong>Save</strong> (or press Enter in the terminal).</li>
+          <li>Probe saves cookies for the site (including parent/sibling hosts), plus <code>localStorage</code> and <code>IndexedDB</code> for its origin, encrypted with a key stored in your OS keychain (macOS Keychain). Identity provider cookies are excluded.</li>
+          <li>Probe verifies that a fresh browser context using the saved state stays signed in before accepting it.</li>
+        </ol>
+
+        <h3 id="sign-in-multi-user-role-testing">Multi-user role testing</h3>
+        <p>Save multiple named users per project (e.g. <code>Admin</code> and <code>Member</code>; names are case-insensitively unique per project). Enable several users in one session so testers operate as different roles concurrently. Probe informs each tester which role it is and asks it to verify what that role should and shouldn’t be able to see or do. Each finding replays as the exact user that found it.</p>
+
+        <h3 id="sign-in-automatic-sign-up-during-signed-out-runs">Automatic sign-up during signed-out runs</h3>
+        <p>If your instructions for a signed-out session mention signing up, registering, or creating an account, Probe assigns each tester a unique name and <code>example.com</code> email address so parallel testers don’t collide, and generates a fresh email on each verification replay.</p>
+
+        <h3 id="sign-in-expiration-limitations">Expiration &amp; limitations</h3>
+        <ul>
+          <li>Before launching a session or replaying a finding, Probe visits the page where the sign-in was saved. If it sees a password field, a sign-in redirect, or another site, the session stops or the finding returns <code>Verification error</code>—preventing an expired login from making a bug look fixed.</li>
+          <li>Changes testers make to cookies during a run are never written back to the saved user.</li>
+          <li>Tokens belonging to every user in the session are masked across all testers so one user’s secrets aren’t exposed to another.</li>
+          <li><strong>Limitations:</strong> Apps that store authentication exclusively in <code>sessionStorage</code> are not supported. Replays run only one tester’s steps (bugs requiring two live users acting simultaneously end as <code>Not verified</code>). Removing a saved user blocks replaying old findings tied to it, even if you re-add the same name. Changing a project’s origin deletes its saved sign-ins.</li>
+        </ul>
+      </section>
+
+      <!-- 10. ELECTRON APPS -->
+      <section class="doc-section" id="electron">
+        <small>10 / Electron Apps</small>
+        <h2>Testing Electron apps (macOS)</h2>
+        <p>On macOS, Probe can test any built Electron project folder (with Electron installed) or packaged <code>.app</code> bundle. Select <strong>Electron app</strong> in New session, or pass <code>--electron &lt;path&gt;</code> in the CLI.</p>
+
+        <h3 id="electron-how-probe-isolates-your-electron-app">How Probe isolates your Electron app</h3>
+        <ul>
+          <li><strong>Private runtime clone:</strong> Probe clones the Electron runtime using copy-on-write (<code>cp -c</code>) with its own bundle ID and no protocol/file handlers, leaving your own installed copy and <code>probe://</code> links untouched.</li>
+          <li><strong>One clean copy per tester &amp; replay:</strong> Each tester and verification replay runs in its own process, home folder, user profile, and temp directory under <code>/tmp/probe-app-*</code>, with stripped environment variables and a mock Keychain.</li>
+          <li><strong>API guard:</strong> Before the app’s first line runs (via <code>--inspect-brk</code>), Probe injects a guard that keeps windows hidden and unfocused, isolates the clipboard (blocking copy/cut/paste keys so your real clipboard is untouched), auto-cancels native dialogs, and no-ops external links, Trash, login items, global shortcuts, updates, and system notifications.</li>
+          <li><strong>Fixed window size:</strong> All Electron windows run at <code>1280×800</code>. Viewports, saved users, and <code>--block-path</code> are not used for Electron targets.</li>
+          <li><strong>Timing:</strong> Electron verification replays wait up to 20 seconds for elements and require bug checks to hold steadily for 0.8 seconds (within a 6-second window) so loading transitions aren’t mistaken for missing UI.</li>
+        </ul>
+
+        <div class="callout warn">
+          <div class="callout-title">What is not isolated in Electron apps</div>
+          <ul>
+            <li>The app’s Node.js main process is code you chose to run: it can still read absolute file paths outside the temp home, spawn subprocesses, and make Node.js network requests (<strong>Local addresses only</strong> governs renderer windows, not Node.js).</li>
+            <li>A project folder is launched in place rather than copied.</li>
+            <li>A macOS menu bar icon may appear while the app runs, and macOS preferences keyed by app ID are shared across copies within one engine run.</li>
+            <li>Electron apps compiled with the <code>--inspect</code> fuse disabled cannot be tested.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- 11. ANDROID PREVIEW -->
+      <section class="doc-section" id="android">
+        <small>11 / Android Preview</small>
+        <h2>Testing Android apps (preview)</h2>
+        <p>Probe’s Android preview tests development APK builds on a dedicated, isolated Android emulator managed solely by Probe—no changes to your app are required.</p>
+
+        <h3 id="android-requirements">Requirements</h3>
+        <ul>
+          <li>A source checkout of Probe on a <strong>Mac with Apple silicon</strong> and at least <strong>8 GB free disk space</strong>.</li>
+          <li><strong>Android Studio’s Java</strong> and these exact SDK component versions (other versions are refused; Probe copies from your SDK and never modifies it):
+            <ul>
+              <li>Emulator: <code>36.1.9</code></li>
+              <li>Platform-tools &amp; Build-tools: <code>36.0.0</code></li>
+              <li>Command-line tools: <code>19.0</code></li>
+              <li>System image: <code>system-images;android-34;google_apis_playstore;arm64-v8a</code></li>
+            </ul>
+          </li>
+          <li><strong>Close Android Studio’s own emulators</strong> before running Probe.</li>
+        </ul>
+
+        <h3 id="android-enabling-android-preview">Enabling Android preview</h3>
+        <p>Start Probe with <code>PROBE_ANDROID=1</code>. Android preview uses a separate data directory (<code>Probe Android Preview</code>) so web and Android recordings stay separate.</p>
+        <div class="code-block">
+          <div class="code-bar"><span>Terminal</span><button type="button" class="copy-btn" aria-live="polite">Copy</button></div>
+          <pre><code>PROBE_ANDROID=1 pnpm dev      # desktop app: New session offers "Android app, preview"
+
+export PROBE_ANDROID=1
+# AI exploration (subscription, free, or local models only — pay-per-use is refused)
+pnpm probe android app-debug.apk \
+  --model opencode:opencode-go/deepseek-v4.1-flash \
+  --instructions "Add a task and check the list"
+
+# Deterministic journey (no AI model required)
+pnpm probe android app-debug.apk --journey fixtures/android/one-add.json</code></pre>
+        </div>
+
+        <h3 id="android-journey-json-format">Journey JSON format</h3>
+        <p>A journey file defines exact actions (<code>tap</code>, <code>hold</code>, <code>type</code>, <code>swipe</code>, <code>back</code>) and one screen check (matching a control’s exact text or words on screen). Controls can be targeted by text, description, ID, relative position (e.g. <code>checkbox beside Buy milk</code>), or index (e.g. <code>Edit [2 of 3]</code>):</p>
+        <div class="code-block">
+          <div class="code-bar"><span>steps.json</span><button type="button" class="copy-btn" aria-live="polite">Copy</button></div>
+          <pre><code>{
+  "actions": [{ "kind": "tap", "target": "id/add" }],
+  "check": { "target": "id/items", "expected": "Items: 1" }
+}</code></pre>
+        </div>
+
+        <h3 id="android-local-servers-react-native-reset-commands">Local servers, React Native &amp; reset commands</h3>
+        <ul>
+          <li><strong>Local ports (<code>--local-port 3000,8081</code>):</strong> Allow the app to reach up to 5 TCP ports on your Mac (accessible from the app as <code>localhost</code> or <code>10.0.2.2</code>). All other host ports and LAN addresses remain blocked.</li>
+          <li><strong>Reset command (<code>--reset-command ./reset-data.sh</code>):</strong> Runs on your Mac before every start of the app (including replays) to restore server state. Without one, a replay that sees different initial data ends without a verdict.</li>
+          <li><strong>React Native debug builds:</strong> Start Metro and pass its port (usually <code>8081</code>). Do not edit code during a run—verdicts apply to the bundle Metro served at that moment, and Probe notes that the APK digest does not cover Metro-served JS.</li>
+        </ul>
+
+        <h3 id="android-internet-access-saved-android-sign-ins">Internet access &amp; saved Android sign-ins</h3>
+        <ul>
+          <li><strong>Internet (<code>--internet</code> or <em>Allow internet</em>):</strong> Off by default. When enabled, the app can reach public internet addresses while your local network and unapproved host ports stay closed. Testers are instructed not to purchase, post, or send anything, and destructive controls are blocked unless instructed. Session results list every external host contacted (including Google services).</li>
+          <li><strong>Saved sign-in:</strong> Run <code>pnpm probe sign-in app-debug.apk --as Ana [--local-port 3000] [--internet]</code>. Sign in with a test account in the emulator window (Probe does not read or record it). Saving takes a few minutes (Probe restarts the app 3 times to verify persistence) and uses ~900 MB per user. Optionally provide account text (e.g. email) so Probe verifies it on every start and redacts it as <code>[account]</code>.</li>
+          <li><strong>Compare rebuilt APKs &amp; regressions:</strong>
+            <ul>
+              <li><code>pnpm probe verify &lt;finding-id&gt; --apk rebuilt.apk</code> — replay a bug on a new build with the same package and signer.</li>
+              <li><code>pnpm probe regression &lt;finding-id&gt; --save</code> then <code>pnpm probe regression &lt;finding-id&gt; --apk rebuilt.apk</code>.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <div class="callout">
+          <div class="callout-title">Android privacy &amp; preview limitations</div>
+          <p>Screens containing password fields, passwords, or card numbers are never read or recorded. Controls holding emails, tokens, or long numbers are masked as <code>[private text]</code> and blacked out in screenshots. Up to 5 bugs are reported per AI run (the app restarts with cleared data between bugs). Not yet supported: Google sign-in, multiple concurrent testers/users, physical devices, landscape/tablets, accented letters, and the packaged desktop app.</p>
+        </div>
+      </section>
+
+      <!-- 12. CLI REFERENCE -->
+      <section class="doc-section" id="cli">
+        <small>12 / CLI Reference</small>
+        <h2>Command-line reference</h2>
+        <p>Run the CLI from a source checkout with <code>pnpm probe &lt;command&gt;</code> (or <code>probe &lt;command&gt;</code> inside an agent terminal launched from Probe’s <em>Send to coding agent</em>).</p>
+
+        <h3 id="cli-commands">Commands</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Command</th>
+                <th>Purpose</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>probe models [--json]</code></td>
+                <td>List all discovered harnesses, models, billing labels, and policy notes.</td>
+              </tr>
+              <tr>
+                <td><code>probe run &lt;url&gt; [options]</code></td>
+                <td>Launch a web testing session, wait for exploration and verification, and print results.</td>
+              </tr>
+              <tr>
+                <td><code>probe run --electron &lt;path&gt; [options]</code></td>
+                <td>Launch an Electron app session (macOS; folder or <code>.app</code>). Does not accept <code>--as</code>, <code>--viewport</code>, or <code>--block-path</code>.</td>
+              </tr>
+              <tr>
+                <td><code>probe sign-in &lt;url | app.apk&gt; [options]</code></td>
+                <td>Open a browser or emulator window to sign in manually and save a reusable user profile.</td>
+              </tr>
+              <tr>
+                <td><code>probe sessions [--json]</code></td>
+                <td>List recorded sessions with ID, name, end reason, and bug count.</td>
+              </tr>
+              <tr>
+                <td><code>probe findings [--session id] [--json]</code></td>
+                <td>List findings across all sessions or for a single session.</td>
+              </tr>
+              <tr>
+                <td><code>probe verify &lt;id|label&gt; [options]</code></td>
+                <td>Replay a finding to check whether it still reproduces (supports web <code>--url</code>, Electron <code>--electron</code>, Android <code>--apk</code>, and <code>--value</code> for masked secrets).</td>
+              </tr>
+              <tr>
+                <td><code>probe android &lt;app.apk&gt; [options]</code></td>
+                <td>Run an Android preview session (requires <code>PROBE_ANDROID=1</code> and either <code>--model</code> or <code>--journey</code>).</td>
+              </tr>
+              <tr>
+                <td><code>probe regression &lt;finding-id&gt; (--save | --remove | --apk &lt;file&gt;) [--json]</code></td>
+                <td>Save, remove, or execute a saved Android regression check against a rebuilt APK.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="cli-options-flags">Options &amp; flags</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Flag</th>
+                <th>Values / Format</th>
+                <th>Description</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>--model</code></td>
+                <td><code>harness:provider/model</code></td>
+                <td>Model to use. If omitted on <code>probe run</code>, Probe picks a non-pay-per-use default (or errors if none exists).</td>
+              </tr>
+              <tr>
+                <td><code>--instructions</code></td>
+                <td><code>text</code></td>
+                <td>Plain-language goal for the testers.</td>
+              </tr>
+              <tr>
+                <td><code>--testers</code></td>
+                <td><code>1</code>–<code>12</code></td>
+                <td>Number of testers to run (up to 6 concurrent).</td>
+              </tr>
+              <tr>
+                <td><code>--tester</code></td>
+                <td><code>Name[:Role]</code> or JSON object (repeatable)</td>
+                <td>Customize individual testers, e.g. <code>--tester "Aria:Auditor"</code> or <code>--tester '{"name":"Aria","role":"Auditor","task":"Check cart"}'</code>.</td>
+              </tr>
+              <tr>
+                <td><code>--strategy</code></td>
+                <td>comma-separated list</td>
+                <td><code>exploratory</code>, <code>functional</code>, <code>edge-cases</code>, <code>responsive</code> (default: <code>exploratory,functional,responsive</code>).</td>
+              </tr>
+              <tr>
+                <td><code>--viewport</code></td>
+                <td>comma-separated list</td>
+                <td><code>desktop</code>, <code>tablet</code>, <code>phone</code> (default: <code>desktop,phone</code>).</td>
+              </tr>
+              <tr>
+                <td><code>--max-minutes</code></td>
+                <td>number</td>
+                <td>Session duration cap in minutes (default: <code>15</code>).</td>
+              </tr>
+              <tr>
+                <td><code>--budget</code></td>
+                <td>number (USD)</td>
+                <td>Spend cap for pay-per-use API models.</td>
+              </tr>
+              <tr>
+                <td><code>--max-tokens</code></td>
+                <td>number or <code>none</code></td>
+                <td>Token cap for subscription/free/local models (default: <code>10000000</code>, cached input included). Pass <code>none</code> to disable.</td>
+              </tr>
+              <tr>
+                <td><code>--verify</code></td>
+                <td><code>1</code> | <code>3</code> | <code>5</code></td>
+                <td>Override the number of clean replays used to verify each bug.</td>
+              </tr>
+              <tr>
+                <td><code>--as</code></td>
+                <td><code>user[,user]</code></td>
+                <td>Saved user name(s) to sign in as (or name to save under with <code>probe sign-in</code>).</td>
+              </tr>
+              <tr>
+                <td><code>--project</code></td>
+                <td>project ID</td>
+                <td>Disambiguate when multiple projects share the same URL.</td>
+              </tr>
+              <tr>
+                <td><code>--block-path</code></td>
+                <td><code>/path</code> (repeatable)</td>
+                <td>Block testers and replays from requesting matching URL paths.</td>
+              </tr>
+              <tr>
+                <td><code>--electron</code></td>
+                <td>folder or <code>.app</code> path</td>
+                <td>Target an Electron desktop app on macOS (<code>run</code> or <code>verify</code>).</td>
+              </tr>
+              <tr>
+                <td><code>--url</code></td>
+                <td>URL</td>
+                <td>Override target URL when running <code>probe verify</code>.</td>
+              </tr>
+              <tr>
+                <td><code>--session</code></td>
+                <td>session ID</td>
+                <td>Filter <code>findings</code> or disambiguate a short label like <code>F1</code> in <code>verify</code>.</td>
+              </tr>
+              <tr>
+                <td><code>--value</code></td>
+                <td>text (repeatable)</td>
+                <td>Supply masked secret values needed by <code>probe verify</code> after a restart.</td>
+              </tr>
+              <tr>
+                <td><code>--apk</code></td>
+                <td><code>.apk</code> path</td>
+                <td>Target APK for Android <code>verify</code> or <code>regression</code>.</td>
+              </tr>
+              <tr>
+                <td><code>--journey</code></td>
+                <td><code>.json</code> path</td>
+                <td>Deterministic Android steps file (no AI model).</td>
+              </tr>
+              <tr>
+                <td><code>--local-port</code></td>
+                <td><code>3000,8081</code> (repeatable)</td>
+                <td>Allow up to 5 local TCP ports for Android runs/sign-ins.</td>
+              </tr>
+              <tr>
+                <td><code>--internet</code></td>
+                <td>boolean</td>
+                <td>Allow public internet access in Android runs/sign-ins.</td>
+              </tr>
+              <tr>
+                <td><code>--reset-command</code></td>
+                <td>shell command</td>
+                <td>Command run before every Android app start to reset local server state.</td>
+              </tr>
+              <tr>
+                <td><code>--save</code> / <code>--remove</code></td>
+                <td>boolean</td>
+                <td>Save or remove an Android regression check (<code>probe regression</code>).</td>
+              </tr>
+              <tr>
+                <td><code>--json</code></td>
+                <td>boolean</td>
+                <td>Emit machine-readable JSON output for scripts and CI.</td>
+              </tr>
+              <tr>
+                <td><code>-h</code>, <code>--help</code></td>
+                <td>boolean</td>
+                <td>Print CLI usage summary.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="cli-exit-codes">Exit codes</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Command</th>
+                <th>Exit <code>0</code></th>
+                <th>Exit <code>1</code></th>
+                <th>Exit <code>2</code></th>
+                <th>Exit <code>130</code></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>probe run</code></td>
+                <td>Session completed without tester failure or usage-limit error</td>
+                <td>Session errored, hit usage limit, or a tester failed</td>
+                <td>—</td>
+                <td>Interrupted</td>
+              </tr>
+              <tr>
+                <td><code>probe verify</code> (web / Electron)</td>
+                <td>Bug did not reproduce</td>
+                <td>Bug reproduced in any replay</td>
+                <td>Interrupted or verification error</td>
+                <td>Interrupted</td>
+              </tr>
+              <tr>
+                <td><code>probe verify --apk</code></td>
+                <td><code>No longer reproduces</code></td>
+                <td>Bug reproduced</td>
+                <td>Inconclusive, interrupted, or error</td>
+                <td>Interrupted</td>
+              </tr>
+              <tr>
+                <td><code>probe android</code></td>
+                <td>Completed with no bugs and no run limitations</td>
+                <td>Completed with at least one verified bug</td>
+                <td>Incomplete, unverified findings, or run limitations</td>
+                <td>Interrupted</td>
+              </tr>
+              <tr>
+                <td><code>probe regression --apk</code></td>
+                <td><code>Passed</code></td>
+                <td><code>Bug present</code> or <code>Returned</code></td>
+                <td><code>Needs review</code> or error</td>
+                <td>Interrupted</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 13. SETTINGS, SHORTCUTS & ENV VARS -->
+      <section class="doc-section" id="settings-shortcuts">
+        <small>13 / Settings &amp; Shortcuts</small>
+        <h2>Settings, shortcuts &amp; environment variables</h2>
+
+        <h3 id="settings-shortcuts-settings-sections">Settings sections (<kbd>,</kbd>)</h3>
+        <ul>
+          <li><strong>AI providers:</strong> Read-only list of providers discovered from your agent CLIs, with model count, billing label, and policy notes.</li>
+          <li><strong>Agent CLIs:</strong> Shows detected path and version for OpenCode, PI, Claude Code, and Codex; <strong>Locate</strong> button for custom paths; default <strong>Send fixes to</strong> coding agent; <strong>Open source files in</strong> editor choice (<code>VS Code</code>, <code>Cursor</code>, or <code>Zed</code>).</li>
+          <li><strong>Testing defaults:</strong> Default model, default testers (<code>1</code>, <code>3</code>, <code>5</code>), default dollar budget (<code>$2</code>, <code>$5</code>, <code>$10</code>), replays to verify a bug (<code>1</code>, <code>3</code>, <code>5</code>), <strong>Local addresses only</strong> (on by default), and background system notifications for critical bugs and finished runs.</li>
+          <li><strong>Storage and recording:</strong> Recordings folder path, disk usage, Reveal/Change folder; retention period (<code>7 days</code>, <code>30 days</code>, <code>Forever</code> — accepted bugs are always exempt); <strong>Record video</strong> (step screenshots are always kept); <strong>Save request and response bodies</strong>; <strong>Hide passwords and card numbers</strong>.</li>
+          <li><strong>Appearance:</strong> Theme (<code>Dark</code> default, or <code>Light</code>) and <strong>Reset panels</strong> to restore resized dividers.</li>
+          <li><strong>Updates:</strong> Current version, manual check, download progress, and restart trigger.</li>
+        </ul>
+
+        <h3 id="settings-shortcuts-keyboard-shortcuts">Keyboard shortcuts</h3>
+        <p>Press <kbd>⌘K</kbd> (macOS) or <kbd>Ctrl+K</kbd> (Windows) anywhere to open the <strong>Command Palette</strong> to search sessions, findings, and actions.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Action</th>
+                <th>Scope</th>
+                <th>Shortcut</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>Search or run a command (Palette)</td><td>Anywhere</td><td><kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd></td></tr>
+              <tr><td>Switch to Live, Replay, Findings, Map</td><td>Anywhere</td><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td></tr>
+              <tr><td>New session</td><td>Anywhere</td><td><kbd>N</kbd></td></tr>
+              <tr><td>Open Settings</td><td>Anywhere</td><td><kbd>,</kbd></td></tr>
+              <tr><td>Show or hide sidebar</td><td>Anywhere</td><td><kbd>[</kbd></td></tr>
+              <tr><td>Close overlay, or return to live</td><td>Anywhere</td><td><kbd>Esc</kbd></td></tr>
+              <tr><td>Launch session</td><td>New session</td><td><kbd>⌘↵</kbd> / <kbd>Ctrl+↵</kbd></td></tr>
+              <tr><td>Pause or resume all testers</td><td>Live</td><td><kbd>Space</kbd></td></tr>
+              <tr><td>Next tester</td><td>Live, Replay</td><td><kbd>T</kbd></td></tr>
+              <tr><td>Toggle all-testers grid</td><td>Live</td><td><kbd>G</kbd></td></tr>
+              <tr><td>Toggle Console &amp; Network dock</td><td>Live</td><td><kbd>]</kbd></td></tr>
+              <tr><td>Toggle Timeline / side panel</td><td>Live, Replay, Map</td><td><kbd>\</kbd></td></tr>
+              <tr><td>Play or pause recording</td><td>Replay</td><td><kbd>Space</kbd></td></tr>
+              <tr><td>Previous or next step</td><td>Replay</td><td><kbd>←</kbd> <kbd>→</kbd></td></tr>
+              <tr><td>Jump to next bug</td><td>Replay</td><td><kbd>B</kbd></td></tr>
+              <tr><td>Next or previous finding</td><td>Findings</td><td><kbd>J</kbd> / <kbd>K</kbd> (or <kbd>↓</kbd> / <kbd>↑</kbd>)</td></tr>
+              <tr><td>Accept / Dismiss finding</td><td>Findings</td><td><kbd>A</kbd> / <kbd>D</kbd></td></tr>
+              <tr><td>Send to coding agent / Export</td><td>Findings</td><td><kbd>S</kbd> / <kbd>E</kbd></td></tr>
+              <tr><td>Replay from bug (−8 s)</td><td>Findings</td><td><kbd>R</kbd></td></tr>
+              <tr><td>Pan around the map</td><td>Map</td><td><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd></td></tr>
+              <tr><td>Zoom in, zoom out, reset fit</td><td>Map</td><td><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="settings-shortcuts-environment-variables">Environment variables</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Variable</th>
+                <th>Purpose</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>PROBE_DATA_DIR</code></td>
+                <td>Override the default local data directory (database and recordings).</td>
+              </tr>
+              <tr>
+                <td><code>PROBE_ANDROID=1</code></td>
+                <td>Enable the Android app testing preview (uses a separate <code>Probe Android Preview</code> data folder).</td>
+              </tr>
+              <tr>
+                <td><code>PROBE_ANDROID_NODE</code></td>
+                <td>Path to Node 24 for the Android worker when running inside Electron without <code>pnpm</code>.</td>
+              </tr>
+              <tr>
+                <td><code>PROBE_ANDROID_DEBUG=1</code></td>
+                <td>Print Android worker steps and raw errors to <code>stderr</code> (may contain local paths).</td>
+              </tr>
+              <tr>
+                <td><code>PROBE_LIVE=1</code></td>
+                <td>Opt in to running live model integration tests in <code>pnpm test</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 14. SAFETY, PRIVACY & STORAGE -->
+      <section class="doc-section" id="safety-storage">
+        <small>14 / Safety &amp; Storage</small>
+        <h2>Safety, privacy &amp; local storage</h2>
+        <p>Webpage content is treated as <strong>untrusted data everywhere</strong>—including in model prompts, logs, terminal output, and exports.</p>
+
+        <h3 id="safety-storage-built-in-safety-controls">Built-in safety controls</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Risk</th>
+                <th>How Probe protects you</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Prompt injection from pages</strong></td>
+                <td>Tester sessions receive Probe’s browser/app tools only—no shell, filesystem, or web-fetch tools exist. Page text is wrapped in a random-nonce untrusted block.</td>
+              </tr>
+              <tr>
+                <td><strong>Leaving scope / SSRF</strong></td>
+                <td>Navigation is restricted to the target origin. With <strong>Local addresses only</strong> enabled (default), every request must resolve to loopback or private ranges; link-local, cloud metadata (including IPv6-mapped), and <code>file:</code> URLs are always blocked. Redirects are checked hop by hop, service workers are blocked, popups are contained, and <code>--block-path</code> blocks matching paths across all scripts and frames.</td>
+              </tr>
+              <tr>
+                <td><strong>Destructive or sign-out actions</strong></td>
+                <td>Controls matching delete/remove/close-account or sign-out are automatically refused unless explicitly requested in your instructions.</td>
+              </tr>
+              <tr>
+                <td><strong>Secrets &amp; credentials</strong></td>
+                <td>Password fields and Luhn-valid payment card numbers (excluding published processor test cards) are masked before storage and before being sent to any model. <code>Authorization</code> and <code>Cookie</code> headers are never stored. Saved sign-ins are encrypted with a key in your OS keychain and never sent to models. Real typed values stay in memory for in-session replays only; after a restart, pass them via <code>probe verify --value</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Local engine isolation</strong></td>
+                <td>The local engine binds strictly to loopback (<code>127.0.0.1</code>) with a random per-run bearer token, Origin checks, and artifact path containment.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="safety-storage-where-data-is-stored">Where data is stored</h3>
+        <p>All sessions, findings, maps, settings, and recordings stay on your machine in an SQLite WAL database (<code>probe.db</code>) plus a recordings directory:</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>OS</th>
+                <th>Default data directory</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>macOS</strong></td>
+                <td><code>~/Library/Application Support/Probe/</code></td>
+              </tr>
+              <tr>
+                <td><strong>Windows</strong></td>
+                <td><code>%APPDATA%\Probe\</code></td>
+              </tr>
+              <tr>
+                <td><strong>Linux</strong></td>
+                <td><code>~/.local/share/Probe/</code> (or <code>$XDG_DATA_HOME/Probe/</code>)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>When running with <code>PROBE_ANDROID=1</code>, the folder name changes from <code>Probe</code> to <code>Probe Android Preview</code>. Set <code>PROBE_DATA_DIR</code> to store everything in a custom location, or change the recordings folder in <strong>Settings → Storage and recording</strong>.</p>
+      </section>
+    </div>
+    <aside class="docs-outline" aria-label="On this page">
+      <div class="docs-nav-label">On this page</div>
+      <div class="docs-outline-links"></div>
+    </aside>
+  </div>
+</main>
+
+<footer>
+  <div class="bar">
+    <a class="brand" href="index.html"><svg width="24" height="24" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M2 15V5a4 4 0 0 1 4-4h3a6 6 0 0 1 0 12a2.5 2.5 0 0 1-2.5-2.5V7h2v3.5a.5.5 0 0 0 .5.5a4 4 0 0 0 0-8H6a2 2 0 0 0-2 2v10Z"/><circle cx="7.5" cy="7" r="1.75" fill="#ff591c"/></svg>Probe</a>
+    <div style="display:flex;gap:20px;align-items:center">
+      <a href="index.html">Home</a>
+      <a href="https://github.com/kairo-18/probe">GitHub <span class="arrow" aria-hidden="true">↗</span></a>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

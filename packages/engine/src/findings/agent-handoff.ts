@@ -17,7 +17,10 @@ export interface HandoffRequest {
  * Writes a script that starts the coding agent interactively in the project folder, and returns its path.
  * The prompt goes through a file: it quotes web pages, so it must never be typed into a terminal or parsed by a shell.
  */
-export function writeHandoffScript({ dataDir, projectDir, agent, prompt }: HandoffRequest) {
+export function writeHandoffScript(
+  { dataDir, projectDir, agent, prompt }: HandoffRequest,
+  platform: NodeJS.Platform = process.platform,
+) {
   const handoffsDir = join(dataDir, 'handoffs');
   mkdirSync(handoffsDir, { recursive: true, mode: OWNER_ONLY });
   const handoffDir = mkdtempSync(join(handoffsDir, 'bug-'));
@@ -28,9 +31,22 @@ export function writeHandoffScript({ dataDir, projectDir, agent, prompt }: Hando
   const safePrompt = agent.id !== 'opencode' && cleanedPrompt.startsWith('-') ? ' ' + cleanedPrompt : cleanedPrompt;
   writeFileSync(promptFile, safePrompt, { mode: OWNER_READ_WRITE });
 
-  const searchPath = [installProbeCommand(dataDir), dirname(agent.path), process.env.PATH]
+  const searchPath = [installProbeCommand(dataDir, platform), dirname(agent.path), process.env.PATH]
     .filter(Boolean)
-    .join(delimiter);
+    .join(platform === 'win32' ? ';' : delimiter);
+  if (platform === 'win32') return writeWindowsHandoff({ handoffDir, projectDir, agent, promptFile, searchPath });
+  return writePosixHandoff({ handoffDir, projectDir, agent, promptFile, searchPath });
+}
+
+interface HandoffFiles {
+  handoffDir: string;
+  projectDir: string;
+  agent: HandoffRequest['agent'];
+  promptFile: string;
+  searchPath: string;
+}
+
+function writePosixHandoff({ handoffDir, projectDir, agent, promptFile, searchPath }: HandoffFiles) {
   const promptFlag = agent.id === 'opencode' ? '--prompt ' : '';
   const script = join(handoffDir, 'Fix bug.command');
   writeExecutable(
@@ -44,13 +60,44 @@ exec ${shellQuote(agent.path)} ${promptFlag}"$(cat ${shellQuote(promptFile)})"
   return script;
 }
 
+function writeWindowsHandoff({ handoffDir, projectDir, agent, promptFile, searchPath }: HandoffFiles) {
+  const runner = join(handoffDir, 'run.ps1');
+  const call =
+    agent.id === 'opencode'
+      ? `& ${powershellQuote(agent.path)} --prompt $prompt`
+      : `& ${powershellQuote(agent.path)} $prompt`;
+  writeFileSync(
+    runner,
+    `$ErrorActionPreference = 'Stop'
+$env:PATH = ${powershellQuote(searchPath)}
+Set-Location -LiteralPath ${powershellQuote(projectDir)}
+$prompt = [System.IO.File]::ReadAllText(${powershellQuote(promptFile)}, [System.Text.Encoding]::UTF8)
+${call}
+`,
+    { mode: OWNER_READ_WRITE },
+  );
+  const script = join(handoffDir, 'Fix bug.cmd');
+  writeFileSync(script, '@echo off\r\npowershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0run.ps1"\r\n', {
+    mode: OWNER_READ_WRITE,
+  });
+  return script;
+}
+
 /** Puts a `probe` command in <dataDir>/bin that uses this engine's CLI and data, and returns that folder. */
-function installProbeCommand(dataDir: string) {
+function installProbeCommand(dataDir: string, platform: NodeJS.Platform) {
   const cli = findCli();
   if (!cli) return null;
   const binDir = join(dataDir, 'bin');
   mkdirSync(binDir, { recursive: true, mode: OWNER_ONLY });
   const node = process.env.PROBE_NODE || process.execPath;
+  if (platform === 'win32') {
+    writeFileSync(
+      join(binDir, 'probe.cmd'),
+      `@echo off\r\nset "ELECTRON_RUN_AS_NODE=1"\r\nset "PROBE_DATA_DIR=${dataDir.replaceAll('"', '')}"\r\n"${node}" "${cli}" %*\r\n`,
+      { mode: OWNER_READ_WRITE },
+    );
+    return binDir;
+  }
   writeExecutable(
     join(binDir, 'probe'),
     `#!/bin/sh
@@ -58,6 +105,10 @@ ELECTRON_RUN_AS_NODE=1 PROBE_DATA_DIR=${shellQuote(dataDir)} exec ${shellQuote(n
 `,
   );
   return binDir;
+}
+
+function powershellQuote(value: string) {
+  return `'${value.replaceAll("'", "''")}'`;
 }
 
 /** The desktop shell passes PROBE_CLI. From source, the CLI is in the parent folder. */

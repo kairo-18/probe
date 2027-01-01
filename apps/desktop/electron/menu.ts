@@ -12,6 +12,14 @@ export function setApplicationMenu(checkForUpdates: () => void): void {
         submenu: [{ role: 'togglefullscreen' }, ...(app.isPackaged ? [] : developerItems)],
       },
       { role: 'windowMenu' },
+      ...(isMac
+        ? []
+        : [
+            {
+              role: 'help' as const,
+              submenu: [{ label: 'Check for Updates…', click: checkForUpdates }],
+            },
+          ]),
     ]),
   );
 }

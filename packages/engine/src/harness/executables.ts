@@ -1,22 +1,40 @@
 import { accessSync, constants, statSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { delimiter, extname, isAbsolute, join } from 'node:path';
 import type { FixAgentInfo, Settings } from '@probe/contract';
 
+const DEFAULT_WIN_EXTENSIONS = ['.exe', '.cmd', '.bat', '.com'];
+
 /** Finds a program by absolute path, or by name on PATH. */
-export function findExecutable(nameOrPath: string) {
-  return executableCandidates(nameOrPath).find(isExecutable) ?? null;
+export function findExecutable(nameOrPath: string, platform: NodeJS.Platform = process.platform) {
+  return executableCandidates(nameOrPath, platform).find((candidate) => isExecutable(candidate, platform)) ?? null;
 }
 
-function executableCandidates(nameOrPath: string) {
-  if (isAbsolute(nameOrPath)) return [nameOrPath];
-  const searchDirs = (process.env.PATH || '').split(':').filter(isAbsolute);
-  return searchDirs.map((dir) => join(dir, nameOrPath));
+function executableCandidates(nameOrPath: string, platform: NodeJS.Platform) {
+  const bases = isAbsolute(nameOrPath)
+    ? [nameOrPath]
+    : (process.env.PATH || '')
+        .split(delimiter)
+        .filter(isAbsolute)
+        .map((dir) => join(dir, nameOrPath));
+  if (platform !== 'win32') return bases;
+  const extensions = windowsExtensions();
+  return bases.flatMap((base) =>
+    extname(base) ? [base] : [base, ...extensions.map((extension) => base + extension)],
+  );
 }
 
-function isExecutable(path: string) {
+function windowsExtensions() {
+  const raw = (process.env.PATHEXT || '')
+    .split(';')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter((entry) => entry.startsWith('.'));
+  return raw.length ? raw : DEFAULT_WIN_EXTENSIONS;
+}
+
+function isExecutable(filePath: string, platform: NodeJS.Platform) {
   try {
-    accessSync(path, constants.X_OK);
-    return statSync(path).isFile();
+    accessSync(filePath, platform === 'win32' ? constants.R_OK : constants.X_OK);
+    return statSync(filePath).isFile();
   } catch {
     return false;
   }

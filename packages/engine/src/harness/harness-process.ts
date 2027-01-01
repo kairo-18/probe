@@ -1,11 +1,12 @@
 import { type ChildProcessWithoutNullStreams, execFile, spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { terminateProcessGroup } from '../shared/terminate-process.ts';
 
 const STARTUP_TIMEOUT_MS = 25_000;
+const WINDOWS_BATCH = /\.(cmd|bat)$/i;
 
 export interface HarnessProcess {
   child: ChildProcessWithoutNullStreams;
@@ -33,7 +34,14 @@ export function createWorkDir(prefix: string) {
 
 export function startHarnessProcess(options: HarnessProcessOptions): HarnessProcess {
   const { path, args, workDir, env, signal } = options;
-  const child = spawn(path, args, { cwd: workDir, detached: true, env: { ...harnessEnvironment(path), ...env } });
+  const isWindows = process.platform === 'win32';
+  const child = spawn(path, args, {
+    cwd: workDir,
+    detached: !isWindows,
+    shell: isWindows && WINDOWS_BATCH.test(path),
+    windowsHide: true,
+    env: { ...harnessEnvironment(path), ...env },
+  });
   child.stderr.resume();
   child.stdin.on('error', () => {});
   child.stdout.setEncoding('utf8');
@@ -69,11 +77,14 @@ export interface CommandOptions {
 
 /** Runs a harness command that prints something and exits. */
 export async function readHarnessOutput(path: string, args: string[], options: CommandOptions) {
+  const isWindows = process.platform === 'win32';
   const { stdout } = await promisify(execFile)(path, args, {
     cwd: options.workDir,
     env: harnessEnvironment(path),
     timeout: options.timeoutMs,
     signal: options.signal,
+    shell: isWindows && WINDOWS_BATCH.test(path),
+    windowsHide: true,
   });
   return stdout;
 }
@@ -81,8 +92,8 @@ export async function readHarnessOutput(path: string, args: string[], options: C
 /** Only what a harness needs. Provider API keys in the user's environment must not reach it. */
 function harnessEnvironment(path: string): NodeJS.ProcessEnv {
   const { HOME, PATH, LANG, TMPDIR, XDG_DATA_HOME, USER, LOGNAME, CODEX_HOME, CLAUDE_CONFIG_DIR } = process.env;
-  const searchPath = [dirname(path), PATH].filter(Boolean).join(':');
-  return {
+  const searchPath = [dirname(path), PATH].filter(Boolean).join(delimiter);
+  const common: NodeJS.ProcessEnv = {
     HOME,
     PATH: searchPath,
     LANG,
@@ -92,5 +103,21 @@ function harnessEnvironment(path: string): NodeJS.ProcessEnv {
     LOGNAME,
     CODEX_HOME,
     CLAUDE_CONFIG_DIR,
+  };
+  if (process.platform !== 'win32') return common;
+  const { USERPROFILE, APPDATA, LOCALAPPDATA, SYSTEMROOT, COMSPEC, PATHEXT, TEMP, TMP, PROGRAMFILES, PROGRAMDATA } =
+    process.env;
+  return {
+    ...common,
+    USERPROFILE,
+    APPDATA,
+    LOCALAPPDATA,
+    SYSTEMROOT,
+    COMSPEC,
+    PATHEXT,
+    TEMP,
+    TMP,
+    PROGRAMFILES,
+    PROGRAMDATA,
   };
 }

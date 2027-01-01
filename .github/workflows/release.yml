@@ -18,6 +18,8 @@ jobs:
     environment: release
     permissions:
       contents: write
+    outputs:
+      channel: ${{ steps.tag.outputs.channel }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,13 +29,16 @@ jobs:
           node-version: 24
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - name: Validate release tag
+        id: tag
         run: |
           version=$(node -p "require('./apps/desktop/package.json').version")
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           if [[ "$GITHUB_REF_NAME" == "v$version" ]]; then
             echo "CHANNEL=latest" >> "$GITHUB_ENV"
+            echo "channel=latest" >> "$GITHUB_OUTPUT"
           elif [[ "${GITHUB_REF_NAME%-beta.*}" == "v$version" && "${GITHUB_REF_NAME#v"$version"-beta.}" =~ ^[1-9][0-9]*$ ]]; then
             echo "CHANNEL=beta" >> "$GITHUB_ENV"
+            echo "channel=beta" >> "$GITHUB_OUTPUT"
           else
             echo "::error::Expected v$version or v$version-beta.N"
             exit 1
@@ -74,14 +79,74 @@ jobs:
               abort name unless File.size?(name + ".blockmap") && Digest::SHA512.file(name).base64digest == file.fetch("sha512")
             end
           ' "$CHANNEL-mac.yml"
-      - name: Publish verified release
+      - name: Create draft release with macOS assets
         working-directory: apps/desktop/release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [[ "$CHANNEL" == beta ]]; then
-            set -- --prerelease --latest=false --title "Probe Preview $GITHUB_REF_NAME — updater test only"
+            set -- --prerelease --title "Probe Preview $GITHUB_REF_NAME — updater test only"
           else
-            set -- --latest --title "Probe $GITHUB_REF_NAME"
+            set -- --title "Probe $GITHUB_REF_NAME"
           fi
-          gh release create "$GITHUB_REF_NAME" --verify-tag "$@" --notes "Self-signed macOS build. Apple has not notarized this app and Gatekeeper may block first launch. Choose the arm64 DMG for Apple silicon or x64 DMG for Intel." *.dmg *.zip *.blockmap "$CHANNEL-mac.yml"
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag "$@" --notes "macOS builds are self-signed (not notarized), so Gatekeeper may block first launch. Choose arm64 DMG for Apple silicon or x64 DMG for Intel. Windows installer is unsigned, so SmartScreen may warn on first run. Electron app testing and Android preview are macOS-only." *.dmg *.zip *.blockmap "$CHANNEL-mac.yml"
+
+  win:
+    needs: mac
+    runs-on: windows-latest
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: write
+    env:
+      CHANNEL: ${{ needs.mac.outputs.channel }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm --filter @probe/desktop test
+      - name: Build Windows installer
+        shell: bash
+        run: |
+          if [[ "$CHANNEL" == beta ]]; then
+            pnpm --filter @probe/desktop package:win -c.productName=ProbePreview -c.appId=dev.probe.preview -c.extraMetadata.name=probe-preview -c.extraMetadata.productName=ProbePreview -c.extraMetadata.version="${GITHUB_REF_NAME#v}" -c.publish.channel=beta
+          else
+            pnpm --filter @probe/desktop package:win
+          fi
+      - name: Verify installer and update metadata
+        working-directory: apps/desktop/release
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const crypto = require("node:crypto");
+            const expectedVersion = process.env.GITHUB_REF_NAME.replace(/^v/, "");
+            const meta = fs.readFileSync(`${process.env.CHANNEL}.yml`, "utf8");
+            const version = /^version:\s*(.+)$/m.exec(meta)?.[1]?.trim();
+            const file = /^path:\s*(.+)$/m.exec(meta)?.[1]?.trim();
+            const sha512 = /^sha512:\s*(.+)$/m.exec(meta)?.[1]?.trim();
+            if (version !== expectedVersion) throw Error(`Version mismatch: ${version} !== ${expectedVersion}`);
+            if (!file || !file.endsWith(".exe") || !fs.existsSync(file)) throw Error(`Missing installer: ${file}`);
+            if (!fs.existsSync(`${file}.blockmap`)) throw Error(`Missing blockmap for ${file}`);
+            const digest = crypto.createHash("sha512").update(fs.readFileSync(file)).digest("base64");
+            if (digest !== sha512) throw Error(`SHA-512 mismatch for ${file}`);
+          '
+      - name: Upload Windows assets and publish release
+        working-directory: apps/desktop/release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$GITHUB_REF_NAME" *.exe *.blockmap "$CHANNEL.yml"
+          if [[ "$CHANNEL" == beta ]]; then
+            gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease --latest=false
+          else
+            gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          fi
