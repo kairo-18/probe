@@ -49,6 +49,14 @@ export function LaunchPanel({ formState, input, model, plan, testers, targetName
           {targetName.trim() && targetName + ' · '}Up to {maxMinutes} min
         </span>
       </div>
+      <section aria-label="What happens next" style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>
+        <b style={{ fontWeight: 600 }}>What happens next</b>
+        <ol style={{ margin: '6px 0 0', paddingLeft: 18, color: 'var(--tx2)' }}>
+          <li>Configure testers and launch.</li>
+          <li>Watch their live testing.</li>
+          <li>Review findings, coverage map and recordings.</li>
+        </ol>
+      </section>
       <div
         style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}
       >
@@ -136,7 +144,13 @@ export function LaunchPanel({ formState, input, model, plan, testers, targetName
             {problem.message}
           </div>
         )}
-        <button className="b p" type="submit" disabled={launching || !model} style={{ height: 36, flex: 'none' }}>
+        <button
+          id="launch-session"
+          className="b p"
+          type="submit"
+          disabled={launching || !model}
+          style={{ height: 36, flex: 'none' }}
+        >
           {!model
             ? loading
               ? 'Checking models…'

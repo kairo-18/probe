@@ -37,6 +37,19 @@ export function SessionFormLayout({
           <h2 style={{ margin: 0, fontSize: 26, lineHeight: 1.2, fontWeight: 600, letterSpacing: '-0.02em' }}>
             Find what breaks.
           </h2>
+          <a
+            className="b"
+            href="#launch-session"
+            style={{
+              alignSelf: 'flex-start',
+              height: 26,
+              padding: '3px 8px',
+              color: 'var(--tx2)',
+              textDecoration: 'none',
+            }}
+          >
+            Skip to launch
+          </a>
           <PlatformField />
           {children}
         </div>

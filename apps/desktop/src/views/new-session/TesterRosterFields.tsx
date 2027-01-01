@@ -97,23 +97,20 @@ export function TesterRosterFields({
     <FormSection title="Testers" field="testers" gap={10}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <button
-            type="button"
-            className="b"
-            aria-label="Fewer testers"
-            disabled={count <= 1}
-            onClick={() => setTesterCount(count - 1)}
-            style={{ width: 28, padding: 0 }}
-          >
-            <Icon name="minus" style={{ width: 13, height: 13 }} />
-          </button>
           <input
-            type="text"
-            inputMode="numeric"
+            type="number"
             className="in m"
-            aria-label="Number of testers"
+            aria-label={`Number of testers, 1 to ${MAX_TESTERS}`}
+            min={1}
+            max={MAX_TESTERS}
+            step={1}
             value={countText}
-            onChange={(event) => setCountText(event.target.value.replace(/[^\d]/g, '').slice(0, 2))}
+            onChange={(event) => {
+              const cleaned = event.target.value.replace(/[^\d]/g, '').slice(0, 2);
+              setCountText(cleaned);
+              const parsed = Number(cleaned);
+              if (cleaned && Number.isFinite(parsed) && parsed >= 1 && parsed <= MAX_TESTERS) setTesterCount(parsed);
+            }}
             onBlur={commitCount}
             onKeyDown={(event) => {
               if (event.key !== 'Enter') return;
@@ -122,17 +119,8 @@ export function TesterRosterFields({
             }}
             style={{ width: 46, height: 28, padding: '0 6px', textAlign: 'center', background: 'var(--bg)' }}
           />
-          <button
-            type="button"
-            className="b"
-            aria-label="More testers"
-            disabled={count >= MAX_TESTERS}
-            onClick={() => setTesterCount(count + 1)}
-            style={{ width: 28, padding: 0 }}
-          >
-            <Icon name="plus" style={{ width: 13, height: 13 }} />
-          </button>
         </div>
+        <span className="m" style={{ color: 'var(--tx3)' }}>1–{MAX_TESTERS}</span>
         <button
           type="button"
           className={'b' + (isExpanded ? ' on' : '')}

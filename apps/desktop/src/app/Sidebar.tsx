@@ -260,7 +260,7 @@ export function Sidebar() {
           <SlidersIcon />
           <span style={{ flex: 1 }}>Settings</span>
           <span className="m" style={{ color: 'var(--tx3)' }}>
-            ,
+            {mod},
           </span>
         </button>
       </div>

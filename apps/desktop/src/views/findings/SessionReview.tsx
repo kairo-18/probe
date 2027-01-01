@@ -9,6 +9,10 @@ export function SessionReview({ notes }: { notes: ReviewNote[] }) {
       <h3 className="h3" style={{ margin: 0 }}>
         What limited this run
       </h3>
+      <div style={{ color: 'var(--tx3)', fontSize: 12 }}>
+        Pages can be skipped when time runs out, testers focus elsewhere, or a page needs sign-in. Set up a rerun to
+        target those pages or allow more time.
+      </div>
       {notes.map((note, index) => (
         <div key={index} style={{ color: 'var(--tx2)', overflowWrap: 'anywhere' }}>
           {note.text}
