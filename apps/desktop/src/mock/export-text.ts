@@ -35,11 +35,11 @@ function toMarkdown(world: MockWorld, id: string): string {
   return `## ${finding.title}
 
 Severity: ${finding.severity}
-Status: ${finding.verification} (${finding.runsText})
+Status: ${finding.verification} (${finding.runsText})${finding.verificationNote ? '\nReplay: ' + finding.verificationNote : ''}
 Where: ${finding.path}
 
 ### Steps
-${finding.steps.map((step, index) => `${index + 1}. ${step}`).join('\n')}
+${finding.steps.map((step, index) => `${index + 1}. ${step}`).join('\n')}${finding.shorterSteps ? '\n\n### Shorter replay\n' + finding.shorterSteps.join('\n') : ''}
 
 ### Expected
 ${finding.expected}
@@ -54,18 +54,30 @@ Recording: probe://${session.id}?t=${Math.round(finding.t / 1000)}`;
 }
 
 function toExportedJson(world: MockWorld, id: string) {
-  const { title, severity, verification, path, expected, actual, steps, evidence, where } = findFinding(
-    world,
-    id,
-  ).finding;
-  return { title, severity, status: verification, path, expected, actual, steps, evidence, source: where };
+  const { finding } = findFinding(world, id);
+  const { title, severity, verification, path, expected, actual, steps, evidence, where } = finding;
+  return {
+    title,
+    severity,
+    status: verification,
+    replays: finding.replays,
+    verificationNote: finding.verificationNote,
+    path,
+    expected,
+    actual,
+    steps,
+    shorterSteps: finding.shorterSteps,
+    evidence,
+    source: where,
+  };
 }
 
 function toPlaywrightStub(world: MockWorld, id: string): string {
   const { session, finding } = findFinding(world, id);
   return `test(${JSON.stringify(finding.title)}, async ({ page }) => {
   await page.goto(${JSON.stringify(session.url + finding.path)});
-${finding.steps.map((step) => '  // ' + step).join('\n')}
+  // ${finding.verification} (${finding.runsText})
+${[...finding.steps, ...(finding.shorterSteps ? ['Shorter replay', ...finding.shorterSteps] : [])].map((step) => '  // ' + step).join('\n')}
   // Expect: ${finding.expected}
 });`;
 }

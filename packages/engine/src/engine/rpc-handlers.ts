@@ -12,7 +12,7 @@ import type { VerificationQueue } from '../findings/verification-queue.ts';
 import type { HarnessRegistry } from '../harness/harness-registry.ts';
 import { assertUrlInScope } from '../safety/network-scope.ts';
 import type { CallRpc } from '../server/http-server.ts';
-import { isElectronAddress } from '../electron/electron-address.ts';
+import { isElectronAddress } from '../shared/electron-address.ts';
 import { assertTargetReachable, findOrCreateProject, resolveTargetUrl } from '../projects/target-project.ts';
 import type { SavedSignIns } from '../sign-in/saved-sign-ins.ts';
 import type { SessionManager } from '../sessions/session-manager.ts';

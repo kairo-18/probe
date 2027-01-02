@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Finding, ReplayAction, SessionSummary } from '@probe/contract';
 import type { OpenTarget } from '../browser/browser-tab.ts';
 import { assertUrlInScope } from '../safety/network-scope.ts';
@@ -16,6 +18,7 @@ export interface VerificationQueueOptions {
   shutdown: AbortSignal;
   openTarget: OpenTarget;
   isSessionActive: (sessionId: string) => boolean;
+  readActiveSignInTokens?: (sessionId: string) => string[] | undefined;
 }
 
 export interface VerificationRequest {
@@ -89,6 +92,7 @@ export class VerificationQueue {
     const { store, signIns, shutdown, openTarget } = this.options;
     const isSaved = !otherUrl && !regression;
     const targetUrl = otherUrl || session.targetUrl;
+    let secretTokens: string[] = [];
     try {
       shutdown.throwIfAborted();
       if (!otherUrl) await this.startProjectIfNeeded(session);
@@ -97,16 +101,20 @@ export class VerificationQueue {
       const signInState = tester?.signInAs
         ? await signIns.readWorkingState(session.projectId, tester, targetUrl)
         : undefined;
+      secretTokens = await this.loadSessionTokens(session);
       return await verifyByReplay(openTarget, {
         finding,
         targetUrl,
         localOnly: store.settings.localOnly,
         instructions: session.instructions,
         blockedPaths: session.blockedPaths,
+        maskSecrets: store.settings.maskSecrets,
         signInState,
+        secretTokens,
         actions,
         longerRepro,
         regression,
+        saveScreenshot: isSaved ? (jpeg) => saveReplayScreenshot(store, session.id, jpeg) : undefined,
         onProgress: () => {
           if (isSaved) this.saveProgress(finding);
         },
@@ -114,12 +122,23 @@ export class VerificationQueue {
       });
     } catch (error) {
       if (isSaved) {
+        const mask = new SecretMask(store.settings.maskSecrets);
+        for (const token of secretTokens) mask.secretValues.add(token);
         finding.verification = shutdown.aborted ? 'Interrupted' : 'Verification error';
-        finding.verificationNote = new SecretMask().maskText(String(error)).split('\n')[0]!.slice(0, 250);
+        finding.verificationNote = mask.maskText(String(error)).split('\n')[0]!.slice(0, 250);
         this.saveProgress(finding);
       }
       throw error;
     }
+  }
+
+  /** Loads masking tokens for all saved users in the session; fails closed if masks are required and unavailable. */
+  private async loadSessionTokens(session: SessionSummary): Promise<string[]> {
+    const { store, signIns, readActiveSignInTokens } = this.options;
+    if (!store.settings.maskSecrets || !session.testers.some((tester) => tester.signInAs)) return [];
+    const activeTokens = readActiveSignInTokens?.(session.id);
+    if (activeTokens) return activeTokens;
+    return signIns.readSessionTokens(session.projectId, session.testers);
   }
 
   /** While the session is active its project already runs. */
@@ -135,10 +154,41 @@ export class VerificationQueue {
   /** The user may have triaged or sent the finding while it was replayed: keep that. */
   private saveProgress(finding: Finding) {
     const { store } = this.options;
-    const { verification, verificationNote, replays, runsText, verifiedAt, checkedAt, repro } = finding;
+    const {
+      verification,
+      verificationNote,
+      replays,
+      runsText,
+      verifiedAt,
+      checkedAt,
+      repro,
+      replayScreenshot,
+      shorterSteps,
+    } = finding;
     const saved = store.updateFinding(finding.id, (current) => {
-      Object.assign(current, { verification, verificationNote, replays, runsText, verifiedAt, checkedAt, repro });
+      Object.assign(current, {
+        verification,
+        verificationNote,
+        replays,
+        runsText,
+        verifiedAt,
+        checkedAt,
+        repro,
+        replayScreenshot,
+        shorterSteps,
+      });
     });
     Object.assign(finding, saved);
+  }
+}
+
+function saveReplayScreenshot(store: Store, sessionId: string, jpeg: Buffer) {
+  const file = crypto.randomUUID() + '.jpg';
+  try {
+    writeFileSync(join(store.sessionFolder(sessionId), file), jpeg, { flag: 'wx', mode: 0o600 });
+    return file;
+  } catch {
+    // A missing screenshot must not hide the blocked step.
+    return undefined;
   }
 }

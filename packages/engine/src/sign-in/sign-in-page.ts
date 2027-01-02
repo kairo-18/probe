@@ -1,5 +1,5 @@
 import type { Page } from 'playwright-core';
-import { pagePath } from '../exploration/page-identity.ts';
+import { pagePath } from '../shared/page-identity.ts';
 
 const SIGN_IN_PATH = /\/(?:log-?in|sign-?in|sso|auth)\/?$/i;
 

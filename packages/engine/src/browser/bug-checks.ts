@@ -1,5 +1,6 @@
 import type { Locator as PageElement, Page } from 'playwright-core';
 import type { BugCheck } from '@probe/contract';
+import { hasBrokenImage } from './broken-images.ts';
 import { findCoveringElement, locate, scrollsSideways } from './elements.ts';
 import type { ActivityLogs } from './page-activity.ts';
 
@@ -21,6 +22,8 @@ export async function isCheckTrue(page: Page, check: BugCheck, logs: ActivityLog
       return isPageBlank(page);
     case 'horizontalOverflow':
       return scrollsSideways(page);
+    case 'brokenImage':
+      return hasBrokenImage(page, check);
     case 'consoleError':
       return logs.console.some((entry) => entry.level === 'error' && entry.message.includes(check.includes));
     case 'requestCount':

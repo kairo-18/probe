@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { openTab } from '../src/browser/browser-tab.ts';
 import { launchBrowser } from '../src/browser/launch-browser.ts';
-import { pagePath, routeKey } from '../src/exploration/page-identity.ts';
+import { pagePath, routeKey } from '../src/shared/page-identity.ts';
 import { compactSnapshot } from '../src/tester/tools/compact-snapshot.ts';
 import { prepareToolCall } from '../src/tester/tools/prepare-tool-call.ts';
 import { setup } from './helpers.ts';

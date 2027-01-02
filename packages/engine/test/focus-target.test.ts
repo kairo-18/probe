@@ -140,14 +140,23 @@ async function verifyKeyboardBug(t: TestContext, { until, later }: { until: stri
     await call('finish');
   });
   const session = await done((await rpc('session.launch', { ...input, target: { mode: 'url', url } })).id);
-  return session.findings[0]!;
+  const finding = session.findings[0]!;
+  if (later) {
+    later = '';
+    const again = await rpc('finding.verify', { id: finding.id });
+    assert.equal(again.verification, 'Verified');
+    assert.equal(again.replayScreenshot, undefined);
+    assert.equal((await rpc('session.get', { id: session.id })).findings[0]!.replayScreenshot, undefined);
+  }
+  return finding;
 }
 
 test('a replay fails when it does not reach the control that the tester reached', async (t) => {
   // The effect shows on "One" already, so only the focus tells that this is another page.
   const later = `<button onfocus="out.textContent = 'stuck'">One</button><button>Renamed</button>`;
   const changed = await verifyKeyboardBug(t, { until: 'two', later });
-  assert.equal(changed.verification, 'Not verified');
+  assert.equal(changed.verification, 'Replay blocked');
+  assert.ok(changed.replayScreenshot?.endsWith('.jpg'));
   assert.match(changed.verificationNote ?? '', /Step \d of \d, press.*Focus did not reach "Two"/);
 
   const unchanged = await verifyKeyboardBug(t, { until: 'two', later: '' });

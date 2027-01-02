@@ -1,0 +1,7 @@
+app,variant,version,run,verified,other,distinct_bugs,first_bug_seconds,wall_seconds,input_tokens,output_tokens,steps
+Skerry,buggy,before-98267fa,1,4,0,4,40.6,365,4558819,48996,394
+Skerry,clean,before-98267fa,1,1,0,0,,305,4218233,44280,383
+Skerry,buggy,after-fixes,1,4,1,4,45.5,400,4465016,47844,394
+Skerry,clean,after-fixes,1,1,0,0,,306,4474087,41501,347
+Toolshop,buggy,after-fixes,1,18,3,17,10.545,327.2,5357069,64067,385
+Toolshop,clean,after-fixes,1,0,5,0,,302.7,5064769,53857,407

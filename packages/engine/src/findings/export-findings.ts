@@ -1,6 +1,6 @@
 import { basename, join } from 'node:path';
 import type { ExportFormat, Finding, SessionSummary } from '@probe/contract';
-import { isElectronAddress, toAppPath } from '../electron/electron-address.ts';
+import { isElectronAddress, toAppPath } from '../shared/electron-address.ts';
 import { wrapUntrusted } from '../safety/untrusted-content.ts';
 
 type FindSession = (sessionId: string) => SessionSummary;
@@ -38,13 +38,17 @@ function buildSingleFixPrompt(finding: Finding, session: SessionSummary) {
 }
 
 function toExportedJson(finding: Finding) {
-  const { title, severity, verification, path, signInAs, expected, actual, steps, evidence, where } = finding;
+  const { title, severity, verification, path, viewport, signInAs, expected, actual, steps, evidence, where } = finding;
   return {
     title,
     severity,
     status: verification,
+    replays: finding.replays,
+    verificationNote: finding.verificationNote,
+    shorterSteps: finding.shorterSteps,
     ...(finding.android ? { android: finding.android } : {}),
     path,
+    viewport,
     signedInAs: signInAs,
     expected,
     actual,
@@ -57,14 +61,16 @@ function toExportedJson(finding: Finding) {
 export function toMarkdown(finding: Finding) {
   const location = finding.where ? `${finding.path} (${finding.where})` : finding.path;
   const steps = finding.steps.map((step, index) => `${index + 1}. ${escapeMarkdown(step)}`);
+  const viewportLine =
+    finding.android || !finding.viewport ? '' : `\nViewport: ${finding.viewport.w} × ${finding.viewport.h}`;
   return `## ${escapeMarkdown(finding.title)}
 
 Severity: ${finding.severity}
-Status: ${finding.verification} (${finding.runsText})
-Where: ${escapeMarkdown(location)}${finding.signInAs ? '\nSigned in as: ' + escapeMarkdown(finding.signInAs) : ''}
+Status: ${finding.verification} (${finding.runsText})${finding.verificationNote ? '\nReplay: ' + escapeMarkdown(finding.verificationNote) : ''}
+Where: ${escapeMarkdown(location)}${viewportLine}${finding.signInAs ? '\nSigned in as: ' + escapeMarkdown(finding.signInAs) : ''}
 
 ### Steps
-${steps.join('\n')}
+${steps.join('\n')}${finding.shorterSteps ? '\n\n### Shorter replay\n' + finding.shorterSteps.map((line, index) => `${index + 1}. ${escapeMarkdown(line)}`).join('\n') : ''}
 
 ### Expected
 ${escapeMarkdown(finding.expected)}
@@ -95,7 +101,9 @@ function toPlaywrightStubs(findings: Finding[], findSession: FindSession) {
 }
 
 function toPlaywrightStub(finding: Finding, targetUrl: string) {
-  const stepComments = finding.steps.map((step) => '  // ' + step.replace(/[\r\n\u2028\u2029]/g, ' '));
+  const lines = [finding.verification + ' (' + finding.runsText + ')', ...finding.steps];
+  if (finding.shorterSteps) lines.push('Shorter replay', ...finding.shorterSteps);
+  const stepComments = lines.map((step) => '  // ' + step.replace(/[\r\n\u2028\u2029]/g, ' '));
   if (isElectronAddress(targetUrl))
     return `test(${JSON.stringify(finding.title)}, async () => {
   const app = await _electron.launch(${describeLaunch(toAppPath(targetUrl))});
@@ -103,8 +111,11 @@ function toPlaywrightStub(finding: Finding, targetUrl: string) {
 ${stepComments.join('\n')}
   await app.close();
 });`;
+  const viewportLine = finding.viewport
+    ? `  await page.setViewportSize({ width: ${finding.viewport.w}, height: ${finding.viewport.h} });\n`
+    : '';
   return `test(${JSON.stringify(finding.title)}, async ({ page }) => {
-  await page.goto(${JSON.stringify(targetUrl)});
+${viewportLine}  await page.goto(${JSON.stringify(targetUrl)});
 ${stepComments.join('\n')}
 });`;
 }

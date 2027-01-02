@@ -2,7 +2,7 @@ import type { BrowserContext, Page } from 'playwright-core';
 import { type BrowserState, keepStateOfSite, readBrowserState } from '../browser/browser-state.ts';
 import type { VisibleBrowser } from '../browser/visible-browser.ts';
 import { isSignInPage } from './sign-in-page.ts';
-import { pagePath } from '../exploration/page-identity.ts';
+import { pagePath } from '../shared/page-identity.ts';
 
 /** What is saved of a signed-in browser. */
 export interface SignIn {

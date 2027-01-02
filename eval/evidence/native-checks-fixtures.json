@@ -1,0 +1,126 @@
+{
+  "iterations": 10,
+  "results": [
+    {
+      "phase": "consoleErrorFilter",
+      "fixture": "mixed-5-entries",
+      "expectPositive": true,
+      "iterations": 10,
+      "medianMs": 0.01,
+      "p95Ms": 0.37,
+      "hits": 10,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "phase": "consoleErrorFilter",
+      "fixture": "clean-only-4-entries",
+      "expectPositive": false,
+      "iterations": 10,
+      "medianMs": 0,
+      "p95Ms": 0,
+      "hits": 0,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "phase": "brokenImage",
+      "fixture": "/img-clean",
+      "expectPositive": false,
+      "iterations": 10,
+      "medianMs": 0.66,
+      "p95Ms": 9.16,
+      "hits": 0,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "phase": "brokenImage",
+      "fixture": "/img-broken",
+      "expectPositive": true,
+      "iterations": 10,
+      "medianMs": 0.91,
+      "p95Ms": 8.64,
+      "hits": 10,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "phase": "horizontalOverflow",
+      "fixture": "/overflow-clean",
+      "expectPositive": false,
+      "iterations": 10,
+      "medianMs": 0.29,
+      "p95Ms": 1.58,
+      "hits": 0,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "phase": "horizontalOverflow",
+      "fixture": "/overflow-real",
+      "expectPositive": true,
+      "iterations": 10,
+      "medianMs": 0.29,
+      "p95Ms": 1.37,
+      "hits": 10,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "phase": "obstructedControls",
+      "fixture": "/obstruct-clean",
+      "expectPositive": false,
+      "iterations": 10,
+      "medianMs": 1.39,
+      "p95Ms": 3.83,
+      "hits": 0,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "phase": "obstructedControls",
+      "fixture": "/obstruct-real",
+      "expectPositive": true,
+      "iterations": 10,
+      "medianMs": 16.74,
+      "p95Ms": 19.23,
+      "hits": 10,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "phase": "breakpointProbe",
+      "fixture": "/bp-clean",
+      "expectPositive": false,
+      "iterations": 5,
+      "medianMs": 250.1,
+      "p95Ms": 259.18,
+      "hits": 0,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "phase": "breakpointProbe",
+      "fixture": "/bp-overflow",
+      "expectPositive": true,
+      "iterations": 5,
+      "medianMs": 149.13,
+      "p95Ms": 167.43,
+      "hits": 5,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "phase": "breakpointProbe",
+      "fixture": "/bp-obstructed",
+      "expectPositive": true,
+      "iterations": 5,
+      "medianMs": 149.17,
+      "p95Ms": 151.4,
+      "hits": 5,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    }
+  ]
+}

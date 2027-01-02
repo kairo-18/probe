@@ -9,6 +9,27 @@ export function locate(page: Page, locator: Locator): PageElement {
   return locator.nth === undefined ? matches : matches.nth(locator.nth);
 }
 
+/** Narrows duplicate role+name matches by non-positional CSS when available; preserves ambiguity otherwise. */
+export function narrowReplayTarget(page: Page, named: PageElement, target: Locator, count: number): PageElement {
+  // A stale CSS path alone may now point at a different action. Only use it to narrow exact matches.
+  if (
+    target.role &&
+    target.name &&
+    target.css &&
+    !target.css.includes(':nth-') &&
+    target.nth === undefined &&
+    count > 1
+  )
+    return named.and(locate(page, { css: target.css }));
+  return named;
+}
+
+/** Resolves a replay target using the same CSS narrowing rule as replay action selection. */
+export async function locateReplayTarget(page: Page, target: Locator): Promise<PageElement> {
+  const named = locate(page, target);
+  return narrowReplayTarget(page, named, target, await named.count());
+}
+
 function locateByRole(page: Page, locator: Locator) {
   return page.getByRole(locator.role as AriaRole, { name: locator.name, exact: locator.exact ?? true });
 }

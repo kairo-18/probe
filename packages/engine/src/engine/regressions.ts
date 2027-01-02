@@ -1,7 +1,7 @@
 import type { Finding, Regression } from '@probe/contract';
 import { cleanText } from '../android/inputs.ts';
 import { SecretMask } from '../safety/secret-mask.ts';
-import { isElectronAddress } from '../electron/electron-address.ts';
+import { isElectronAddress } from '../shared/electron-address.ts';
 import type { Store } from '../storage/store.ts';
 import type { RpcServices } from './rpc-handlers.ts';
 

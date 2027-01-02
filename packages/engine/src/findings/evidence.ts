@@ -33,9 +33,16 @@ function describeCheck(check: BugCheck, network: NetworkEntry[]): string[] {
       return ['nothing is rendered on the page'];
     case 'horizontalOverflow':
       return ['page is wider than the screen'];
+    case 'brokenImage':
+      return [describeBrokenImage(check)];
     case 'consoleError':
       return [];
   }
+}
+
+function describeBrokenImage({ target, srcIncludes }: Extract<BugCheck, { type: 'brokenImage' }>) {
+  const subject = target ? describeElement(target) : 'visible image';
+  return srcIncludes ? `${subject} matching "${srcIncludes}" failed to load` : `${subject} failed to load`;
 }
 
 function describeRequests({ method, path }: { method: string; path: string }, network: NetworkEntry[]) {

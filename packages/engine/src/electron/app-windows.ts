@@ -1,6 +1,6 @@
 import type { Page } from 'playwright-core';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { isAppPage } from '../exploration/page-identity.ts';
+import { isAppPage } from '../shared/page-identity.ts';
 import { activateApp, isWindowShown, resizeWindow } from './app-guard.ts';
 import type { RunningApp } from './running-app.ts';
 

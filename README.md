@@ -23,7 +23,7 @@ pnpm probe run http://localhost:3000 --model pi:openai-codex/gpt-6-luna --tester
 pnpm probe run --electron ~/code/my-app --instructions "Try everything"   # a built Electron project, or a packaged .app
 pnpm probe sign-in http://localhost:3000   # for an app behind a login; add --as Admin here and to "probe run" to name the user
 pnpm probe findings
-pnpm probe verify F1        # exits 0 for no reproduction, 1 for any reproduction, 2 for an error or interruption
+pnpm probe verify F1        # exits 0 for no reproduction, 1 for any reproduction, 2 for a blocked, inconclusive or interrupted check or an error
 ```
 
 ## Android apps, preview

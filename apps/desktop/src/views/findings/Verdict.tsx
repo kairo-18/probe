@@ -11,7 +11,7 @@ export function VerdictNote({ finding }: { finding: Finding }) {
         did not show.{!finding.android && ' Save a regression check under More to notice if it returns.'}
       </div>
     );
-  if (verification === 'Not verified' && wasVerified)
+  if (['Not verified', 'Replay blocked', 'Intermittent'].includes(verification) && wasVerified)
     return (
       <div className="callout" style={{ borderColor: 'var(--warn)' }}>
         <b style={{ fontWeight: 600 }}>This does not show a fix.</b>{' '}

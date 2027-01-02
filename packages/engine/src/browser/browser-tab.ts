@@ -1,6 +1,8 @@
 import type { Browser, Locator as PageElement, Page } from 'playwright-core';
-import type { ReplayAction } from '@probe/contract';
+import type { Locator, ReplayAction } from '@probe/contract';
 import { assertUrlInScope, isPrivateAddress, resolveScopedUrl } from '../safety/network-scope.ts';
+import { pagePath, routeKey } from '../shared/page-identity.ts';
+import { locate, narrowReplayTarget } from './elements.ts';
 import { SecretMask } from '../safety/secret-mask.ts';
 import { type BrowserState, findTokens } from './browser-state.ts';
 import { type ActivityListeners, type ActivityLogs, PageActivity } from './page-activity.ts';
@@ -9,6 +11,9 @@ import { isRepeatedKey, type KeyPresses, pressRepeatedly } from './repeated-key.
 import { ScopeGuard } from './scope-guard.ts';
 
 const LARGEST_TOUCH_WIDTH = 768;
+const ACTION_TIMEOUT_MS = 2000;
+const LEGACY_REPLAY_TIMEOUT_MS = 5000;
+const MAX_REPLAY_TIMEOUT_MS = 8000;
 
 export interface OpenTabOptions extends ActivityListeners {
   targetUrl: string;
@@ -25,6 +30,8 @@ export interface OpenTabOptions extends ActivityListeners {
   secretTokens?: string[];
   /** Repeats recorded actions, so it waits longer for what is known to have been there. */
   isReplay?: boolean;
+  /** Blocks destructive paths on every navigation, redirect hop, and subrequest. */
+  blockDestructive?: boolean;
   /** A value is about to be typed into a password field, or is a card number. */
   onSecretTyped?: (secret: string) => void;
 }
@@ -65,7 +72,7 @@ export async function openTab(browser: Browser, options: OpenTabOptions): Promis
   const mask = new SecretMask(options.maskSecrets ?? true, options.onSecretTyped);
   const ownTokens = options.signInState ? findTokens(options.signInState) : [];
   for (const token of [...ownTokens, ...(options.secretTokens ?? [])]) mask.secretValues.add(token);
-  const scopeGuard = new ScopeGuard(origin, localOnly, options.blockedPaths, blockPrivate);
+  const scopeGuard = new ScopeGuard(origin, localOnly, options.blockedPaths, blockPrivate, options.blockDestructive);
   await scopeGuard.install(context, page);
   const activity = new PageActivity(mask, options, options.saveBodies ?? false);
   activity.watch(page);
@@ -91,11 +98,48 @@ export async function openTab(browser: Browser, options: OpenTabOptions): Promis
     logs: activity.logs,
     assertAllowed: (action, element) => assertActionAllowed(actionContext, action, element),
     act: async (action, knownElement, afterEachPress) => {
+      if (options.isReplay && 'target' in action && action.target) {
+        // Leave room for Playwright's next hit test after a transient cover clears, without delaying a ready click.
+        const gap = action.readyWithinMs ?? LEGACY_REPLAY_TIMEOUT_MS;
+        const margin = action.do === 'click' && gap > ACTION_TIMEOUT_MS ? 1200 : 0;
+        const timeout = Math.max(ACTION_TIMEOUT_MS, Math.min(MAX_REPLAY_TIMEOUT_MS, gap + margin));
+        const deadline = Date.now() + timeout;
+        const element = await replayControl(page, action.target, action.fromRoute, deadline);
+        page.setDefaultTimeout(Math.max(1, deadline - Date.now()));
+        try {
+          return await actAndSettle({ context: actionContext, activity, scopeGuard }, action, element, afterEachPress);
+        } finally {
+          page.setDefaultTimeout(ACTION_TIMEOUT_MS);
+        }
+      }
       const element = knownElement ?? (await findActionElement(page, action));
       return actAndSettle({ context: actionContext, activity, scopeGuard }, action, element, afterEachPress);
     },
     close: () => context.close().catch(() => {}),
   };
+}
+
+/** No action was dispatched. An earlier setup step may be missing from this reproduction. */
+export class MissingReplayControl extends Error {}
+
+/** Wait for the recorded route and control, never dispatch a second action after a timeout. */
+async function replayControl(page: Page, target: Locator, route: string | undefined, deadline: number) {
+  if (route && routeKey(pagePath(page.url())) !== route)
+    await page.waitForURL((url) => routeKey(pagePath(url.href)) === route, {
+      timeout: Math.max(1, deadline - Date.now()),
+      waitUntil: 'commit',
+    });
+  const named = locate(page, target);
+  let count = await named.count();
+  if (!count) {
+    try {
+      await named.first().waitFor({ state: 'attached', timeout: Math.max(1, deadline - Date.now()) });
+      count = await named.count();
+    } catch (error) {
+      throw new MissingReplayControl('Expected control missing', { cause: error });
+    }
+  }
+  return narrowReplayTarget(page, named, target, count);
 }
 
 export interface TabParts {
@@ -136,7 +180,7 @@ async function createContext(browser: Browser, { viewport, signInState }: OpenTa
     acceptDownloads: false,
     storageState: signInState,
   });
-  context.setDefaultTimeout(2000);
+  context.setDefaultTimeout(ACTION_TIMEOUT_MS);
   context.setDefaultNavigationTimeout(9000);
   return context;
 }

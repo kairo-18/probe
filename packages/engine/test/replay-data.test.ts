@@ -2,6 +2,8 @@ import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
+import type { Tester } from '@probe/contract';
+import { accountIdOf, renameAccount, isGeneratedAddress } from '../src/shared/made-up-account.ts';
 import { setup } from './helpers.ts';
 
 /** An app that keeps what is sent to it: an address signs up once, and every order stays in the list. */
@@ -98,7 +100,11 @@ test('a bug behind a sign-up replays with a new account each time, among the dat
     await call('finish');
   });
   const target = { mode: 'url', url: app.url } as const;
-  const { id } = await rpc('session.launch', { ...input, target, instructions: 'Sign up and order something' });
+  const { id } = await rpc('session.launch', {
+    ...input,
+    target,
+    instructions: 'Try checkout and account flows, then order something',
+  });
   const session = await done(id);
   assert.equal(session.endReason, 'completed', JSON.stringify(session.testers));
   for (const finding of session.findings)
@@ -177,4 +183,27 @@ test('a repro that left out the sign-up gets it back, with a new account in each
   assert.equal(finding.repro.reportedFrom, 3);
   assert.equal(new Set(app.emails).size, 4); // the tester and three replays
   assert.equal(app.refusals, 0);
+});
+
+test('only the generated disposable email and its aliases follow the new identity', () => {
+  const tester = { id: 'deadbeef-1234' } as Tester;
+  const marker = accountIdOf(tester, 'Try account flows')!;
+  assert.equal(marker, 'probedeadbeef');
+  assert.equal(accountIdOf({ ...tester, signInAs: 'member' }, 'Register'), undefined);
+  assert.equal(accountIdOf(tester, 'Sign up using owner@example.com'), undefined);
+  assert.equal(accountIdOf(tester, 'Review existing accounts'), undefined);
+  const address = marker + '+2@example.com';
+  assert.ok(isGeneratedAddress(address, marker));
+  for (const value of ['shopper@example.com', 'other' + address, marker + '@example.com.invalid', 'deadbeef', marker]) {
+    assert.equal(isGeneratedAddress(value, marker), false);
+    assert.equal(renameAccount({ value }, marker, 'badc0ffe').value, value);
+  }
+  const original = { value: address, text: 'User ' + address, path: '/user/' + address, notes: 'other' + address };
+  const renewed = renameAccount(original, marker, 'badc0ffe');
+  assert.deepEqual(renewed, {
+    ...original,
+    value: 'probebadc0ffe+2@example.com',
+    text: 'User probebadc0ffe+2@example.com',
+  });
+  assert.equal(original.value, address);
 });

@@ -1,5 +1,5 @@
 import type { SessionSummary, Strategy, Tester } from '@probe/contract';
-import { isElectronAddress } from '../electron/electron-address.ts';
+import { isElectronAddress } from '../shared/electron-address.ts';
 import { DEFAULT_STRATEGY_ROLES } from '../sessions/launch-plan.ts';
 import { accountIdOf } from '../shared/made-up-account.ts';
 
@@ -10,7 +10,8 @@ const STRATEGY_TACTICS: Record<Strategy, string> = {
   functional: 'Complete the main task, then test validation, repeat submissions and state after Back.',
   'edge-cases':
     'Test related fields, invalid combinations and boundaries just beyond stated limits. Try rapid double clicks.',
-  responsive: 'Look for unreachable controls, clipping and overlap. Use check_layout on key controls.',
+  responsive:
+    'Look for unreachable controls, clipping, overlap, horizontal overflow, and broken visible images. Use check_layout on key controls; pass exact viewport to report_bug if Probe flags a CSS breakpoint defect.',
 };
 
 export function systemPrompt(tester: Tester, targetUrl: string) {
@@ -40,13 +41,11 @@ function describeUsers({ testers }: SessionSummary, { signInAs }: Tester) {
   return ` You are already signed in as "${signInAs}", and so is every fresh browser. Do not sign out: this sign-in is used again. Other testers are signed in as other users at the same time: ${names}. What they change can appear for you. Also check that your user can see and do what it should, and nothing that belongs to another user or role. A bug is replayed as your user, with your steps only.`;
 }
 
-const SIGN_UP = /\b(?:sign(?:s|ing)?[ -]?up|regist(?:er|ers|ering|ration)|creat(?:e|es|ing) (?:\w+ ){0,3}accounts?)\b/i;
-
 /** Testers that sign up at the same time would otherwise pick the same made-up address. */
 function describeNewAccount(tester: Tester, instructions: string) {
-  if (!SIGN_UP.test(instructions)) return '';
-  const uniqueName = `${tester.name}-${accountIdOf(tester)}`;
-  return ` If you create an account, use the name "${uniqueName}" and the email address ${uniqueName.toLowerCase()}@example.com, with a password you make up. Only you use this account. As an exception to the rule about signing in, you may sign in with it. For a further account, put +2, +3 and so on before the @. A replay starts signed out: for a bug behind the sign-in, from_step must be an open before you signed up.`;
+  const accountId = accountIdOf(tester, instructions);
+  if (!accountId) return '';
+  return ` If the task allows creating a new test account and no identity was supplied, use the email address ${accountId}@example.com exactly, with a made-up name and password. Keep the email unchanged if you need to correct another field. Only you use this account. As an exception to the rule about signing in, you may sign in with it. For a further account, put +2, +3 and so on before the @. A replay starts signed out: for a bug behind the sign-in, from_step must be an open before you signed up.`;
 }
 
 function describeCustomRole({ role, strategy }: Tester) {

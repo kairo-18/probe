@@ -1,5 +1,5 @@
 import type { ExplorationMap, Finding, MapEdge, MapNode } from '@probe/contract';
-import { routeKey } from './page-identity.ts';
+import { routeKey } from '../shared/page-identity.ts';
 
 const COLUMN_WIDTH = 180;
 const ROW_HEIGHT = 100;

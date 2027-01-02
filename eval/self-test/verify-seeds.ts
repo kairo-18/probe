@@ -5,7 +5,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import type { Finding } from '../../packages/contract/src/index.ts';
 import { VIEWPORTS } from '../../packages/contract/src/index.ts';
-import { toElectronAddress } from '../../packages/engine/src/electron/electron-address.ts';
+import { toElectronAddress } from '../../packages/engine/src/shared/electron-address.ts';
 import { ElectronApps } from '../../packages/engine/src/electron/electron-apps.ts';
 import { verifyByReplay } from '../../packages/engine/src/findings/replay-verification.ts';
 import { buildVariants } from './variants.ts';

@@ -1,5 +1,6 @@
 import type { Browser } from 'playwright-core';
 import type { Project, SignInUser, Tester } from '@probe/contract';
+import { findTokens } from '../browser/browser-state.ts';
 import type { VisibleBrowser } from '../browser/visible-browser.ts';
 import type { ProjectServers } from '../projects/project-servers.ts';
 import type { Store } from '../storage/store.ts';
@@ -157,6 +158,24 @@ export class SavedSignIns {
       );
     if (await isStillSignedIn(await getBrowser(), signIn, store.settings.localOnly)) return signIn.state;
     throw Error(`The saved sign-in of ${userName} no longer works. Sign in again from New session.`);
+  }
+
+  /**
+   * Tokens of every saved user in a session so replays mask sibling users' secrets too.
+   * Fails closed if any session saved user's sign-in was removed or cannot be decrypted.
+   */
+  async readSessionTokens(projectId: string, testers: Tester[]): Promise<string[]> {
+    const seenUsers = new Set<string>();
+    const tokens = new Set<string>();
+    for (const tester of testers) {
+      if (!tester.signInAs) continue;
+      const key = tester.signInId ?? tester.signInAs;
+      if (seenUsers.has(key)) continue;
+      seenUsers.add(key);
+      const signIn = await this.read(projectId, tester);
+      for (const token of findTokens(signIn.state)) tokens.add(token);
+    }
+    return [...tokens];
   }
 
   private async read(projectId: string, { signInAs: userName, signInId }: Tester): Promise<SignIn> {

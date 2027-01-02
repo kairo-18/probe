@@ -1,0 +1,14 @@
+app,variant,version,run,verified,other,distinct_bugs,first_bug_seconds,wall_seconds,input_tokens,output_tokens,steps
+Skerry,buggy,baseline,1,5,0,4,114.9,453,2566608,40149,297
+Skerry,buggy,baseline,2,4,0,4,53.6,473,4339086,45537,382
+Skerry,clean,baseline,1,0,0,0,,305,3131471,37144,336
+Toolshop,buggy,baseline,1,10,2,9,23.1,302.8,2382195,49449,238
+Toolshop,buggy,baseline,2,10,3,10,20.7,305.7,5185681,78328,356
+Toolshop,buggy,baseline,3,10,5,10,21.2,302.4,5160706,72957,369
+Toolshop,clean,baseline,1,2,4,2,64,305.9,4768007,54776,388
+Skerry,buggy,updated,1,4,0,4,27.6,336,2200674,32028,245
+Skerry,buggy,updated,2,5,0,4,35,404,4529665,50112,387
+Skerry,clean,updated,1,0,0,0,,306,4461736,43748,403
+Toolshop,buggy,updated,1,16,2,16,9.653,313.2,5064410,70962,381
+Toolshop,buggy,updated,2,14,3,13,8.446,302.82,4765349,67900,380
+Toolshop,clean,updated,1,6,1,6,52.507,302.72,4663489,49657,399
