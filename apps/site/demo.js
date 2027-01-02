@@ -101,6 +101,7 @@ function guide(app) {
 }
 
 function takeControl() {
+  stage.classList.add('interactive');
   tick = tourEnd;
   schedule();
 }
@@ -117,6 +118,7 @@ toggle.onclick = () => {
   if (tick === tourEnd) {
     tick = 0;
     paused = false;
+    stage.classList.remove('interactive');
     frame.srcdoc = initialWindow;
   } else paused = !paused;
   schedule();
