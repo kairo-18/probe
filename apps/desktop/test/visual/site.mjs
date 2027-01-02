@@ -19,6 +19,8 @@ async function checkTour(width) {
   await page.route('https://api.github.com/repos/kairo-18/probe/releases/latest', (route) =>
     route.fulfill({
       json: {
+        tag_name: 'v1.2.3',
+        html_url: 'https://github.com/kairo-18/probe/releases/tag/v1.2.3',
         assets: ['-arm64.dmg', '-x64.dmg', '-x64.exe'].map((suffix) => ({
           name: 'Probe' + suffix,
           browser_download_url: 'https://example.org/Probe' + suffix,
@@ -28,8 +30,11 @@ async function checkTour(width) {
   );
   await page.goto(new URL('../../../site/index.html', import.meta.url).href);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.locator('[data-release-version]').filter({ hasText: 'v1.2.3' }).waitFor();
+  assert.match(await page.locator('[data-release-link]').getAttribute('href'), /releases\/tag\/v1\.2\.3$/);
   await page.getByRole('link', { name: 'Download Probe' }).click();
   await page.waitForURL(/download\.html$/);
+  await page.locator('[data-release-version]').filter({ hasText: 'v1.2.3' }).waitFor();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.match(await page.getByRole('link', { name: 'Apple silicon' }).getAttribute('href'), /-arm64.dmg$/);
   assert.match(await page.getByRole('link', { name: 'Intel' }).getAttribute('href'), /-x64.dmg$/);
