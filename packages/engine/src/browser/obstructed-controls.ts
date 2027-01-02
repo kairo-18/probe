@@ -223,7 +223,7 @@ function probeStoredCandidates(config: ProbeConfig): ObstructionHit[] {
     return hits;
   } finally {
     for (const [node, [left, top]] of savedAncestors)
-      if (node.isConnected) Object.assign(node, { scrollLeft: left, scrollTop: top });
+      if (node.isConnected) node.scrollTo({ left, top, behavior: 'instant' });
     window.scrollTo({ left: savedX, top: savedY, behavior: 'instant' });
   }
 }

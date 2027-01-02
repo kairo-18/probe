@@ -59,7 +59,7 @@ After addressing review feedback on commit `98267fa`, we ran a separate validati
 
 ## Method and scope
 
-Baseline commit `821e097` and the updated workspace used OpenCode Go DeepSeek V4.1 Flash, three testers, a five-minute exploration budget and three verification replays. The Toolshop baseline came from an earlier same-day campaign. The comparison was unpaired. The updated live runs preceded the final patch that preserves read-only restrictions through replay and rechecks. The fixture results below were rerun on commit `055ccbe` with that patch.
+Baseline commit `821e097` and the updated workspace used OpenCode Go DeepSeek V4.1 Flash, three testers, a five-minute exploration budget and three verification replays. The Toolshop baseline came from an earlier same-day campaign. The comparison was unpaired. The updated live runs preceded the final patch that preserves read-only restrictions through replay and rechecks. The 95 fixture observations were recorded with the review fixes in `c676bb8`.
 
 For Toolshop we used local [Practice Software Testing](https://github.com/testsmith-io/practice-software-testing/tree/ad84108) Docker variants `sprint5-with-bugs` and `sprint5`. Each run used a fresh disposable database, seeded data and cleared cache. The bug guide was blocked. Exploratory, edge-case and responsive testers exercised browsing, filters, search, sorting, cart quantities, checkout, contact and account flows on desktop and phone. The local database reset harness and raw session files are excluded.
 

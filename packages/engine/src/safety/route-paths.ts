@@ -1,3 +1,5 @@
+import { posix } from 'node:path';
+
 const DESTRUCTIVE_PATH_PATTERN =
   /(?:^|\/)(?:log-?out|sign-?out|delete|remove|destroy|cancel|reset|revoke|unsubscribe|deactivate|purge|pay)(?:\/|$|\?|#)/i;
 const INVALID_PERCENT_ESCAPE = /%(?![0-9a-f]{2})/i;
@@ -66,8 +68,7 @@ function decodeAndResolvePath(rawPath: string): string | null {
     return null;
   }
   if (CONTROL_CHARS.test(decoded)) return null;
-  const collapsed = decoded.replace(/[/\\]+/g, '/');
-  const rooted = collapsed.startsWith('/') ? collapsed : '/' + collapsed;
-  const resolved = new URL(rooted, 'http://site').pathname;
+  // Decoded '?' and '#' are path data. Re-parsing as a URL would discard later segments.
+  const resolved = posix.normalize('/' + decoded.replaceAll('\\', '/'));
   return resolved.toLowerCase().replace(/\/+$/, '') || '/';
 }

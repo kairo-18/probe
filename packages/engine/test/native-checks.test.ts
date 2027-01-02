@@ -1274,6 +1274,11 @@ describe('native Playwright checks', () => {
     };
     const unsafeRoutes = [
       '/%6cogout',
+      '/foo%3f/logout',
+      '/foo%23/delete',
+      '/safe%3f/%2e%2e%2flogout',
+      '/#/account%3f/delete',
+      '/safe%23/%2e%2e%2fassets/guide.html',
       '/Account%2F%44elete',
       '/safe/%2e%2e/logout',
       '/Assets/%67uide.html',
@@ -1376,6 +1381,7 @@ describe('native Playwright checks', () => {
         const scroller = document.getElementById('scroller')!;
         scroller.scrollTop = 140;
         scroller.scrollLeft = 45;
+        scroller.style.scrollBehavior = 'smooth';
       });
       const nestedHits = await findObstructedControls(tab.page);
       assert.deepEqual(nestedHits, []);
