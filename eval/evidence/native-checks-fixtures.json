@@ -1,0 +1,104 @@
+{
+  "iterations": 10,
+  "results": [
+    {
+      "phase": "consoleErrorFilter",
+      "fixture": "mixed-5-entries",
+      "expectPositive": true,
+      "iterations": 10,
+      "medianMs": 0.01,
+      "p95Ms": 0.32,
+      "hits": 10,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "phase": "brokenImage",
+      "fixture": "/img-clean",
+      "expectPositive": false,
+      "iterations": 10,
+      "medianMs": 0.67,
+      "p95Ms": 15.3,
+      "hits": 0,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "phase": "brokenImage",
+      "fixture": "/img-broken",
+      "expectPositive": true,
+      "iterations": 10,
+      "medianMs": 0.59,
+      "p95Ms": 8.34,
+      "hits": 10,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "phase": "horizontalOverflow",
+      "fixture": "/overflow-clean",
+      "expectPositive": false,
+      "iterations": 10,
+      "medianMs": 0.28,
+      "p95Ms": 1.9,
+      "hits": 0,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "phase": "horizontalOverflow",
+      "fixture": "/overflow-real",
+      "expectPositive": true,
+      "iterations": 10,
+      "medianMs": 0.27,
+      "p95Ms": 1.51,
+      "hits": 10,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "phase": "obstructedControls",
+      "fixture": "/obstruct-clean",
+      "expectPositive": false,
+      "iterations": 10,
+      "medianMs": 1.46,
+      "p95Ms": 7.32,
+      "hits": 0,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "phase": "obstructedControls",
+      "fixture": "/obstruct-real",
+      "expectPositive": true,
+      "iterations": 10,
+      "medianMs": 16.6,
+      "p95Ms": 17.73,
+      "hits": 10,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "phase": "breakpointProbe",
+      "fixture": "/bp-clean",
+      "expectPositive": false,
+      "iterations": 5,
+      "medianMs": 200.38,
+      "p95Ms": 202.08,
+      "hits": 0,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    },
+    {
+      "phase": "breakpointProbe",
+      "fixture": "/bp-overflow",
+      "expectPositive": true,
+      "iterations": 5,
+      "medianMs": 150.02,
+      "p95Ms": 170.82,
+      "hits": 5,
+      "falsePositives": 0,
+      "falseNegatives": 0
+    }
+  ]
+}
