@@ -20,7 +20,15 @@ export type Severity = 'Critical' | 'High' | 'Medium' | 'Low';
  * It does not say "fixed": the app may also behave differently for another reason.
  */
 export type Verification =
-  'Verified' | 'Verifying' | 'Not verified' | 'No longer reproduces' | 'Interrupted' | 'Verification error';
+  | 'Verified'
+  | 'Verifying'
+  | 'Replay blocked'
+  | 'Not reproduced'
+  | 'Intermittent'
+  | 'Not verified'
+  | 'No longer reproduces'
+  | 'Interrupted'
+  | 'Verification error';
 /** Review state chosen by the developer. */
 export type Triage = 'open' | 'accepted' | 'dismissed';
 export type Billing = 'subscription' | 'api' | 'free' | 'local' | 'unknown';
@@ -448,20 +456,27 @@ export interface SteerNote {
 }
 
 // ---------- findings ----------
-export type ReplayAction =
+export type ReplayAction = {
+  /** Time available for this control to become actionable in the original journey. */
+  readyWithinMs?: number;
+  /** Route observed immediately before interacting with this control. */
+  fromRoute?: string;
+} &
   /** In a desktop app: starts it again as a new copy with an empty profile. */
-  | { do: 'goto'; path: string }
-  | { do: 'click' | 'dblclick' | 'tap'; target: Locator }
-  | { do: 'fill'; target: Locator; value: string }
-  | { do: 'select'; target: Locator; value: string }
-  /**
-   * `times` repeats the key, 1 when absent. It ends early when a press changes the address,
-   * or gives focus to the control called `until`. A replay fails when focus does not get there.
-   */
-  | { do: 'press'; key: string; target?: Locator; times?: number; until?: string }
-  | { do: 'back' | 'forward' | 'reload' }
-  | { do: 'waitFor'; text: string }
-  | { do: 'scrollTo'; target: Locator };
+  (
+    | { do: 'goto'; path: string }
+    | { do: 'click' | 'dblclick' | 'tap'; target: Locator }
+    | { do: 'fill'; target: Locator; value: string }
+    | { do: 'select'; target: Locator; value: string }
+    /**
+     * `times` repeats the key, 1 when absent. It ends early when a press changes the address,
+     * or gives focus to the control called `until`. A replay fails when focus does not get there.
+     */
+    | { do: 'press'; key: string; target?: Locator; times?: number; until?: string }
+    | { do: 'back' | 'forward' | 'reload' }
+    | { do: 'waitFor'; text: string }
+    | { do: 'scrollTo'; target: Locator }
+  );
 /** Durable locator resolved from a snapshot ref when the step was recorded. */
 export interface Locator {
   role?: string;
@@ -491,7 +506,9 @@ export type BugCheck =
   /** console.error or an uncaught exception. */
   | { type: 'consoleError'; includes: string }
   | { type: 'blankPage' }
-  | { type: 'horizontalOverflow' };
+  | { type: 'horizontalOverflow' }
+  /** A visible, settled image failed to load (complete && naturalWidth === 0). */
+  | { type: 'brokenImage'; target?: Locator; srcIncludes?: string };
 
 export interface Regression {
   expectedText: string;
@@ -527,7 +544,11 @@ export interface Finding {
   title: string;
   severity: Severity;
   verification: Verification;
-  replays: { reproduced: number; completed: number; planned: number };
+  replays: { reproduced: number; completed: number; planned: number; blocked?: number };
+  /** Masked evidence from the first blocked step, separate from the original screenshot. */
+  replayScreenshot?: string;
+  /** A shorter journey confirmed separately against the original checks. */
+  shorterSteps?: string[];
   /** When the last replays ended. Absent in findings recorded before this was kept. */
   checkedAt?: number;
   /** "3 of 3 replays", "seen once". */
@@ -558,6 +579,8 @@ export interface Finding {
     reportedFrom?: number;
     /** ID in the made-up account that the actions sign up with. Each replay uses another: an address is taken once. */
     accountId?: string;
+    /** True when validated under read-only constraints (e.g. a custom breakpoint viewport); replays and rechecks stay read-only. */
+    readOnly?: true;
   };
   /** Why it is not verified, for people. */
   verificationNote: string | null;

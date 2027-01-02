@@ -454,8 +454,20 @@ open apps/desktop/release/mac-arm64/Probe.app</code></pre>
                 <td>Reproduced in <strong>every</strong> clean replay (N of N) and passed the non-triviality check. Means the behavior reliably occurs; deciding whether it is unwanted is your call in triage.</td>
               </tr>
               <tr>
+                <td><span class="badge caution">Replay blocked</span></td>
+                <td>A replay could not finish. Inspect the failed step and its screenshot when available. This cannot establish a fix.</td>
+              </tr>
+              <tr>
+                <td><span class="badge caution">Intermittent</span></td>
+                <td>Some completed replays showed the bug and others did not.</td>
+              </tr>
+              <tr>
+                <td><span class="badge">Not reproduced</span></td>
+                <td>Every replay finished without showing the reported bug.</td>
+              </tr>
+              <tr>
                 <td><span class="badge caution">Not verified</span></td>
-                <td>Did not reproduce on every replay, was already true from page load, or a replay got stuck (a stuck replay never proves a fix).</td>
+                <td>Inconclusive checks, such as a claim already true on entry, or an older unverified report.</td>
               </tr>
               <tr>
                 <td><span class="badge">No longer reproduces</span></td>
@@ -565,7 +577,7 @@ open apps/desktop/release/mac-arm64/Probe.app</code></pre>
           <li>Before launching a session or replaying a finding, Probe visits the page where the sign-in was saved. If it sees a password field, a sign-in redirect, or another site, the session stops or the finding returns <code>Verification error</code>—preventing an expired login from making a bug look fixed.</li>
           <li>Changes testers make to cookies during a run are never written back to the saved user.</li>
           <li>Tokens belonging to every user in the session are masked across all testers so one user’s secrets aren’t exposed to another.</li>
-          <li><strong>Limitations:</strong> Apps that store authentication exclusively in <code>sessionStorage</code> are not supported. Replays run only one tester’s steps (bugs requiring two live users acting simultaneously end as <code>Not verified</code>). Removing a saved user blocks replaying old findings tied to it, even if you re-add the same name. Changing a project’s origin deletes its saved sign-ins.</li>
+          <li><strong>Limitations:</strong> Apps that store authentication exclusively in <code>sessionStorage</code> are not supported. Replays run only one tester’s steps (bugs requiring two live users acting simultaneously may remain unconfirmed). Removing a saved user blocks replaying old findings tied to it, even if you re-add the same name. Changing a project’s origin deletes its saved sign-ins.</li>
         </ul>
       </section>
 
@@ -886,7 +898,7 @@ pnpm probe android app-debug.apk --journey fixtures/android/one-add.json</code><
                 <td><code>probe verify</code> (web / Electron)</td>
                 <td>Bug did not reproduce</td>
                 <td>Bug reproduced in any replay</td>
-                <td>Interrupted or verification error</td>
+                <td>Blocked, inconclusive, interrupted or verification error</td>
                 <td>Interrupted</td>
               </tr>
               <tr>

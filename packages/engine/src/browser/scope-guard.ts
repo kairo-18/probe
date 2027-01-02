@@ -3,6 +3,7 @@ import type { APIResponse, BrowserContext, Page, Request, Route, WebSocketRoute 
 import { retryNetworkFailure } from '../safety/network-retry.ts';
 import { resolveScopedUrl } from '../safety/network-scope.ts';
 import { bridgePinnedWebSocket, pinnedFetch, type PinnedResponse } from '../safety/pinned-request.ts';
+import { isDestructiveRoutePath } from './read-only-tab.ts';
 
 const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
 const MAX_REDIRECTS = 10;
@@ -18,13 +19,21 @@ export class ScopeGuard {
   private readonly origin: string;
   private readonly localOnly: boolean;
   private readonly blockPrivate: boolean;
+  private readonly blockDestructive: boolean;
   private readonly blockedPaths: Set<string>;
   private context?: BrowserContext;
 
-  constructor(origin: string, localOnly: boolean, blockedPaths: string[] = [], blockPrivate = false) {
+  constructor(
+    origin: string,
+    localOnly: boolean,
+    blockedPaths: string[] = [],
+    blockPrivate = false,
+    blockDestructive = false,
+  ) {
     this.origin = origin;
     this.localOnly = localOnly;
     this.blockPrivate = blockPrivate;
+    this.blockDestructive = blockDestructive;
     this.blockedPaths = new Set(blockedPaths.map(comparablePath));
   }
 
@@ -98,6 +107,8 @@ export class ScopeGuard {
     const pathname = new URL(url).pathname;
     if (hasInvalidPercentEscape(pathname) || this.blockedPaths.has(comparablePath(pathname)))
       throw Error('This address is blocked for testers');
+    if (this.blockDestructive && isDestructiveRoutePath(url))
+      throw Error('This destructive address is blocked in read-only mode');
   }
 
   private resolveInScope(url: string, requiredOrigin?: string) {

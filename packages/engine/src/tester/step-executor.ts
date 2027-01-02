@@ -8,7 +8,7 @@ import type {
   StartedAction,
   Tester,
 } from '@probe/contract';
-import type { BrowserTab } from '../browser/browser-tab.ts';
+import type { BrowserTab, OpenTabOptions, OpenTarget } from '../browser/browser-tab.ts';
 import { readPageText } from '../browser/bug-checks.ts';
 import { DropdownLeftOpenError } from '../browser/choose-option.ts';
 import { findCoveringElement, locateByRef, measureBox } from '../browser/elements.ts';
@@ -25,6 +25,7 @@ import { maskTypedSecrets } from '../safety/user-text-secrets.ts';
 import type { Store } from '../storage/store.ts';
 import type { AcceptedReport, BugReporter } from './bug-reporter.ts';
 import type { ExplorationGuide } from './exploration-guide.ts';
+import { PageHealthInspector } from './page-health.ts';
 import { type PageSummary, readMaskedSnapshot, readPageSummary } from './page-reader.ts';
 import { RepeatedActionGuard } from './repeated-action-guard.ts';
 import type { ScreenRecorder } from './screen-recorder.ts';
@@ -57,6 +58,9 @@ export interface StepExecutorOptions {
   guide: ExplorationGuide;
   recorder: ScreenRecorder;
   reporter: BugReporter;
+  openTarget?: OpenTarget;
+  isolatedTabOptions?: () => Omit<OpenTabOptions, 'viewport' | 'onRequest' | 'onConsoleMessage'>;
+  probeSignal?: () => AbortSignal | undefined;
   /** What may be stored of user- or tester-written text. */
   maskUserText: (text: string) => string;
   maskTypedSecrets: (text: string) => string;
@@ -101,14 +105,27 @@ export class StepExecutor {
   private readonly options: StepExecutorOptions;
   private readonly repeatedActions = new RepeatedActionGuard();
   private readonly symptoms = new SymptomTracker();
+  private readonly pageHealth: PageHealthInspector;
   /** Verdicts on earlier reports that the tester has not heard yet. */
   private readonly verdicts: string[] = [];
   /** The page as the tester last saw it. Refs in its next call point into this. */
+  private lastActionEndedAt = 0;
   private snapshot = '';
   private hasGotIdeas = false;
 
   constructor(options: StepExecutorOptions) {
     this.options = options;
+    this.pageHealth = new PageHealthInspector({
+      tab: options.tab,
+      targetUrl: options.session.targetUrl,
+      isAndroid: Boolean(options.session.android),
+      strategy: options.tester.strategy,
+      viewport: { w: options.tester.w, h: options.tester.h },
+      openTarget: options.openTarget,
+      isolatedTabOptions: options.isolatedTabOptions,
+      probeSignal: options.probeSignal,
+      isStopped: options.isStopped,
+    });
   }
 
   announceVerdict({ label, verification, runsText }: Finding) {
@@ -136,7 +153,8 @@ export class StepExecutor {
 
     this.labelOrRejectReport(outcome);
     const mapNodeId = this.recordPageVisit(pageSummary, outcome.report?.finding);
-    this.adviseAfterStep(step, outcome, pathBefore);
+    await this.adviseAfterStep(step, outcome, pathBefore);
+    this.throwIfStopped();
     const result = this.composeResult(step, outcome, previousSnapshot);
     const event = this.createEvent(step, outcome, { result, screenshot, mapNodeId });
 
@@ -214,7 +232,13 @@ export class StepExecutor {
       const isSamePage = this.currentPath() === pathBefore;
       outcome.box = (await measureBox(call.element)) ?? (isSamePage ? outcome.box : null);
     }
-    history.addAction(step.number, keyPresses?.recorded ?? action);
+    const recorded = keyPresses?.recorded ?? action;
+    if ('target' in recorded && recorded.target && this.lastActionEndedAt && !tab.isSlowToReact) {
+      recorded.readyWithinMs = Math.max(0, step.startedAt - this.lastActionEndedAt);
+      recorded.fromRoute = routeKey(pathBefore);
+    }
+    this.lastActionEndedAt = Date.now();
+    history.addAction(step.number, recorded);
     history.noteTextAfter(action, await readPageText(tab.page).catch(() => ''));
   }
 
@@ -342,23 +366,29 @@ export class StepExecutor {
     });
   }
 
-  private adviseAfterStep(step: Step, outcome: StepOutcome, pathBefore: string) {
-    const { tab, guide } = this.options;
-    outcome.advice += this.symptoms.observe({
+  private async adviseAfterStep(step: Step, outcome: StepOutcome, pathBefore: string) {
+    const { tab, guide, tester } = this.options;
+    const currentPath = this.currentPath();
+    const health = this.isOnAppPage() ? await this.pageHealth.inspect(currentPath, step.toolName) : undefined;
+    const notice = this.symptoms.observeDetailed({
       stepNumber: step.number,
       toolName: step.toolName,
       succeeded: outcome.ok,
       target: outcome.target,
       detail: outcome.detail,
-      path: this.currentPath(),
+      path: currentPath,
       snapshot: this.snapshot,
+      viewport: { w: tester.w, h: tester.h },
       activity: this.activityDuring(step),
+      health,
     });
+    outcome.advice += notice.advice;
+    if (notice.evidence) outcome.observed = [outcome.observed, notice.evidence].filter(Boolean).join('\n');
     if (outcome.report) this.symptoms.markReported(outcome.report.finding);
     this.trackControls(step, outcome, pathBefore);
 
     if (!this.isOnAppPage()) return;
-    guide.currentRoute = tab.mask.maskText(routeKey(this.currentPath()));
+    guide.currentRoute = tab.mask.maskText(routeKey(currentPath));
     if (step.toolName !== 'report_bug' && step.toolName !== 'finish') outcome.advice += guide.countStepOnPage();
   }
 

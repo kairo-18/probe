@@ -74,7 +74,7 @@ export class ScreenRecorder {
   }
 }
 
-async function takeMaskedScreenshot(tab: BrowserTab) {
+export async function takeMaskedScreenshot(tab: BrowserTab) {
   const secrets = await findSecretsOnPage(tab);
   return tab.page.screenshot({ type: 'jpeg', quality: 65, mask: secrets, maskColor: '#333', timeout: 1600 });
 }

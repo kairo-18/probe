@@ -39,6 +39,8 @@ export function verifyFindingAgain(
     finding.verification = 'Verifying';
     finding.runsText = `0 of ${finding.replays.planned} replays`;
     finding.verificationNote = null;
+    delete finding.replayScreenshot;
+    delete finding.shorterSteps;
   };
   const stored = store.get('findings', findingId);
   if (stored.android) throw Error('Verify Android findings with an APK. Use probe verify <id> --apk <file>.');

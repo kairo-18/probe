@@ -3,10 +3,14 @@ import type { BugCheck, Finding, ReplayAction } from '@probe/contract';
 import { areAllChecksTrue, countMatches } from '../browser/bug-checks.ts';
 import type { BrowserState } from '../browser/browser-state.ts';
 import type { ActivityLogs } from '../browser/page-activity.ts';
-import type { BrowserTab, OpenTarget } from '../browser/browser-tab.ts';
+import { MissingReplayControl, type BrowserTab, type OpenTarget } from '../browser/browser-tab.ts';
+import { assertReadOnlyReplayActions, installReadOnlyNetworkGuard, isWebHttpTarget } from '../browser/read-only-tab.ts';
 import { isElectronAddress } from '../electron/electron-address.ts';
 import { pagePath } from '../exploration/page-identity.ts';
 import { newAccountId, renameAccount } from '../shared/made-up-account.ts';
+import { shorterReplay, shorterSteps } from './shorter-replay.ts';
+import { explainBlockedStep } from './replay-failure.ts';
+import { takeMaskedScreenshot } from '../tester/screen-recorder.ts';
 import { assertTargetReachable } from '../projects/target-project.ts';
 
 const SLOW_RESULT_MS = 6000;
@@ -17,6 +21,7 @@ const CHECK_INTERVAL_MS = 100;
 const MAY_HOLD_FROM_START: BugCheck['type'][] = [
   'elementCovered',
   'horizontalOverflow',
+  'brokenImage',
   'consoleError',
   'requestStatus',
 ];
@@ -37,7 +42,9 @@ export interface LongerRepro {
 }
 
 /** 'absent' = every step ran and the bug did not show. 'unclear' = the replay could not tell. */
-type ReplayResult = { outcome: 'reproduced' } | { outcome: 'absent' | 'unclear'; reason: string };
+type ReplayResult =
+  | { outcome: 'reproduced'; lengths: number[] }
+  | { outcome: 'absent' | 'unclear' | 'blocked'; reason: string; screenshot?: Buffer; mayTrySetup?: boolean };
 
 export interface ReplayRequest {
   finding: Finding;
@@ -55,12 +62,15 @@ export interface ReplayRequest {
   longerRepro?: LongerRepro;
   /** Called whenever the finding's verification progress changes. */
   onProgress: () => void;
+  saveScreenshot?: (jpeg: Buffer) => string | undefined;
   signal: AbortSignal;
 }
 
 /** Replays a finding from a clean browser as often as planned, without a model, and records the verdict on it. */
 export async function verifyByReplay(openTarget: OpenTarget, request: ReplayRequest) {
   const { finding, targetUrl, localOnly, onProgress, signal } = request;
+  delete finding.shorterSteps;
+  delete finding.replayScreenshot;
   await assertTargetReachable(targetUrl, localOnly);
 
   const { replays } = finding;
@@ -70,13 +80,21 @@ export async function verifyByReplay(openTarget: OpenTarget, request: ReplayRequ
     Object.assign(finding.repro, { actions: maskedActions, reportedFrom, accountId });
   }
   const actions = first.longerRepro?.actions ?? request.actions;
+  let lengths = first.result.outcome === 'reproduced' ? first.result.lengths : [];
   let absentCount = 0;
   for (let replay = 0; replay < replays.planned && !signal.aborted; replay++) {
     const result = replay === 0 ? first.result : await replayOnce(openTarget, { ...request, actions });
     if (signal.aborted) break;
-    if (result.outcome === 'reproduced') replays.reproduced++;
-    else finding.verificationNote = result.reason;
+    if (result.outcome === 'reproduced') {
+      replays.reproduced++;
+      lengths = lengths.filter((length) => result.lengths.includes(length));
+    } else if (!replays.blocked) {
+      finding.verificationNote = result.reason;
+      if (result.screenshot && request.saveScreenshot)
+        finding.replayScreenshot = request.saveScreenshot(result.screenshot);
+    }
     if (result.outcome === 'absent') absentCount++;
+    if (result.outcome === 'blocked') replays.blocked = (replays.blocked ?? 0) + 1;
     replays.completed++;
     finding.runsText = `${replays.reproduced} of ${replays.planned} replays`;
     onProgress();
@@ -84,8 +102,13 @@ export async function verifyByReplay(openTarget: OpenTarget, request: ReplayRequ
 
   finding.checkedAt = Date.now();
   finding.verification = replays.reproduced === replays.planned ? 'Verified' : 'Not verified';
-  if (finding.verification === 'Verified') finding.verifiedAt ??= Date.now();
-  if (finding.wasVerified && absentCount === replays.planned) finding.verification = 'No longer reproduces';
+  if (finding.verification === 'Verified') {
+    finding.verifiedAt ??= Date.now();
+    if (!signal.aborted && lengths.length) finding.shorterSteps = shorterSteps(finding.repro.actions, lengths[0]!);
+  } else if (replays.reproduced && absentCount) finding.verification = 'Intermittent';
+  else if (replays.blocked) finding.verification = 'Replay blocked';
+  else if (absentCount === replays.planned)
+    finding.verification = finding.wasVerified ? 'No longer reproduces' : 'Not reproduced';
   if (signal.aborted) {
     finding.verification = 'Interrupted';
     finding.verificationNote = 'Verification stopped.';
@@ -105,7 +128,9 @@ async function replayFirst(
 ): Promise<{ result: ReplayResult; longerRepro?: LongerRepro }> {
   const { finding, longerRepro, signal } = request;
   const result = await replayOnce(openTarget, request);
-  const mayNeedMoreSteps = result.outcome !== 'reproduced' && result.reason !== NEVER_FALSE && !signal.aborted;
+  // Read-only findings never expand into speculative longer setup journeys, and blocked actions never retry.
+  const mayNeedMoreSteps =
+    !finding.repro.readOnly && result.outcome !== 'reproduced' && result.mayTrySetup && !signal.aborted;
   if (!longerRepro || !mayNeedMoreSteps) return { result };
   const { actions, reportedFrom, accountId } = longerRepro;
   const longerFinding = { ...finding, repro: { ...finding.repro, reportedFrom, accountId } };
@@ -115,6 +140,16 @@ async function replayFirst(
 
 async function replayOnce(openTarget: OpenTarget, request: ReplayRequest): Promise<ReplayResult> {
   const { finding, targetUrl, localOnly, instructions, blockedPaths, signInState, signal } = request;
+  const isReadOnly = Boolean(finding.repro.readOnly);
+  if (isReadOnly) {
+    if (!isWebHttpTarget(targetUrl, Boolean(finding.android)))
+      return { outcome: 'blocked', reason: 'Read-only replay is only supported for HTTP(S) web targets.' };
+    try {
+      assertReadOnlyReplayActions(request.actions, blockedPaths);
+    } catch (error) {
+      return { outcome: 'blocked', reason: error instanceof Error ? error.message : String(error) };
+    }
+  }
   const tab = await openTarget({
     targetUrl,
     viewport: finding.viewport,
@@ -123,18 +158,31 @@ async function replayOnce(openTarget: OpenTarget, request: ReplayRequest): Promi
     blockedPaths,
     signInState,
     isReplay: true,
+    blockDestructive: isReadOnly,
   });
+  let sawWrite = false;
+  if (request.longerRepro && !isReadOnly) {
+    tab.page.context().on('request', (entry) => {
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(entry.method())) sawWrite = true;
+    });
+    tab.page.on('websocket', () => {
+      sawWrite = true;
+    });
+  }
   const closeTab = () => void tab.close();
   signal.addEventListener('abort', closeTab, { once: true });
   try {
-    return await replayActions(tab, request);
+    if (isReadOnly) await installReadOnlyNetworkGuard(tab);
+    const result = await replayActions(tab, request);
+    if (result.outcome !== 'reproduced' && request.longerRepro && !isReadOnly) {
+      const passive = result.outcome === 'absent' && request.actions.every(isPassive);
+      result.mayTrySetup = !sawWrite && (passive || result.mayTrySetup);
+    }
+    return result;
   } catch (error) {
     if (signal.aborted) return { outcome: 'unclear', reason: 'Verification stopped.' };
     if (tab.page.isClosed()) throw Error('Browser closed during verification', { cause: error });
-    const firstLine = String(error).split('\n')[0]!;
-    const message = tab.mask.maskText(firstLine).slice(0, 250);
-    if (firstLine.includes('page.goto: net::ERR_')) throw Error(message, { cause: error });
-    return { outcome: 'unclear', reason: message };
+    return { outcome: 'blocked', reason: 'Could not evaluate the page during replay.' };
   } finally {
     signal.removeEventListener('abort', closeTab);
     await tab.close();
@@ -152,6 +200,7 @@ async function replayActions(tab: BrowserTab, request: ReplayRequest): Promise<R
     console: tab.logs.console.slice(loggedBefore.console),
   });
   let wereChecksFalse = checks.every((check) => MAY_HOLD_FROM_START.includes(check.type));
+  const shorter = shorterReplay(tab, request.finding, actions, checks);
   const firstCounts = new Map<string, number[]>();
   const observeChecks = async () => {
     if (wereChecksFalse) return;
@@ -169,14 +218,20 @@ async function replayActions(tab: BrowserTab, request: ReplayRequest): Promise<R
     signal.throwIfAborted();
     const hasEntryPageLoaded = index > 0;
     if (hasEntryPageLoaded) await observeChecks();
+    if (wereChecksFalse && !regression) await shorter.observe(index).catch(() => {});
     if (index === reportedFrom) loggedBefore = { network: tab.logs.network.length, console: tab.logs.console.length };
     try {
       const keyPresses = await tab.act(action, undefined, observeChecks);
       if (keyPresses?.missedControl) throw Error(`Focus did not reach "${keyPresses.missedControl}".`);
     } catch (error) {
-      throw Error(`Step ${index + 1} of ${actions.length}, ${describeAction(action)}: ${explainFailure(error)}`, {
-        cause: error,
-      });
+      if (signal.aborted || tab.page.isClosed()) throw error;
+      const reason = await explainBlockedStep(tab, action, index, actions, request.finding.repro.accountId, error);
+      const screenshot =
+        request.saveScreenshot && !request.finding.replays.blocked
+          ? await takeMaskedScreenshot(tab).catch(() => undefined)
+          : undefined;
+      const mayTrySetup = error instanceof MissingReplayControl && actions.slice(0, index).every(isPassive);
+      return { outcome: 'blocked', reason, screenshot, mayTrySetup };
     }
   }
   // Data of an earlier replay may show the bug from the start. The actions then add to it, on the same page.
@@ -186,7 +241,7 @@ async function replayActions(tab: BrowserTab, request: ReplayRequest): Promise<R
   };
   if (await doChecksHoldAtEnd(tab, checks, readLogs))
     return wereChecksFalse || (await haveActionsAddedMatch())
-      ? { outcome: 'reproduced' }
+      ? { outcome: 'reproduced', lengths: shorter.confirmedLengths(request.longerRepro) }
       : { outcome: 'unclear', reason: NEVER_FALSE };
   if (regression) {
     regression.passed =
@@ -238,13 +293,6 @@ function forgetActivity({ logs }: BrowserTab) {
   logs.console.length = 0;
 }
 
-function describeAction(action: ReplayAction) {
-  if (action.do === 'goto') return 'open ' + action.path;
-  const name = 'target' in action && action.target?.name;
-  return name ? `${action.do} "${name}"` : action.do;
-}
-
-function explainFailure(error: unknown) {
-  const [firstLine = ''] = String(error).split('\n');
-  return /^TimeoutError.*exceeded/.test(firstLine) ? 'it was not there or did not react.' : firstLine;
+function isPassive(action: ReplayAction) {
+  return action.do === 'goto' || action.do === 'waitFor' || action.do === 'scrollTo';
 }

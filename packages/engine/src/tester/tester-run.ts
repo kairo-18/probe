@@ -15,6 +15,7 @@ import type { BrowserState } from '../browser/browser-state.ts';
 import type { Store } from '../storage/store.ts';
 import { type AcceptedReport, BugReporter } from './bug-reporter.ts';
 import { ExplorationGuide } from './exploration-guide.ts';
+import { accountIdOf } from '../shared/made-up-account.ts';
 import { firstPrompt, systemPrompt } from './prompts.ts';
 import { ScreenRecorder } from './screen-recorder.ts';
 import { StepExecutor } from './step-executor.ts';
@@ -78,6 +79,7 @@ export class TesterRun {
   readonly mcpToken = crypto.randomUUID();
   private readonly options: TesterRunOptions;
   private readonly lifetime = new AbortController();
+  private probeAbort = new AbortController();
   private readonly history = new StepHistory();
   private readonly guide: ExplorationGuide;
   private readonly queuedNotes: TypedNote[] = [];
@@ -134,6 +136,7 @@ export class TesterRun {
   async pause() {
     if (this.isPaused || this.hasEnded()) return;
     this.isPaused = true;
+    this.probeAbort.abort();
     await this.lastCall;
     if (this.hasEnded() || !this.isPaused) return;
     this.setStatus('paused', 'Paused');
@@ -143,6 +146,7 @@ export class TesterRun {
   async resume() {
     if (!this.isPaused || this.hasEnded()) return;
     this.isPaused = false;
+    this.probeAbort = new AbortController();
     this.setStatus('running', 'Continuing');
     if (!this.harness) return;
     if (!this.history.events.length) return this.beginExploring();
@@ -167,6 +171,7 @@ export class TesterRun {
   private async shutDown(reason: EndReason, message?: string) {
     this.recorder?.stopLiveCapture();
     this.isPaused = true;
+    this.probeAbort.abort();
     setTesterStatus(this.tester, finalStatus(reason), message || reason);
     this.tester.statusReason = message ?? (reason === 'completed' ? null : reason);
 
@@ -226,6 +231,17 @@ export class TesterRun {
       mayCaptureLive: () => !this.isStepRunning && !this.isPaused && history.events.length > 0,
       isStopped,
     });
+    const isolatedTabOptions = () => ({
+      targetUrl: session.targetUrl,
+      localOnly: settings.localOnly,
+      instructions: [session.instructions, this.options.task].filter(Boolean).join('\n'),
+      blockedPaths: session.blockedPaths,
+      saveBodies: false,
+      maskSecrets: settings.maskSecrets,
+      signInState: this.options.readSignInState(),
+      secretTokens: this.options.listSignInTokens(),
+    });
+    const probeSignal = () => this.probeAbort.signal;
     const reporter = new BugReporter({
       session,
       tester,
@@ -233,6 +249,10 @@ export class TesterRun {
       tab,
       history,
       plannedReplays: settings.verifyReplays,
+      accountId: accountIdOf(tester, [this.options.instructions, this.options.task].join('\n')),
+      openTarget: this.options.openTarget,
+      isolatedTabOptions,
+      probeSignal,
     });
     this.steps = new StepExecutor({
       session,
@@ -246,6 +266,9 @@ export class TesterRun {
       guide,
       recorder: this.recorder,
       reporter,
+      openTarget: this.options.openTarget,
+      isolatedTabOptions,
+      probeSignal,
       maskUserText: this.options.maskUserText,
       maskTypedSecrets: this.options.maskTypedSecrets,
       isStopped,

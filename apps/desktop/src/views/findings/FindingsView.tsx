@@ -153,6 +153,9 @@ export function FindingsView({ session }: { session: SessionSummary }) {
                     {[
                       'Verified',
                       'Verifying',
+                      'Replay blocked',
+                      'Not reproduced',
+                      'Intermittent',
                       'Not verified',
                       'No longer reproduces',
                       'Interrupted',

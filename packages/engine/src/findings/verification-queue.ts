@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Finding, ReplayAction, SessionSummary } from '@probe/contract';
 import type { OpenTarget } from '../browser/browser-tab.ts';
 import { assertUrlInScope } from '../safety/network-scope.ts';
@@ -107,6 +109,18 @@ export class VerificationQueue {
         actions,
         longerRepro,
         regression,
+        saveScreenshot: isSaved
+          ? (jpeg) => {
+              const file = crypto.randomUUID() + '.jpg';
+              try {
+                writeFileSync(join(store.sessionFolder(session.id), file), jpeg, { flag: 'wx', mode: 0o600 });
+                return file;
+              } catch {
+                // A missing screenshot must not hide the blocked step.
+                return undefined;
+              }
+            }
+          : undefined,
         onProgress: () => {
           if (isSaved) this.saveProgress(finding);
         },
@@ -135,9 +149,29 @@ export class VerificationQueue {
   /** The user may have triaged or sent the finding while it was replayed: keep that. */
   private saveProgress(finding: Finding) {
     const { store } = this.options;
-    const { verification, verificationNote, replays, runsText, verifiedAt, checkedAt, repro } = finding;
+    const {
+      verification,
+      verificationNote,
+      replays,
+      runsText,
+      verifiedAt,
+      checkedAt,
+      repro,
+      replayScreenshot,
+      shorterSteps,
+    } = finding;
     const saved = store.updateFinding(finding.id, (current) => {
-      Object.assign(current, { verification, verificationNote, replays, runsText, verifiedAt, checkedAt, repro });
+      Object.assign(current, {
+        verification,
+        verificationNote,
+        replays,
+        runsText,
+        verifiedAt,
+        checkedAt,
+        repro,
+        replayScreenshot,
+        shorterSteps,
+      });
     });
     Object.assign(finding, saved);
   }

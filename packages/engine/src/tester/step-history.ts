@@ -1,3 +1,4 @@
+import { isGeneratedAddress } from '../shared/made-up-account.ts';
 import type { ProbeEvent, ReplayAction } from '@probe/contract';
 
 /** What a tester has done so far. A step's number is its position in `events`. */
@@ -40,9 +41,11 @@ export class StepHistory {
     return firstOpen < 0 ? [] : actions.slice(firstOpen);
   }
 
-  /** True when the text was first typed at this step or later. */
-  isFirstTypedSince(stepNumber: number, text: string) {
-    const firstTyped = [...this.actions].find(([, action]) => action.do === 'fill' && action.value.includes(text));
+  /** True when the generated address was first typed at this step or later. */
+  isFirstTypedSince(stepNumber: number, accountId: string) {
+    const firstTyped = [...this.actions].find(
+      ([, action]) => action.do === 'fill' && isGeneratedAddress(action.value, accountId),
+    );
     return !!firstTyped && firstTyped[0] >= stepNumber;
   }
 

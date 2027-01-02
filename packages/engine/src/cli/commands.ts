@@ -60,11 +60,13 @@ export async function verifyFinding(context: CommandContext, idOrLabel: string) 
     result.label + ' ' + result.title,
     result.verification + ' ' + result.runsText,
     result.verificationNote || '',
+    ...(result.shorterSteps?.map((step, index) => `Shorter replay ${index + 1}. ${step}`) ?? []),
   ]);
   if (result.verification === 'Interrupted' || result.verification === 'Verification error') process.exitCode = 2;
-  else if (apk)
-    process.exitCode = result.replays.reproduced ? 1 : result.verification === 'No longer reproduces' ? 0 : 2;
-  else process.exitCode = result.replays.reproduced ? 1 : 0;
+  else if (result.replays.reproduced) process.exitCode = 1;
+  else if (result.verification === 'No longer reproduces' || (!apk && result.verification === 'Not reproduced'))
+    process.exitCode = 0;
+  else process.exitCode = 2;
 }
 
 /** The findings of the session given with --session, or of all sessions. */

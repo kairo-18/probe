@@ -1,6 +1,7 @@
 import type { Locator as PageElement } from 'playwright-core';
 import type { Box, ReplayAction } from '@probe/contract';
 import type { BrowserTab } from '../../browser/browser-tab.ts';
+import { findBrokenImages } from '../../browser/broken-images.ts';
 import { findCoveringElement, measureBox, scrollsSideways } from '../../browser/elements.ts';
 import { isElectronAddress } from '../../electron/electron-address.ts';
 import { resolveSnapshotRef } from '../../browser/snapshot-refs.ts';
@@ -74,5 +75,13 @@ async function describeLayout(tab: BrowserTab, element?: PageElement) {
     facts.push(covering ? 'covered by ' + covering.replace(/\.$/, '') : 'not covered');
   }
   facts.push((await scrollsSideways(tab.page)) ? 'page scrolls sideways' : 'no sideways scroll');
+  const broken = await findBrokenImages(tab.page);
+  if (broken.length) {
+    const paths = broken
+      .slice(0, 3)
+      .map((image) => image.srcPath || '(unnamed)')
+      .join(', ');
+    facts.push(`${broken.length} broken visible image(s): ${paths}`);
+  }
   return facts.join(', ');
 }

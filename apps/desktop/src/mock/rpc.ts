@@ -218,7 +218,12 @@ export function createMockRpc(world: MockWorld, onLaunch: () => void): MockRpc {
         : { verification: 'Verified', runsText: '3 of 3 replays' };
       const patch = { ...result, wasVerified, verificationNote: null };
       setTimeout(() => updateFinding(world, id, patch), VERIFICATION_MS);
-      return updateFinding(world, id, { verification: 'Verifying', runsText: '0 of 3 replays' });
+      return updateFinding(world, id, {
+        verification: 'Verifying',
+        runsText: '0 of 3 replays',
+        shorterSteps: undefined,
+        replayScreenshot: undefined,
+      });
     },
     'finding.export': ({ ids, format }) => ({ text: exportText(world, ids, format) }),
     'finding.openSource': () => {

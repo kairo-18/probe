@@ -167,7 +167,7 @@ test('requests from before the reported steps do not count in a completed repro'
   assert.equal(once.repro.actions.length, 4);
   // "/cart" is opened twice in all, but only once in the reported steps.
   const twice = await verify(2);
-  assert.equal(twice.verification, 'Not verified', JSON.stringify(twice));
+  assert.equal(twice.verification, 'Not reproduced', JSON.stringify(twice));
   assert.equal(twice.repro.actions.length, 1);
 });
 
@@ -186,4 +186,28 @@ test('checks that only name the page are questioned once, then accepted', async 
   assert.match(answers[0]!, /ERROR[\s\S]*only show that this page was reached/);
   assert.match(answers[1]!, /OK/);
   assert.equal(session.findings.length, 1);
+});
+
+test('stored shorter steps omit exploration and a recheck clears obsolete replay evidence', async (context) => {
+  const url = await serveShop(context);
+  const { input, rpc, done } = await setup(context, async (call) => {
+    await click(call, await call('open', { url: '/' }), 'Add');
+    const page = await call('open', { url: '/cart?token=private' });
+    await click(call, page, 'Fade');
+    const checks = [{ type: 'textVisible', text: 'Something broke' }];
+    await call('report_bug', { ...REPORT, from_step: Number(page.match(/^Step (\d+)/)?.[1]), checks });
+    await call('finish');
+    await call('finish');
+  });
+  const { id } = await rpc('session.launch', { ...input, target: { mode: 'url', url } });
+  const session = await done(id);
+  const finding = session.findings[0]!;
+  assert.equal(finding.verification, 'Verified');
+  assert.deepEqual(finding.shorterSteps, ['Open /cart', 'click “Fade”']);
+  assert.deepEqual(finding.steps, REPORT.steps);
+  assert.ok(session.events.some((event) => event.target === 'Add'));
+  const again = await rpc('finding.verify', { id: finding.id });
+  assert.equal(again.verification, 'Verified');
+  assert.equal(again.shorterSteps, undefined);
+  assert.equal((await rpc('session.get', { id })).findings[0]!.shorterSteps, undefined);
 });

@@ -60,6 +60,7 @@ const bugCheck = z.discriminatedUnion('type', [
   z.object({ type: z.literal('consoleError'), includes: shortText }),
   z.object({ type: z.literal('blankPage') }),
   z.object({ type: z.literal('horizontalOverflow') }),
+  z.object({ type: z.literal('brokenImage'), target: target.optional(), srcIncludes: shortText.optional() }),
 ]);
 
 export const bugChecksSchema = z.array(bugCheck).min(1).max(8) satisfies z.ZodType<BugCheck[]>;
@@ -72,7 +73,7 @@ const shownCheck = z.object({
   type: z
     .enum(bugCheck.options.map((option) => option.shape.type.value) as [BugCheck['type'], ...BugCheck['type'][]])
     .describe(
-      'textVisible and textAbsent take text. urlMatches: pattern. elementCovered: target. elementState: target, state. elementText: target, equals or includes. elementCount: target, min or max. requestCount: method, path, min. requestStatus: method, path, status. consoleError: includes.',
+      'textVisible and textAbsent take text. urlMatches: pattern. elementCovered: target. elementState: target, state. elementText: target, equals or includes. elementCount: target, min or max. requestCount: method, path, min. requestStatus: method, path, status. consoleError: includes. brokenImage: optional target or srcIncludes.',
     ),
   target: z
     .object({
@@ -86,7 +87,10 @@ const shownCheck = z.object({
     .describe('role and name, or css'),
   state: z.enum(['visible', 'hidden', 'enabled', 'disabled']).optional(),
   ...Object.fromEntries(
-    ['text', 'pattern', 'equals', 'includes', 'method', 'path'].map((field) => [field, z.string().optional()]),
+    ['text', 'pattern', 'equals', 'includes', 'method', 'path', 'srcIncludes'].map((field) => [
+      field,
+      z.string().optional(),
+    ]),
   ),
   ...Object.fromEntries(['min', 'max', 'status'].map((field) => [field, z.number().optional()])),
 });

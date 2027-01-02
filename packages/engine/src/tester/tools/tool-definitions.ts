@@ -25,6 +25,13 @@ const bugReportSchema = z.object({
     .boolean()
     .optional()
     .describe('Set true only after Probe showed you a similar report and yours is a different defect.'),
+  viewport: z
+    .object({
+      w: z.number().int().min(240).max(2560),
+      h: z.number().int().min(320).max(2160),
+    })
+    .optional()
+    .describe('Only when reporting a defect observed at another viewport size, such as a CSS breakpoint edge.'),
 });
 export type BugReport = z.infer<typeof bugReportSchema>;
 
@@ -147,7 +154,7 @@ export const TOOLS: Record<string, ToolDefinition> = {
     label: 'Looking at the page',
   },
   check_layout: {
-    description: 'Check horizontal overflow and whether a control is covered after scrolling.',
+    description: 'Check horizontal overflow, broken visible images, and whether a control is covered after scrolling.',
     input: z.object({ ref: ref.optional() }),
     verb: 'check',
     label: 'Page layout',

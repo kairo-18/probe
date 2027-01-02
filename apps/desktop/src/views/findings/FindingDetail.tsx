@@ -6,6 +6,7 @@ import { ui } from '../../state/ui.ts';
 import { AndroidComparison } from './AndroidComparison.tsx';
 import { FindingActions } from './FindingActions.tsx';
 import { FindingEvidence } from './FindingEvidence.tsx';
+import { Screenshot } from '../../components/Screenshot.tsx';
 import { isGoodNews, VerdictNote } from './Verdict.tsx';
 
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
@@ -65,6 +66,21 @@ export function FindingDetail({ finding }: { finding: Finding }) {
             {sentHistory.length > 0 && <span>{sentToText(finding)}</span>}
           </div>
           <VerdictNote finding={finding} />
+          {finding.replayScreenshot && (
+            <details>
+              <summary>Screenshot at the blocked step</summary>
+              <div
+                style={{
+                  position: 'relative',
+                  width: '100%',
+                  maxWidth: 540,
+                  aspectRatio: String(finding.viewport.w / finding.viewport.h),
+                }}
+              >
+                <Screenshot sessionId={finding.sessionId} file={finding.replayScreenshot} />
+              </div>
+            </details>
+          )}
           <div className="bug-summary">
             <Section title="Expected">
               <p style={{ margin: 0, color: 'var(--tx2)' }}>{finding.expected}</p>
@@ -108,6 +124,15 @@ export function FindingDetail({ finding }: { finding: Finding }) {
             gap: '24px 36px',
           }}
         >
+          {finding.shorterSteps && (
+            <Section title="Shorter replay">
+              <ol>
+                {finding.shorterSteps.map((line, index) => (
+                  <li key={index}>{line}</li>
+                ))}
+              </ol>
+            </Section>
+          )}
           <Section title="Steps to reproduce">
             <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 5 }}>
               {finding.steps.map((line, index) => (
