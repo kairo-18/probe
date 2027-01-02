@@ -1,5 +1,5 @@
 import type { LaunchInput, Project, SessionTarget } from '@probe/contract';
-import { isElectronAddress, toAppPath, toElectronAddress } from '../electron/electron-address.ts';
+import { isElectronAddress, toAppPath, toElectronAddress } from '../shared/electron-address.ts';
 import { findElectronApp } from '../electron/find-app.ts';
 import { assertUrlInScope } from '../safety/network-scope.ts';
 import { findUser } from '../shared/sign-in-users.ts';

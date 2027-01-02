@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import type { Finding } from '@probe/contract';
-import { toElectronAddress } from '../electron/electron-address.ts';
+import { toElectronAddress } from '../shared/electron-address.ts';
 import type { CallRpc } from '../server/http-server.ts';
 import type { CliOptions } from './command-line.ts';
 

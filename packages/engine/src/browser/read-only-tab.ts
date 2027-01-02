@@ -1,6 +1,7 @@
 import type { ReplayAction } from '@probe/contract';
+import { isBlockedRoutePath, isDestructiveRoutePath, normalizeComparablePath } from '../safety/route-paths.ts';
+import { isElectronAddress } from '../shared/electron-address.ts';
 import type { BrowserTab, OpenTabOptions, OpenTarget } from './browser-tab.ts';
-import { isElectronAddress } from '../electron/electron-address.ts';
 
 const SAFE_HTTP_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const READ_ONLY_REPLAY_ACTIONS = new Set<ReplayAction['do']>([
@@ -11,12 +12,19 @@ const READ_ONLY_REPLAY_ACTIONS = new Set<ReplayAction['do']>([
   'waitFor',
   'scrollTo',
 ]);
-const DESTRUCTIVE_PATH_PATTERN =
-  /(?:^|\/)(?:log-?out|sign-?out|delete|remove|destroy|cancel|reset|revoke|unsubscribe|deactivate|purge|pay)(?:\/|$|\?|#)/i;
+
+export type IsolatedTabBaseOptions = Omit<OpenTabOptions, 'viewport' | 'onRequest' | 'onConsoleMessage'>;
+
+/** Shared host hooks for isolated read-only web probes (custom viewport validation and breakpoint sweeps). */
+export interface IsolatedProbeHost {
+  openTarget: OpenTarget;
+  baseTabOptions: () => IsolatedTabBaseOptions;
+  signal?: () => AbortSignal | undefined;
+}
 
 export interface ReadOnlyProbeOptions {
   openTarget: OpenTarget;
-  baseTabOptions: Omit<OpenTabOptions, 'viewport' | 'onRequest' | 'onConsoleMessage'>;
+  baseTabOptions: IsolatedTabBaseOptions;
   viewport: { w: number; h: number };
   timeoutMs: number;
   signal?: AbortSignal;
@@ -28,24 +36,7 @@ export function isWebHttpTarget(targetUrl: string, isAndroid = false) {
   return !isAndroid && !isElectronAddress(targetUrl) && /^https?:\/\//i.test(targetUrl);
 }
 
-/** True when a route path or URL looks destructive or session-mutating and must never be probed or replayed read-only. */
-export function isDestructiveRoutePath(routeOrUrl: string) {
-  try {
-    const parsed = new URL(routeOrUrl, 'http://localhost');
-    return DESTRUCTIVE_PATH_PATTERN.test(parsed.pathname + parsed.hash);
-  } catch {
-    return DESTRUCTIVE_PATH_PATTERN.test(routeOrUrl);
-  }
-}
-
-/** True when a route path matches one of the session's blocked paths. */
-export function isBlockedRoutePath(routePath: string, blockedPaths?: string[]) {
-  if (!blockedPaths?.length) return false;
-  const pathname = normalizeComparablePath(routePath);
-  return blockedPaths.some((blocked) => normalizeComparablePath(blocked) === pathname);
-}
-
-/** Asserts that a replay sequence contains only read-only navigation actions and no destructive or blocked routes. */
+/** Asserts that a replay sequence contains only read-only navigation actions and no malformed, destructive, or blocked routes. */
 export function assertReadOnlyReplayActions(actions: ReplayAction[], blockedPaths?: string[]) {
   if (!actions.every((action) => READ_ONLY_REPLAY_ACTIONS.has(action.do)))
     throw Error(
@@ -53,15 +44,19 @@ export function assertReadOnlyReplayActions(actions: ReplayAction[], blockedPath
     );
   for (const action of actions) {
     if (action.do !== 'goto') continue;
-    if (isDestructiveRoutePath(action.path) || isBlockedRoutePath(action.path, blockedPaths))
+    if (
+      normalizeComparablePath(action.path) === null ||
+      isDestructiveRoutePath(action.path) ||
+      isBlockedRoutePath(action.path, blockedPaths)
+    )
       throw Error('Read-only verification refused a destructive or blocked route.');
   }
 }
 
 /**
  * Runs a callback against a strictly read-only, scope-guarded isolated web tab with hard deadline and abort cleanup.
- * Blocks all non-GET/HEAD/OPTIONS HTTP requests, destructive paths, and WebSockets before they hit the network while
- * keeping ScopeGuard active for safe requests. Closes the tab immediately on timeout, pause, or cancellation.
+ * Blocks all non-GET/HEAD/OPTIONS HTTP requests, malformed/destructive paths, and WebSockets before they hit the
+ * network while keeping ScopeGuard active for safe requests. Closes the tab immediately on timeout, pause, or cancel.
  */
 export async function withReadOnlyProbeTab<Result>(
   options: ReadOnlyProbeOptions,
@@ -99,8 +94,8 @@ export async function withReadOnlyProbeTab<Result>(
 }
 
 /**
- * LIFO Playwright routes run before ScopeGuard: non-GET/HEAD/OPTIONS and destructive URLs (including navigations,
- * redirects, and subrequests) abort immediately; safe requests fallback to ScopeGuard for origin/localOnly/blockedPaths.
+ * LIFO Playwright routes run before ScopeGuard: non-GET/HEAD/OPTIONS and malformed/destructive URLs (including
+ * navigations, redirects, and subrequests) abort immediately; safe requests fallback to ScopeGuard.
  */
 export async function installReadOnlyNetworkGuard(tab: BrowserTab, timeoutMs?: number) {
   const context = tab.page.context();
@@ -111,7 +106,8 @@ export async function installReadOnlyNetworkGuard(tab: BrowserTab, timeoutMs?: n
   await context.route('**/*', async (route) => {
     const request = route.request();
     const method = request.method().toUpperCase();
-    if (!SAFE_HTTP_METHODS.has(method) || isDestructiveRoutePath(request.url())) {
+    const url = request.url();
+    if (!SAFE_HTTP_METHODS.has(method) || normalizeComparablePath(url) === null || isDestructiveRoutePath(url)) {
       await route.abort('blockedbyclient').catch(() => {});
       return;
     }
@@ -156,13 +152,4 @@ function raceWithAbort<Value>(promise: Promise<Value>, signal: AbortSignal): Pro
       },
     );
   });
-}
-
-function normalizeComparablePath(address: string) {
-  try {
-    const pathname = new URL(address, 'http://localhost').pathname;
-    return pathname.replace(/\/+$/, '') || '/';
-  } catch {
-    return address.split(/[?#]/, 1)[0]!.replace(/\/+$/, '') || '/';
-  }
 }

@@ -1,5 +1,5 @@
 import type { OpenTabOptions } from '../browser/browser-tab.ts';
-import { toAppPath } from './electron-address.ts';
+import { toAppPath } from '../shared/electron-address.ts';
 import { ElectronTab } from './electron-tab.ts';
 import { findElectronApp } from './find-app.ts';
 import { PrivateRuntimes } from './private-runtime.ts';

@@ -1,5 +1,5 @@
 import { rmSync } from 'node:fs';
-import { toElectronAddress } from '../../packages/engine/src/electron/electron-address.ts';
+import { toElectronAddress } from '../../packages/engine/src/shared/electron-address.ts';
 import type { Benchmark } from '../benchmark.ts';
 import { BugAttribution, type StartVariant } from '../seeded-bugs.ts';
 import { SEEDED_PROBE_BUGS } from './seeded-bugs.ts';

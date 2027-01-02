@@ -7,7 +7,7 @@ import test, { type TestContext } from 'node:test';
 import type { LaunchInput, ReplayAction } from '@probe/contract';
 import type { OpenTabOptions } from '../src/browser/browser-tab.ts';
 import { findFadedCheck } from '../src/browser/faded-elements.ts';
-import { toAppPath, toElectronAddress } from '../src/electron/electron-address.ts';
+import { toAppPath, toElectronAddress } from '../src/shared/electron-address.ts';
 import { ElectronApps } from '../src/electron/electron-apps.ts';
 import { findElectronApp } from '../src/electron/find-app.ts';
 import { type Engine, startEngine } from '../src/engine/start-engine.ts';

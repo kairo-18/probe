@@ -1,5 +1,5 @@
 import type { LaunchInput, ModelInfo, Project, SessionSummary, Tester, TesterPlan } from '@probe/contract';
-import { isElectronAddress } from '../electron/electron-address.ts';
+import { isElectronAddress } from '../shared/electron-address.ts';
 import { maskUserText } from '../safety/user-text-secrets.ts';
 
 const MAX_NAME_LENGTH = 80;

@@ -10,6 +10,7 @@ import type {
   Settings,
   StartedAction,
 } from '@probe/contract';
+import { findTokens } from '../browser/browser-state.ts';
 import type { OpenTarget } from '../browser/browser-tab.ts';
 import { emptyMap } from '../exploration/exploration-map.ts';
 import type { HarnessRegistry } from '../harness/harness-registry.ts';
@@ -110,6 +111,16 @@ export class SessionManager {
 
   isActive(sessionId: string) {
     return this.android.active?.session.id === sessionId || this.activeSessions.has(sessionId);
+  }
+
+  /** Tokens already loaded for every signed-in user of an active session, or undefined if incomplete/inactive. */
+  readActiveSignInTokens(sessionId: string) {
+    const active = this.activeSessions.get(sessionId);
+    if (!active) return undefined;
+    for (const tester of active.session.testers) {
+      if (tester.signInAs && (!tester.signInId || !active.signInStates.has(tester.signInId))) return undefined;
+    }
+    return [...active.signInStates.values()].flatMap(findTokens);
   }
 
   usesProject(projectId: string) {

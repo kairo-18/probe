@@ -3,7 +3,7 @@ import type { Box, ReplayAction } from '@probe/contract';
 import type { BrowserTab } from '../../browser/browser-tab.ts';
 import { findBrokenImages } from '../../browser/broken-images.ts';
 import { findCoveringElement, measureBox, scrollsSideways } from '../../browser/elements.ts';
-import { isElectronAddress } from '../../electron/electron-address.ts';
+import { isElectronAddress } from '../../shared/electron-address.ts';
 import { resolveSnapshotRef } from '../../browser/snapshot-refs.ts';
 import { isForbiddenDestructiveControl } from '../../safety/destructive-controls.ts';
 import { type ActionInput, TOOLS } from './tool-definitions.ts';

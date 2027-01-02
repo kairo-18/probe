@@ -261,3 +261,43 @@ test('an unmarked registration conflict blocks replay without replacing the addr
   assert.doesNotMatch(result.verificationNote!, /person|example/);
   assert.deepEqual(writes, ['/conflict']);
 });
+
+test('blocked-step diagnostics share CSS narrowing for duplicate-name controls while preserving ambiguity refusal', async (context) => {
+  const { verify } = await fixture(context, (visit) => {
+    if (visit === 1)
+      return '<button id="other-submit">Submit</button><button id="target-submit" disabled>Submit</button>';
+    if (visit === 2)
+      return '<a href="#" id="other-cart">cart</a>' + link + '<div style="position:fixed;inset:0;z-index:10"></div>';
+    return '<button class="dup" disabled>Submit</button><button class="dup" disabled>Submit</button>';
+  });
+
+  // 1. Narrowed duplicate-name control that is disabled reports "control disabled", not "ambiguous control".
+  const disabledResult = await verify([
+    start,
+    { do: 'click', target: { role: 'button', name: 'Submit', css: '#target-submit' }, readyWithinMs: 0 },
+  ]);
+  assert.equal(disabledResult.verification, 'Replay blocked');
+  assert.match(disabledResult.verificationNote!, /Submit.*control disabled/);
+  assert.doesNotMatch(disabledResult.verificationNote!, /ambiguous/);
+
+  // 2. Narrowed duplicate-name control that is covered reports "control covered", not "ambiguous control".
+  const coveredResult = await verify([start, { ...cart, readyWithinMs: 0 }]);
+  assert.equal(coveredResult.verification, 'Replay blocked');
+  assert.match(coveredResult.verificationNote!, /cart.*control covered/);
+  assert.doesNotMatch(coveredResult.verificationNote!, /ambiguous/);
+
+  // 3. Duplicate-name controls whose CSS still matches multiple controls (or uses :nth-) preserve ambiguity refusal.
+  const stillAmbiguous = await verify([
+    start,
+    { do: 'click', target: { role: 'button', name: 'Submit', css: '.dup' }, readyWithinMs: 0 },
+  ]);
+  assert.equal(stillAmbiguous.verification, 'Replay blocked');
+  assert.match(stillAmbiguous.verificationNote!, /ambiguous control/);
+
+  const nthAmbiguous = await verify([
+    start,
+    { do: 'click', target: { role: 'button', name: 'Submit', css: 'button:nth-child(2)' }, readyWithinMs: 0 },
+  ]);
+  assert.equal(nthAmbiguous.verification, 'Replay blocked');
+  assert.match(nthAmbiguous.verificationNote!, /ambiguous control/);
+});

@@ -1,4 +1,4 @@
-import { routeKey } from './page-identity.ts';
+import { routeKey } from '../shared/page-identity.ts';
 
 const MAX_SUGGESTED = 4;
 const FIELD = /^- '?(?:textbox|combobox|spinbutton|slider|checkbox|radio|switch) "((?:[^"\\]|\\.)+)"/;

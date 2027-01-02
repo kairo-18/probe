@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { routeKey } from '../src/exploration/page-identity.ts';
+import { routeKey } from '../src/shared/page-identity.ts';
 import { isDuplicate } from '../src/findings/duplicates.ts';
 import { exportFindings } from '../src/findings/export-findings.ts';
 import { describeModel } from '../src/harness/model-info.ts';

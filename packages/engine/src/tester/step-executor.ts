@@ -1,3 +1,5 @@
+import { unlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type {
   Box,
   ExplorationMap,
@@ -8,16 +10,17 @@ import type {
   StartedAction,
   Tester,
 } from '@probe/contract';
-import type { BrowserTab, OpenTabOptions, OpenTarget } from '../browser/browser-tab.ts';
+import type { BrowserTab } from '../browser/browser-tab.ts';
 import { readPageText } from '../browser/bug-checks.ts';
 import { DropdownLeftOpenError } from '../browser/choose-option.ts';
 import { findCoveringElement, locateByRef, measureBox } from '../browser/elements.ts';
 import type { ActivityLogs } from '../browser/page-activity.ts';
+import type { IsolatedProbeHost } from '../browser/read-only-tab.ts';
 import type { KeyPresses } from '../browser/repeated-key.ts';
-import { isElectronAddress } from '../electron/electron-address.ts';
 import type { UnusedControls } from '../exploration/unused-controls.ts';
 import { recordVisit } from '../exploration/exploration-map.ts';
-import { isAppPage, pagePath, routeKey } from '../exploration/page-identity.ts';
+import { isElectronAddress } from '../shared/electron-address.ts';
+import { isAppPage, pagePath, routeKey } from '../shared/page-identity.ts';
 import { isSecretCardNumber } from '../safety/card-numbers.ts';
 import { learnTypedSecret } from '../safety/typed-secrets.ts';
 import { wrapUntrusted } from '../safety/untrusted-content.ts';
@@ -58,9 +61,7 @@ export interface StepExecutorOptions {
   guide: ExplorationGuide;
   recorder: ScreenRecorder;
   reporter: BugReporter;
-  openTarget?: OpenTarget;
-  isolatedTabOptions?: () => Omit<OpenTabOptions, 'viewport' | 'onRequest' | 'onConsoleMessage'>;
-  probeSignal?: () => AbortSignal | undefined;
+  isolatedProbe?: IsolatedProbeHost;
   /** What may be stored of user- or tester-written text. */
   maskUserText: (text: string) => string;
   maskTypedSecrets: (text: string) => string;
@@ -121,9 +122,7 @@ export class StepExecutor {
       isAndroid: Boolean(options.session.android),
       strategy: options.tester.strategy,
       viewport: { w: options.tester.w, h: options.tester.h },
-      openTarget: options.openTarget,
-      isolatedTabOptions: options.isolatedTabOptions,
-      probeSignal: options.probeSignal,
+      isolatedProbe: options.isolatedProbe,
       isStopped: options.isStopped,
     });
   }
@@ -469,11 +468,17 @@ export class StepExecutor {
 
   private saveReport(report: AcceptedReport, event: ProbeEvent) {
     const { store, session, onFinding } = this.options;
-    const { finding } = report;
-    finding.screenshot = event.screenshot;
+    const { finding, screenshotBytes } = report;
+    const customFile = finding.repro.readOnly ? saveCustomViewportScreenshot(store, session.id, screenshotBytes) : null;
+    finding.screenshot = finding.repro.readOnly ? customFile : event.screenshot;
     finding.eventId = event.id;
     finding.mapNodeId = event.mapNodeId;
-    store.saveNewFinding(finding);
+    try {
+      store.saveNewFinding(finding);
+    } catch (error) {
+      if (customFile) removeFileQuietly(join(store.sessionFolder(session.id), customFile));
+      throw error;
+    }
     session.bugCount++;
     onFinding(report);
   }
@@ -557,4 +562,23 @@ function isCentreInView({ x, y, w, h }: Box, viewport: { w: number; h: number })
   const centreX = x + w / 2;
   const centreY = y + h / 2;
   return centreX >= 0 && centreY >= 0 && centreX <= viewport.w && centreY <= viewport.h;
+}
+
+function saveCustomViewportScreenshot(store: Store, sessionId: string, jpeg?: Buffer): string | null {
+  if (!jpeg) return null;
+  const fileName = crypto.randomUUID() + '.jpg';
+  try {
+    writeFileSync(join(store.sessionFolder(sessionId), fileName), jpeg, { flag: 'wx', mode: 0o600 });
+    return fileName;
+  } catch {
+    return null;
+  }
+}
+
+function removeFileQuietly(filePath: string) {
+  try {
+    unlinkSync(filePath);
+  } catch {
+    // Ignore cleanup errors when storage failed before or during write.
+  }
 }

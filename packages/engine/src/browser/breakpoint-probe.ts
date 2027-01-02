@@ -1,16 +1,17 @@
 import type { Page } from 'playwright-core';
 import type { BugCheck } from '@probe/contract';
-import { pagePath, routeKey } from '../exploration/page-identity.ts';
-import type { OpenTabOptions, OpenTarget } from './browser-tab.ts';
+import { isBlockedRoutePath, isDestructiveRoutePath, normalizeComparablePath } from '../safety/route-paths.ts';
+import { pagePath, routeKey } from '../shared/page-identity.ts';
+import type { OpenTarget } from './browser-tab.ts';
 import { findBrokenImages } from './broken-images.ts';
 import { scrollsSideways } from './elements.ts';
 import { findObstructedControls } from './obstructed-controls.ts';
-import { isBlockedRoutePath, isDestructiveRoutePath, isWebHttpTarget, withReadOnlyProbeTab } from './read-only-tab.ts';
+import { type IsolatedTabBaseOptions, isWebHttpTarget, withReadOnlyProbeTab } from './read-only-tab.ts';
 
 const MIN_BREAKPOINT_PX = 320;
 const MAX_BREAKPOINT_PX = 1440;
 const MAX_BREAKPOINTS_PER_ROUTE = 3;
-const MAX_CANDIDATE_WIDTHS = 6;
+const MAX_CANDIDATE_WIDTHS = MAX_BREAKPOINTS_PER_ROUTE * 3;
 const PROBE_DEADLINE_MS = 3500;
 const PREFERRED_TARGETS = [480, 768, 992, 1024, 1200];
 
@@ -31,7 +32,7 @@ export interface BreakpointBaseline {
 
 export interface BreakpointProbeOptions {
   openTarget: OpenTarget;
-  baseTabOptions: Omit<OpenTabOptions, 'viewport' | 'onRequest' | 'onConsoleMessage'>;
+  baseTabOptions: IsolatedTabBaseOptions;
   routePath: string;
   breakpoints: number[];
   currentViewport: { w: number; h: number };
@@ -47,16 +48,16 @@ export async function extractCssBreakpoints(page: Page, currentWidth: number): P
   return selectBreakpoints(rawWidths, currentWidth);
 }
 
-/** Selects up to MAX_BREAKPOINTS_PER_ROUTE distinct pixel breakpoints away from the active viewport width. */
-export function selectBreakpoints(rawWidths: number[], currentWidth: number): number[] {
+/** Selects up to MAX_BREAKPOINTS_PER_ROUTE distinct pixel breakpoints within bounds, including any matching the active width. */
+export function selectBreakpoints(rawWidths: number[], _currentWidth?: number): number[] {
   const filtered = [...new Set(rawWidths)]
     .map((width) => Math.round(width))
-    .filter((width) => width >= MIN_BREAKPOINT_PX && width <= MAX_BREAKPOINT_PX && Math.abs(width - currentWidth) > 2);
+    .filter((width) => width >= MIN_BREAKPOINT_PX && width <= MAX_BREAKPOINT_PX);
   const ranked = filtered.sort((first, second) => breakpointDistance(first) - breakpointDistance(second));
   return ranked.slice(0, MAX_BREAKPOINTS_PER_ROUTE).sort((first, second) => first - second);
 }
 
-/** Builds bounded width-1, exact, and width+1 probes around each breakpoint, excluding the active width. */
+/** Builds bounded width-1, exact, and width+1 probes around each breakpoint, excluding only the exact active width. */
 export function buildCandidateWidths(
   breakpoints: number[],
   currentWidth: number,
@@ -66,7 +67,7 @@ export function buildCandidateWidths(
   for (const breakpointPx of breakpoints) {
     for (const width of [breakpointPx - 1, breakpointPx, breakpointPx + 1]) {
       if (width < MIN_BREAKPOINT_PX || width > MAX_BREAKPOINT_PX) continue;
-      if (Math.abs(width - currentWidth) <= 1 || seen.has(width)) continue;
+      if (width === currentWidth || seen.has(width)) continue;
       seen.add(width);
       candidates.push({ width, breakpointPx });
       if (candidates.length >= MAX_CANDIDATE_WIDTHS) return candidates;
@@ -82,7 +83,7 @@ export function buildCandidateWidths(
  */
 export async function probeRouteBreakpoints(options: BreakpointProbeOptions): Promise<BreakpointIssue[]> {
   if (!isWebHttpTarget(options.baseTabOptions.targetUrl)) return [];
-  if (isDestructiveRoutePath(options.routePath)) return [];
+  if (normalizeComparablePath(options.routePath) === null || isDestructiveRoutePath(options.routePath)) return [];
   if (isBlockedRoutePath(options.routePath, options.baseTabOptions.blockedPaths)) return [];
 
   const candidates = buildCandidateWidths(options.breakpoints, options.currentViewport.w);

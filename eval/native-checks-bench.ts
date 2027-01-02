@@ -59,6 +59,11 @@ const FIXTURES: Record<string, string> = {
     body{margin:0}.card{width:320px}
     @media(max-width:768px){.card{width:900px}}
   </style></head><body><div class="card"><button style="height:36px;width:120px">OK</button></div></body></html>`,
+  '/bp-obstructed': `<!doctype html><html><head><style>
+    body{margin:0;overflow-x:hidden}
+    .bar{display:none}
+    @media(max-width:768px){.bar{display:block;position:fixed;inset:0;background:#111;z-index:20}}
+  </style></head><body><button style="height:40px;width:160px">Continue</button><div class="bar">Cover</div></body></html>`,
 };
 
 interface PhaseResult {
@@ -130,7 +135,7 @@ async function runMicroBenchmark(count: number): Promise<PhaseResult[]> {
   const { server, baseUrl } = await startFixtureServer();
   const browser = await launchBrowser();
   try {
-    const out: PhaseResult[] = [await benchConsoleErrors(count)];
+    const out: PhaseResult[] = [await benchConsoleErrors(count), await benchCleanConsoleErrors(count)];
     for (const spec of PAGE_SPECS) {
       out.push(
         await benchPagePhase(browser, baseUrl, spec.route, spec.phase, spec.positive, spec.viewport, count, spec.run),
@@ -138,7 +143,8 @@ async function runMicroBenchmark(count: number): Promise<PhaseResult[]> {
     }
     const bpCount = Math.min(count, 5);
     out.push(await benchBreakpoints(browser, baseUrl, '/bp-clean', false, bpCount));
-    out.push(await benchBreakpoints(browser, baseUrl, '/bp-overflow', true, bpCount));
+    out.push(await benchBreakpoints(browser, baseUrl, '/bp-overflow', true, bpCount, 'horizontalOverflow'));
+    out.push(await benchBreakpoints(browser, baseUrl, '/bp-obstructed', true, bpCount, 'obstructedControl'));
     return out;
   } finally {
     await browser.close();
@@ -165,6 +171,24 @@ async function benchConsoleErrors(count: number): Promise<PhaseResult> {
     if (found.length > 1) falsePositives++;
   }
   return summarize('consoleErrorFilter', 'mixed-5-entries', true, samples, hits, falsePositives, count - hits);
+}
+
+async function benchCleanConsoleErrors(count: number): Promise<PhaseResult> {
+  const batch = [
+    { level: 'error' as const, message: 'Failed to load resource: the server responded with a status of 404' },
+    { level: 'error' as const, message: 'Failed to load resource: net::ERR_BLOCKED_BY_CLIENT' },
+    { level: 'error' as const, message: 'ResizeObserver loop completed with undelivered notifications.' },
+    { level: 'warn' as const, message: 'Deprecation warning: legacy CSS rule' },
+  ];
+  const samples: number[] = [];
+  let hits = 0;
+  for (let run = 0; run < count; run++) {
+    const started = performance.now();
+    const found = findActionableConsoleErrors(batch);
+    samples.push(performance.now() - started);
+    if (found.length > 0) hits++;
+  }
+  return summarize('consoleErrorFilter', 'clean-only-4-entries', false, samples, hits, hits, 0);
 }
 
 async function benchPagePhase<Result>(
@@ -203,6 +227,7 @@ async function benchBreakpoints(
   routePath: string,
   expectPositive: boolean,
   count: number,
+  expectedKind?: 'horizontalOverflow' | 'obstructedControl' | 'brokenImage',
 ): Promise<PhaseResult> {
   const tab = await openTab(browser, {
     targetUrl: baseUrl,
@@ -214,6 +239,7 @@ async function benchBreakpoints(
     await tab.act({ do: 'goto', path: routePath });
     const samples: number[] = [];
     let hits = 0;
+    let falsePositives = 0;
     for (let run = 0; run < count; run++) {
       const started = performance.now();
       const breakpoints = await extractCssBreakpoints(tab.page, 1280);
@@ -226,11 +252,16 @@ async function benchBreakpoints(
         baseline: { hasHorizontalOverflow: false, obstructedNames: new Set(), brokenImagePaths: new Set() },
       });
       samples.push(performance.now() - started);
-      if (issues.length > 0) hits++;
+      if (expectedKind) {
+        if (issues.some((issue) => issue.kind === expectedKind)) hits++;
+        if (issues.some((issue) => issue.kind !== expectedKind)) falsePositives++;
+      } else if (issues.length > 0) {
+        hits++;
+      }
     }
-    const falsePositives = expectPositive ? 0 : hits;
+    const finalFalsePositives = expectPositive ? falsePositives : hits;
     const falseNegatives = expectPositive ? count - hits : 0;
-    return summarize('breakpointProbe', routePath, expectPositive, samples, hits, falsePositives, falseNegatives);
+    return summarize('breakpointProbe', routePath, expectPositive, samples, hits, finalFalsePositives, falseNegatives);
   } finally {
     await tab.close();
   }

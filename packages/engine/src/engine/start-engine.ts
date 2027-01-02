@@ -7,7 +7,7 @@ import { removeAbandonedProfiles } from '../browser/temporary-profile.ts';
 import { VisibleBrowser } from '../browser/visible-browser.ts';
 import { type OpenTarget, openTab } from '../browser/browser-tab.ts';
 import { SharedBrowser } from '../browser/shared-browser.ts';
-import { isElectronAddress } from '../electron/electron-address.ts';
+import { isElectronAddress } from '../shared/electron-address.ts';
 import { ElectronApps } from '../electron/electron-apps.ts';
 import { removeAbandonedAppFolders } from '../electron/app-folders.ts';
 import { VerificationQueue } from '../findings/verification-queue.ts';
@@ -75,6 +75,7 @@ export async function startEngine(options: EngineOptions) {
     signIns,
     openTarget: targets.openTarget,
     isSessionActive: (sessionId) => sessions.isActive(sessionId),
+    readActiveSignInTokens: (sessionId) => sessions.readActiveSignInTokens(sessionId),
   });
   const sessions = new SessionManager({
     ...services,

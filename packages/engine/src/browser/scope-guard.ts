@@ -3,7 +3,7 @@ import type { APIResponse, BrowserContext, Page, Request, Route, WebSocketRoute 
 import { retryNetworkFailure } from '../safety/network-retry.ts';
 import { resolveScopedUrl } from '../safety/network-scope.ts';
 import { bridgePinnedWebSocket, pinnedFetch, type PinnedResponse } from '../safety/pinned-request.ts';
-import { isDestructiveRoutePath } from './read-only-tab.ts';
+import { isDestructiveRoutePath, normalizeBlockedPaths, normalizeComparablePath } from '../safety/route-paths.ts';
 
 const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
 const MAX_REDIRECTS = 10;
@@ -34,7 +34,7 @@ export class ScopeGuard {
     this.localOnly = localOnly;
     this.blockPrivate = blockPrivate;
     this.blockDestructive = blockDestructive;
-    this.blockedPaths = new Set(blockedPaths.map(comparablePath));
+    this.blockedPaths = normalizeBlockedPaths(blockedPaths);
   }
 
   async install(context: BrowserContext, page: Page) {
@@ -104,9 +104,8 @@ export class ScopeGuard {
 
   /** Applies to every request, also those of scripts and frames, wherever they come from. */
   private assertNotBlocked(url: string) {
-    const pathname = new URL(url).pathname;
-    if (hasInvalidPercentEscape(pathname) || this.blockedPaths.has(comparablePath(pathname)))
-      throw Error('This address is blocked for testers');
+    const normalized = normalizeComparablePath(url);
+    if (normalized === null || this.blockedPaths.has(normalized)) throw Error('This address is blocked for testers');
     if (this.blockDestructive && isDestructiveRoutePath(url))
       throw Error('This destructive address is blocked in read-only mode');
   }
@@ -166,20 +165,4 @@ function fulfillNavigationRedirect(route: Route, reply: ScopedReply, destination
 function clientSideRedirect(destination: URL) {
   const safeUrl = JSON.stringify(destination.href).replaceAll('<', '\\u003c');
   return `<script>location.replace(${safeUrl})</script>`;
-}
-
-function hasInvalidPercentEscape(path: string) {
-  return /%(?![0-9a-f]{2})/i.test(path);
-}
-
-/** Servers may accept the same path in other letter case, with escapes or with doubled slashes. */
-function comparablePath(path: string) {
-  const decoded = path.replace(/%[0-9a-f]{2}/gi, (escape) => {
-    try {
-      return decodeURIComponent(escape);
-    } catch {
-      return escape;
-    }
-  });
-  return new URL(decoded.replace(/[/\\]+/g, '/'), 'http://site').pathname.toLowerCase().replace(/\/$/, '');
 }

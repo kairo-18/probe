@@ -1,7 +1,7 @@
 import type { Finding } from '@probe/contract';
 import { findActionableConsoleErrors } from '../browser/console-errors.ts';
 import type { ActivityLogs } from '../browser/page-activity.ts';
-import { routeKey } from '../exploration/page-identity.ts';
+import { routeKey } from '../shared/page-identity.ts';
 import type { PageHealthReport } from './page-health.ts';
 
 export interface ObservedStep {
@@ -127,9 +127,11 @@ export class SymptomTracker {
       const size = `${issue.viewport.w}x${issue.viewport.h}`;
       if (!this.markOnce(`bp:${route}:${issue.kind}:${issue.breakpointPx}`)) continue;
       advisory.push(
-        `at CSS breakpoint edge ${size}, ${describeBreakpointKind(issue.kind)} (if real, pass viewport ${JSON.stringify(issue.viewport)} and ${JSON.stringify(issue.check)} to report_bug)`,
+        `at CSS breakpoint edge ${size}, ${describeBreakpointKind(issue.kind)} (if real, pass viewport ${JSON.stringify(issue.viewport)} with a ${issue.check.type} check to report_bug; see untrusted page evidence below)`,
       );
-      evidenceLines.push(`Breakpoint ${size} (near ${issue.breakpointPx}px): ${issue.detail}`);
+      evidenceLines.push(
+        `Breakpoint ${size} (near ${issue.breakpointPx}px): ${issue.detail}; suggested check: ${JSON.stringify(issue.check)}`,
+      );
     }
   }
 

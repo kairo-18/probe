@@ -9,6 +9,7 @@ import type {
   Tester,
 } from '@probe/contract';
 import type { BrowserTab, OpenTarget } from '../browser/browser-tab.ts';
+import type { IsolatedProbeHost } from '../browser/read-only-tab.ts';
 import type { UnusedControls } from '../exploration/unused-controls.ts';
 import type { HarnessAdapter, HarnessSession } from '../harness/harness-adapter.ts';
 import type { BrowserState } from '../browser/browser-state.ts';
@@ -231,17 +232,20 @@ export class TesterRun {
       mayCaptureLive: () => !this.isStepRunning && !this.isPaused && history.events.length > 0,
       isStopped,
     });
-    const isolatedTabOptions = () => ({
-      targetUrl: session.targetUrl,
-      localOnly: settings.localOnly,
-      instructions: [session.instructions, this.options.task].filter(Boolean).join('\n'),
-      blockedPaths: session.blockedPaths,
-      saveBodies: false,
-      maskSecrets: settings.maskSecrets,
-      signInState: this.options.readSignInState(),
-      secretTokens: this.options.listSignInTokens(),
-    });
-    const probeSignal = () => this.probeAbort.signal;
+    const isolatedProbe: IsolatedProbeHost = {
+      openTarget: this.options.openTarget,
+      baseTabOptions: () => ({
+        targetUrl: session.targetUrl,
+        localOnly: settings.localOnly,
+        instructions: [session.instructions, this.options.task].filter(Boolean).join('\n'),
+        blockedPaths: session.blockedPaths,
+        saveBodies: false,
+        maskSecrets: settings.maskSecrets,
+        signInState: this.options.readSignInState(),
+        secretTokens: this.options.listSignInTokens(),
+      }),
+      signal: () => this.probeAbort.signal,
+    };
     const reporter = new BugReporter({
       session,
       tester,
@@ -250,14 +254,12 @@ export class TesterRun {
       history,
       plannedReplays: settings.verifyReplays,
       accountId: accountIdOf(tester, [this.options.instructions, this.options.task].join('\n')),
-      openTarget: this.options.openTarget,
-      isolatedTabOptions,
-      probeSignal,
+      isolatedProbe,
     });
     this.steps = new StepExecutor({
       session,
       tester,
-      instructions: [this.options.instructions, this.options.task].filter(Boolean).join('\n'),
+      instructions: [this.options.instructions, this.options.task].join('\n'),
       store,
       map,
       unusedControls: this.options.unusedControls,
@@ -266,9 +268,7 @@ export class TesterRun {
       guide,
       recorder: this.recorder,
       reporter,
-      openTarget: this.options.openTarget,
-      isolatedTabOptions,
-      probeSignal,
+      isolatedProbe,
       maskUserText: this.options.maskUserText,
       maskTypedSecrets: this.options.maskTypedSecrets,
       isStopped,

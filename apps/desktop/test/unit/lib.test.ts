@@ -13,6 +13,7 @@ import {
   formatAge,
   formatBytes,
   formatClock,
+  formatSize,
   portOf,
   spendText,
   bareUrl,
@@ -51,6 +52,7 @@ test('times, sizes and addresses', () => {
   assert.equal(formatTokens(184_300), '184k tokens');
   assert.equal(formatTokens(1_250_000), '1.3M tokens');
   assert.equal(formatBytes(4.2 * 1024 ** 3), '4.2 GB');
+  assert.equal(formatSize(767, 800), '767 × 800');
   assert.deepEqual(splitUrl('http://localhost:3000/a?b=1#c'), { host: 'http://localhost:3000', path: '/a?b=1#c' });
   assert.equal(splitUrl('http://x').path, '/');
   assert.equal(portOf('http://localhost:3000/x'), ':3000');

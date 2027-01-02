@@ -4,13 +4,13 @@ import { areAllChecksTrue, countMatches } from '../browser/bug-checks.ts';
 import type { BrowserState } from '../browser/browser-state.ts';
 import type { ActivityLogs } from '../browser/page-activity.ts';
 import { MissingReplayControl, type BrowserTab, type OpenTarget } from '../browser/browser-tab.ts';
+import { takeMaskedScreenshot } from '../browser/masked-screenshot.ts';
 import { assertReadOnlyReplayActions, installReadOnlyNetworkGuard, isWebHttpTarget } from '../browser/read-only-tab.ts';
-import { isElectronAddress } from '../electron/electron-address.ts';
-import { pagePath } from '../exploration/page-identity.ts';
+import { isElectronAddress } from '../shared/electron-address.ts';
+import { pagePath } from '../shared/page-identity.ts';
 import { newAccountId, renameAccount } from '../shared/made-up-account.ts';
 import { shorterReplay, shorterSteps } from './shorter-replay.ts';
 import { explainBlockedStep } from './replay-failure.ts';
-import { takeMaskedScreenshot } from '../tester/screen-recorder.ts';
 import { assertTargetReachable } from '../projects/target-project.ts';
 
 const SLOW_RESULT_MS = 6000;
@@ -56,6 +56,9 @@ export interface ReplayRequest {
   blockedPaths?: string[];
   /** Of the user that found it. */
   signInState?: BrowserState;
+  /** Tokens of all saved users in the session, so diagnostics and blocked screenshots mask sibling users too. */
+  secretTokens?: string[];
+  maskSecrets?: boolean;
   /** With the values as typed: the copy stored in the finding is masked. */
   actions: ReplayAction[];
   /** Used for all replays when the first replay of `actions` does not show the bug and one of these does. */
@@ -156,7 +159,9 @@ async function replayOnce(openTarget: OpenTarget, request: ReplayRequest): Promi
     localOnly,
     instructions,
     blockedPaths,
+    maskSecrets: request.maskSecrets,
     signInState,
+    secretTokens: request.secretTokens,
     isReplay: true,
     blockDestructive: isReadOnly,
   });

@@ -1,6 +1,6 @@
 import { basename, join } from 'node:path';
 import type { ExportFormat, Finding, SessionSummary } from '@probe/contract';
-import { isElectronAddress, toAppPath } from '../electron/electron-address.ts';
+import { isElectronAddress, toAppPath } from '../shared/electron-address.ts';
 import { wrapUntrusted } from '../safety/untrusted-content.ts';
 
 type FindSession = (sessionId: string) => SessionSummary;

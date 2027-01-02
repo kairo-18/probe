@@ -1,8 +1,8 @@
 import type { Browser, Locator as PageElement, Page } from 'playwright-core';
 import type { Locator, ReplayAction } from '@probe/contract';
 import { assertUrlInScope, isPrivateAddress, resolveScopedUrl } from '../safety/network-scope.ts';
-import { pagePath, routeKey } from '../exploration/page-identity.ts';
-import { locate } from './elements.ts';
+import { pagePath, routeKey } from '../shared/page-identity.ts';
+import { locate, narrowReplayTarget } from './elements.ts';
 import { SecretMask } from '../safety/secret-mask.ts';
 import { type BrowserState, findTokens } from './browser-state.ts';
 import { type ActivityListeners, type ActivityLogs, PageActivity } from './page-activity.ts';
@@ -139,17 +139,7 @@ async function replayControl(page: Page, target: Locator, route: string | undefi
       throw new MissingReplayControl('Expected control missing', { cause: error });
     }
   }
-  // A stale CSS path alone may now point at a different action. Only use it to narrow exact matches.
-  if (
-    target.role &&
-    target.name &&
-    target.css &&
-    !target.css.includes(':nth-') &&
-    target.nth === undefined &&
-    count > 1
-  )
-    return named.and(locate(page, { css: target.css }));
-  return named;
+  return narrowReplayTarget(page, named, target, count);
 }
 
 export interface TabParts {

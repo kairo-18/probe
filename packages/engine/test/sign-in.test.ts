@@ -480,3 +480,143 @@ test('what is kept of a browser, and what counts as signing out', () => {
   assert.throws(() => decrypt(encrypted, key, 'other project'));
   assert.throws(() => decrypt(encrypted, Buffer.alloc(32, 2), 'project'));
 });
+
+test('multiuser blocked replay diagnostics and screenshots mask sibling users across initial verify and recheck and fail closed when masks are unavailable', async (t) => {
+  const adminToken = 'admin-secret-cookie-token-987654321';
+  const memberToken = 'member-secret-cookie-token-123456789';
+  let disableAction = false;
+  const adminPageCookies: string[] = [];
+
+  const server = createServer(async (req, res) => {
+    const cookie = req.headers.cookie ?? '';
+    const who = cookie.includes(adminToken) ? 'admin' : cookie.includes(memberToken) ? 'member' : null;
+    if (req.url === '/login' && req.method === 'POST') {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const password = new URLSearchParams(body).get('password');
+      const tok = password === 'boss' ? adminToken : memberToken;
+      return res.writeHead(302, { Location: '/orders', 'Set-Cookie': `session=${tok}; HttpOnly; Path=/` }).end();
+    }
+    if (req.url !== '/login' && !who) return res.writeHead(302, { Location: '/login' }).end();
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    if (req.url === '/login') return res.end(LOGIN_PAGE);
+    if (req.url === '/admin') {
+      adminPageCookies.push(cookie);
+      const disabledAttr = disableAction ? 'disabled' : '';
+      return res.end(
+        `<!doctype html><html><body style="margin:0;background:#ffffff;color:#000000">
+          <h1>Admin panel for ${who}</h1>
+          <div id="leak" style="position:fixed;top:0;left:0;width:360px;height:140px;font-size:24px;background:#ffffff;color:#000000">${adminToken}</div>
+          <div style="height:160px"></div>
+          <button id="act" ${disabledAttr} onclick="out.textContent='leaked'">Inspect ${adminToken}</button>
+          <p id="out"></p>
+        </body></html>`,
+      );
+    }
+    res.end(`<h1>Orders for ${who}</h1><a href="/admin">Open admin</a>`);
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const appUrl = 'http://127.0.0.1:' + (server.address() as { port: number }).port;
+
+  const probe = await setup(t, async (call, _, prompt) => {
+    if (prompt.startsWith('Continue testing')) return;
+    const isAdmin = prompt.includes('signed in as "Admin"');
+    await call('open', { url: '/orders' });
+    if (!isAdmin) {
+      const page = await call('open', { url: '/admin' });
+      assert.doesNotMatch(page, new RegExp(adminToken));
+      const ref = refOf(page, 'Inspect');
+      assert.ok(ref, page);
+      await call('click', { ref });
+      disableAction = true; // Next replay (initial verification & recheck) blocks on the disabled button containing adminToken!
+      const report = await call('report_bug', {
+        title: 'Member can trigger admin action',
+        severity: 'Critical',
+        expected: 'Refused',
+        actual: 'Action executed',
+        steps: ['Open /admin', 'Click Inspect'],
+        note: 'Leaked',
+        from_step: 1,
+        checks: [{ type: 'textVisible', text: 'leaked' }],
+      });
+      assert.match(report, /OK/, report);
+    }
+    await call('finish');
+  });
+  const { rpc, input, done, dataDir } = probe;
+  const target: SessionTarget = { mode: 'url', url: appUrl };
+  await signInAndSave(probe, appUrl, 'Admin', 'boss');
+  const { id: projectId, signIns } = await signInAndSave(probe, appUrl, 'Member', 'worker');
+  const adminSignInId = signIns.find((user) => user.name === 'Admin')!.id;
+
+  const session = await done(
+    (await rpc('session.launch', { ...input, target, testers: 2, signInAs: ['Admin', 'Member'] })).id,
+  );
+  assert.equal(session.endReason, 'completed', JSON.stringify(session.testers));
+  const finding = session.findings[0]!;
+  assert.equal(finding.signInAs, 'Member');
+  assert.equal(finding.verification, 'Replay blocked');
+  assert.match(finding.verificationNote ?? '', /control disabled/);
+  assert.doesNotMatch(finding.verificationNote ?? '', new RegExp(adminToken));
+  assert.doesNotMatch(finding.verificationNote ?? '', new RegExp(memberToken));
+  assert.ok(finding.replayScreenshot, 'expected blocked-step screenshot on initial verify');
+  // Sign-in isolation: every /admin request used Member's cookie only, never Admin's.
+  assert.ok(adminPageCookies.length >= 2);
+  for (const header of adminPageCookies) {
+    assert.ok(header.includes(memberToken));
+    assert.ok(!header.includes(adminToken));
+  }
+
+  // Verify the saved JPEG actually masks the #leak element containing Admin's token with dark gray (#333), not white.
+  const shotPath = join(dataDir, 'recordings', session.id, finding.replayScreenshot);
+  const initialJpeg = readFileSync(shotPath);
+  assert.ok(initialJpeg.length > 500);
+  // Check top-left region brightness via an isolated helper page rendering the JPEG on a canvas.
+  const verifyMaskingColor = async (jpeg: Buffer) => {
+    const { launchBrowser } = await import('../src/browser/launch-browser.ts');
+    const browser = await launchBrowser();
+    try {
+      const page = await browser.newPage();
+      const dataUrl = `data:image/jpeg;base64,${jpeg.toString('base64')}`;
+      return await page.evaluate(async (src) => {
+        const img = new Image();
+        img.src = src;
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(img, 0, 0);
+        const [r, g, b] = ctx.getImageData(40, 40, 1, 1).data;
+        return { r: r!, g: g!, b: b!, width: img.width, height: img.height };
+      }, dataUrl);
+    } finally {
+      await browser.close();
+    }
+  };
+  const initialPixel = await verifyMaskingColor(initialJpeg);
+  assert.ok(initialPixel.r < 90 && initialPixel.g < 90 && initialPixel.b < 90, JSON.stringify(initialPixel));
+
+  // Recheck (finding.verify) after session ended must also mask Admin's sibling token in diagnostic and screenshot.
+  const rechecked = await rpc('finding.verify', { id: finding.id });
+  assert.equal(rechecked.verification, 'Replay blocked');
+  assert.doesNotMatch(rechecked.verificationNote ?? '', new RegExp(adminToken));
+  assert.ok(rechecked.replayScreenshot);
+  const recheckPixel = await verifyMaskingColor(
+    readFileSync(join(dataDir, 'recordings', session.id, rechecked.replayScreenshot)),
+  );
+  assert.ok(recheckPixel.r < 90 && recheckPixel.g < 90 && recheckPixel.b < 90, JSON.stringify(recheckPixel));
+
+  // Fail closed: removing sibling user Admin makes Admin's masks unavailable, so recheck refuses rather than leaking.
+  await rpc('signIn.remove', { projectId, userId: adminSignInId });
+  await assert.rejects(rpc('finding.verify', { id: finding.id }), /was removed/);
+  const failedClosed = (await rpc('session.get', { id: session.id })).findings[0]!;
+  assert.equal(failedClosed.verification, 'Verification error');
+  assert.equal(failedClosed.replayScreenshot, undefined);
+  assert.doesNotMatch(failedClosed.verificationNote ?? '', new RegExp(adminToken));
+});

@@ -1,5 +1,5 @@
 import type { SessionSummary, Strategy, Tester } from '@probe/contract';
-import { isElectronAddress } from '../electron/electron-address.ts';
+import { isElectronAddress } from '../shared/electron-address.ts';
 import { DEFAULT_STRATEGY_ROLES } from '../sessions/launch-plan.ts';
 import { accountIdOf } from '../shared/made-up-account.ts';
 

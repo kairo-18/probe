@@ -3,7 +3,7 @@ import type { LongerRepro } from './replay-verification.ts';
 import type { BugCheck, Finding, ReplayAction } from '@probe/contract';
 import type { BrowserTab } from '../browser/browser-tab.ts';
 import { areAllChecksTrue } from '../browser/bug-checks.ts';
-import { pagePath } from '../exploration/page-identity.ts';
+import { pagePath } from '../shared/page-identity.ts';
 
 /** Observe up to three earlier stopping points in the planned runs. Never issue another action or open another tab. */
 export function shorterReplay(tab: BrowserTab, finding: Finding, actions: ReplayAction[], checks: BugCheck[]) {

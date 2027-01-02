@@ -1,11 +1,11 @@
 import type { Strategy } from '@probe/contract';
-import type { BrowserTab, OpenTabOptions, OpenTarget } from '../browser/browser-tab.ts';
+import type { BrowserTab } from '../browser/browser-tab.ts';
 import { type BreakpointIssue, extractCssBreakpoints, probeRouteBreakpoints } from '../browser/breakpoint-probe.ts';
 import { type BrokenImageInfo, findBrokenImages } from '../browser/broken-images.ts';
 import { scrollsSideways } from '../browser/elements.ts';
 import { type ObstructedControl, findObstructedControls } from '../browser/obstructed-controls.ts';
-import { isWebHttpTarget } from '../browser/read-only-tab.ts';
-import { routeKey } from '../exploration/page-identity.ts';
+import { type IsolatedProbeHost, isWebHttpTarget } from '../browser/read-only-tab.ts';
+import { routeKey } from '../shared/page-identity.ts';
 
 const MAX_BREAKPOINT_ROUTES_PER_TESTER = 6;
 
@@ -22,10 +22,8 @@ export interface PageHealthOptions {
   targetUrl: string;
   strategy: Strategy;
   viewport: { w: number; h: number };
-  openTarget?: OpenTarget;
-  isolatedTabOptions?: () => Omit<OpenTabOptions, 'viewport' | 'onRequest' | 'onConsoleMessage'>;
+  isolatedProbe?: IsolatedProbeHost;
   isAndroid?: boolean;
-  probeSignal?: () => AbortSignal | undefined;
   isStopped: () => boolean;
 }
 
@@ -59,11 +57,9 @@ export class PageHealthInspector {
     currentPath: string,
     baseline: { hasHorizontalOverflow: boolean; obstructedNames: Set<string>; brokenImagePaths: Set<string> },
   ): Promise<BreakpointIssue[]> {
-    const { strategy, targetUrl, isAndroid, openTarget, isolatedTabOptions, tab, viewport, probeSignal, isStopped } =
-      this.options;
-    if (strategy !== 'responsive' || !isWebHttpTarget(targetUrl, isAndroid) || !openTarget || !isolatedTabOptions)
-      return [];
-    const signal = probeSignal?.();
+    const { strategy, targetUrl, isAndroid, isolatedProbe, tab, viewport, isStopped } = this.options;
+    if (strategy !== 'responsive' || !isWebHttpTarget(targetUrl, isAndroid) || !isolatedProbe) return [];
+    const signal = isolatedProbe.signal?.();
     if (signal?.aborted || isStopped() || this.breakpointProbedRoutes.size >= MAX_BREAKPOINT_ROUTES_PER_TESTER)
       return [];
     const route = routeKey(currentPath);
@@ -73,8 +69,8 @@ export class PageHealthInspector {
     const breakpoints = await extractCssBreakpoints(tab.page, viewport.w);
     if (!breakpoints.length || signal?.aborted || isStopped()) return [];
     return probeRouteBreakpoints({
-      openTarget,
-      baseTabOptions: isolatedTabOptions(),
+      openTarget: isolatedProbe.openTarget,
+      baseTabOptions: isolatedProbe.baseTabOptions(),
       routePath: currentPath,
       breakpoints,
       currentViewport: viewport,

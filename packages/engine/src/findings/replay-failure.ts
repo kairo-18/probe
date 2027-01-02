@@ -1,7 +1,7 @@
 import type { ReplayAction } from '@probe/contract';
 import { MissingReplayControl, type BrowserTab } from '../browser/browser-tab.ts';
-import { locate } from '../browser/elements.ts';
-import { pagePath, routeKey } from '../exploration/page-identity.ts';
+import { locateReplayTarget } from '../browser/elements.ts';
+import { pagePath, routeKey } from '../shared/page-identity.ts';
 
 /** Never persist Playwright's call log: it includes DOM, URLs and sometimes typed values. */
 export async function explainBlockedStep(
@@ -51,7 +51,7 @@ async function controlState(tab: BrowserTab, action: ReplayAction, error: unknow
   const loading = await page.locator('[aria-busy=true],progress:not([value])').filter({ visible: true }).count();
   const suffix = loading ? ' while loading' : '';
   if (!('target' in action) || !action.target) return 'timed out' + suffix;
-  const element = locate(page, action.target);
+  const element = await locateReplayTarget(page, action.target);
   const count = await element.count();
   if (!count) return 'expected control missing' + suffix;
   if (count > 1) return 'ambiguous control' + suffix;

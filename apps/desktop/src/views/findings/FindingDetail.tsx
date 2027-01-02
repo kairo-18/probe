@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import type { Finding } from '@probe/contract';
 import { FindingScreenshot } from '../../components/FindingScreenshot.tsx';
-import { formatClock, sentToText, SEVERITY_COLOR } from '../../lib/format.ts';
+import { formatClock, formatSize, sentToText, SEVERITY_COLOR } from '../../lib/format.ts';
 import { ui } from '../../state/ui.ts';
 import { AndroidComparison } from './AndroidComparison.tsx';
 import { FindingActions } from './FindingActions.tsx';
@@ -63,6 +63,7 @@ export function FindingDetail({ finding }: { finding: Finding }) {
               {finding.signInAs && ` as ${finding.signInAs}`} at {formatClock(finding.t)}
             </span>
             <span className="m">{finding.path}</span>
+            <span className="m">{formatSize(viewport.w, viewport.h)}</span>
             {sentHistory.length > 0 && <span>{sentToText(finding)}</span>}
           </div>
           <VerdictNote finding={finding} />

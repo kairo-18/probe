@@ -9,7 +9,7 @@ import {
   type ViewportName,
   VIEWPORTS,
 } from '@probe/contract';
-import { isElectronAddress, toAppPath } from '../electron/electron-address.ts';
+import { isElectronAddress, toAppPath } from '../shared/electron-address.ts';
 import { shellQuote } from '../shared/shell-quote.ts';
 
 /** Rough price of one tester for one minute on an API key. */

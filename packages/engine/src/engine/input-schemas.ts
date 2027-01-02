@@ -1,7 +1,7 @@
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import { MAX_TESTERS, type CustomTesterInput, type LaunchInput } from '@probe/contract';
-import { isElectronAddress } from '../electron/electron-address.ts';
+import { isElectronAddress } from '../shared/electron-address.ts';
 import { SecretMask } from '../safety/secret-mask.ts';
 
 export const requiredText = z.string().trim().min(1);

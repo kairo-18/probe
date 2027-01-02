@@ -11,7 +11,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import type { SessionDetail, Strategy } from '../packages/contract/src/index.ts';
-import { isElectronAddress, toAppPath } from '../packages/engine/src/electron/electron-address.ts';
+import { isElectronAddress, toAppPath } from '../packages/engine/src/shared/electron-address.ts';
 import { type CallRpc, startEngineProcess } from './engine-client.ts';
 import { type Benchmark, readBenchmark } from './benchmark.ts';
 import { describeSteps, scoreRun, type ScoredFinding } from './scoring.ts';

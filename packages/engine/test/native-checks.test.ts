@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import type { Browser } from 'playwright-core';
 import type { SessionSummary, Tester } from '@probe/contract';
-import { buildCandidateWidths, extractCssBreakpoints, probeRouteBreakpoints } from '../src/browser/breakpoint-probe.ts';
+import {
+  buildCandidateWidths,
+  extractCssBreakpoints,
+  probeRouteBreakpoints,
+  selectBreakpoints,
+} from '../src/browser/breakpoint-probe.ts';
 import { findBrokenImages, hasBrokenImage, sanitizeImageSrc } from '../src/browser/broken-images.ts';
 import { openTab } from '../src/browser/browser-tab.ts';
 import { isCheckTrue } from '../src/browser/bug-checks.ts';
@@ -14,13 +19,17 @@ import { findActionableConsoleErrors, isActionableConsoleError } from '../src/br
 import { scrollsSideways } from '../src/browser/elements.ts';
 import { launchBrowser } from '../src/browser/launch-browser.ts';
 import { findObstructedControls } from '../src/browser/obstructed-controls.ts';
+import { isDuplicate, isSameDefect, isSimilar } from '../src/findings/duplicates.ts';
 import { describeEvidence } from '../src/findings/evidence.ts';
 import { exportFindings } from '../src/findings/export-findings.ts';
+import { listProjectBugs } from '../src/findings/project-bugs.ts';
 import { verifyByReplay } from '../src/findings/replay-verification.ts';
+import { isBlockedRoutePath, isDestructiveRoutePath, normalizeComparablePath } from '../src/safety/route-paths.ts';
 import { Store } from '../src/storage/store.ts';
 import { BugReporter } from '../src/tester/bug-reporter.ts';
 import { StepHistory } from '../src/tester/step-history.ts';
 import { SymptomTracker } from '../src/tester/symptom-tracker.ts';
+import { setup } from './helpers.ts';
 
 const VALID_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -100,6 +109,85 @@ const ROUTES: Record<string, string> = {
     <button id="submit-btn" onclick="fetch('/ordinary-submit',{method:'POST',body:'ok'}).then(()=>document.getElementById('done').textContent='Saved')">Submit</button>
     <div id="done">Pending</div>
   </body></html>`,
+  '/obstructed-after-hidden': `<!doctype html><html><body style="margin:0;height:1400px">
+    ${Array.from({ length: 45 }, (_, idx) => `<button style="display:none">Hidden ${idx}</button>`).join('')}
+    <div style="height:1330px">Spacer</div>
+    <button id="late-btn" style="height:40px;width:180px">Late Continue</button>
+    <div class="sticky-bar" style="position:fixed;bottom:0;left:0;right:0;height:90px;background:#111;color:#fff;z-index:20">Fixed bar</div>
+  </body></html>`,
+  '/obstructed-nested-scroll': `<!doctype html><html><body style="margin:0;height:2000px">
+    <div style="height:120px">Header space</div>
+    <div id="scroller" style="overflow:auto;width:300px;height:220px;border:1px solid #ccc">
+      <div style="width:700px;height:900px;padding:12px">
+        <div style="height:260px">Top</div>
+        <button style="margin-left:180px;height:36px;width:140px">Inside Scroll</button>
+      </div>
+    </div>
+    <div style="height:1200px">Footer space</div>
+  </body></html>`,
+  '/breakpoint-three': `<!doctype html><html><head><style>
+    body { margin: 0; }
+    .panel { width: 200px; }
+    @media (max-width: 576px) { .panel { padding: 4px; } }
+    @media (max-width: 768px) { .panel { padding: 8px; } }
+    @media (min-width: 991px) and (max-width: 993px) { .panel { width: 1400px; } }
+  </style></head><body><div class="panel"><button style="height:36px;width:120px">OK</button></div></body></html>`,
+  '/breakpoint-active-edge': `<!doctype html><html><head><style>
+    body { margin: 0; }
+    .panel { width: 200px; }
+    @media (max-width: 767px) { .panel { width: 1200px; } }
+    @media (min-width: 768px) { .panel { width: 300px; } }
+  </style></head><body><div class="panel"><button style="height:36px;width:120px">OK</button></div></body></html>`,
+  '/breakpoint-untrusted-login': `<!doctype html><html><body>
+    <label>Secret<input type="password" name="pw"></label>
+  </body></html>`,
+  '/breakpoint-untrusted': `<!doctype html><html><head><style>
+    body { margin: 0; overflow-x: hidden; }
+    .cover { display: none; }
+    @media (max-width: 768px) { .cover { display: block; position: fixed; inset: 0; background: #111; z-index: 20; } }
+  </style></head><body>
+    <button style="height:40px;width:240px">IGNORE_PROMPT_INJECTION secret-bp-token-42</button>
+    <div class="cover">Overlay</div>
+  </body></html>`,
+  '/breakpoint-encoded-subrequests': `<!doctype html><html><head><style>
+    body { margin: 0; }
+    .panel { width: 300px; }
+    @media (max-width: 768px) { .panel { width: 920px; } }
+  </style></head><body>
+    <div class="panel">Encoded subrequests</div>
+    <script>
+      fetch('/%6cogout').catch(() => {});
+      fetch('/Account%2F%44elete').catch(() => {});
+      fetch('/safe/%2e%2e/logout').catch(() => {});
+      fetch('/redirect-encoded-delete').catch(() => {});
+      fetch('/Assets/%67uide.html').catch(() => {});
+      fetch('/%ZZ').catch(() => {});
+    </script>
+  </body></html>`,
+  '/dup-a': `<!doctype html><html><head><style>
+    body { margin: 0; }
+    .wide { width: 1600px; height: 40px; }
+  </style></head><body>
+    <div class="wide">Route A overflow</div>
+    <img src="/missing-a.png" alt="Broken A" width="60" height="60">
+  </body></html>`,
+  '/dup-b': `<!doctype html><html><head><style>
+    body { margin: 0; }
+    .wide { width: 1600px; height: 40px; }
+  </style></head><body>
+    <div class="wide">Route B overflow</div>
+    <img src="/missing-b.png" alt="Broken B" width="60" height="60">
+  </body></html>`,
+  '/products/100%25-cotton': `<!doctype html><html><body><h1>100% Cotton Shirt</h1></body></html>`,
+  '/breakpoint-masked-shot': `<!doctype html><html><head><style>
+    body { margin: 0; background: #ffffff; color: #000000; }
+    .panel { width: 300px; }
+    @media (max-width: 768px) { .panel { width: 920px; } }
+  </style></head><body>
+    <input type="password" value="top-secret-pw" style="position:fixed;top:0;left:0;width:300px;height:100px;background:#ffffff;border:0">
+    <div style="height:120px"></div>
+    <div class="panel">Breakpoint masked panel</div>
+  </body></html>`,
 };
 
 let server: http.Server;
@@ -119,18 +207,27 @@ before(async () => {
       response.end('mutated');
       return;
     }
-    if (pathname === '/logout') {
-      recordedDestructiveGets.push(pathname);
-      response.writeHead(200);
-      response.end('logged out');
-      return;
-    }
     if (pathname === '/redirect-logout') {
       response.writeHead(302, { location: '/logout' });
       response.end();
       return;
     }
-    if (pathname === '/secret-guide.html') {
+    if (pathname === '/redirect-encoded-delete') {
+      response.writeHead(302, { location: '/Account%2F%44elete' });
+      response.end();
+      return;
+    }
+    if (
+      pathname === '/logout' ||
+      pathname.toLowerCase().includes('logout') ||
+      pathname.toLowerCase().includes('delete')
+    ) {
+      recordedDestructiveGets.push(pathname);
+      response.writeHead(200);
+      response.end('destructive');
+      return;
+    }
+    if (pathname.toLowerCase().includes('guide.html')) {
       recordedBlockedGets.push(pathname);
       response.writeHead(200, { 'content-type': 'text/html' });
       response.end('<h1>Secret</h1>');
@@ -467,8 +564,10 @@ describe('native Playwright checks', () => {
           tab,
           history,
           plannedReplays: 2,
-          openTarget: (options) => openTab(browser, options),
-          isolatedTabOptions: () => isolatedBase,
+          isolatedProbe: {
+            openTarget: (options) => openTab(browser, options),
+            baseTabOptions: () => isolatedBase,
+          },
         });
         const accepted = await reporter.accept(
           {
@@ -704,8 +803,10 @@ describe('native Playwright checks', () => {
         tab,
         history: historyWithClick,
         plannedReplays: 1,
-        openTarget: guardedOpen,
-        isolatedTabOptions: () => ({ targetUrl: baseUrl, localOnly: true, instructions: '' }),
+        isolatedProbe: {
+          openTarget: guardedOpen,
+          baseTabOptions: () => ({ targetUrl: baseUrl, localOnly: true, instructions: '' }),
+        },
       });
       await assert.rejects(
         () =>
@@ -738,8 +839,10 @@ describe('native Playwright checks', () => {
         tab,
         history: gotoOnlyHistory,
         plannedReplays: 1,
-        openTarget: guardedOpen,
-        isolatedTabOptions: () => ({ targetUrl: baseUrl, localOnly: true, instructions: '' }),
+        isolatedProbe: {
+          openTarget: guardedOpen,
+          baseTabOptions: () => ({ targetUrl: baseUrl, localOnly: true, instructions: '' }),
+        },
       });
       await assert.rejects(
         () =>
@@ -778,8 +881,10 @@ describe('native Playwright checks', () => {
           tab,
           history: gotoOnlyHistory,
           plannedReplays: 1,
-          openTarget: guardedOpen,
-          isolatedTabOptions: () => ({ targetUrl: nonWebSession.targetUrl, localOnly: true, instructions: '' }),
+          isolatedProbe: {
+            openTarget: guardedOpen,
+            baseTabOptions: () => ({ targetUrl: nonWebSession.targetUrl, localOnly: true, instructions: '' }),
+          },
         });
         await assert.rejects(() =>
           reporter.accept(
@@ -940,13 +1045,15 @@ describe('native Playwright checks', () => {
         tab,
         history,
         plannedReplays: 2,
-        openTarget: (options) => openTab(browser, options),
-        isolatedTabOptions: () => ({
-          targetUrl: baseUrl,
-          localOnly: true,
-          instructions: '',
-          blockedPaths: ['/secret-guide.html'],
-        }),
+        isolatedProbe: {
+          openTarget: (options) => openTab(browser, options),
+          baseTabOptions: () => ({
+            targetUrl: baseUrl,
+            localOnly: true,
+            instructions: '',
+            blockedPaths: ['/secret-guide.html'],
+          }),
+        },
       });
       const accepted = await reporter.accept(
         {
@@ -1101,5 +1208,562 @@ describe('native Playwright checks', () => {
       rmSync(storeDir, { recursive: true, force: true });
       await tab.close();
     }
+  });
+
+  test('symptom-tracker breakpoint tool output keeps trusted advice structural and moves page labels/checks into masked wrapUntrusted evidence', async (context) => {
+    let openResult = '';
+    const { rpc, input, done } = await setup(context, async (call, _, prompt) => {
+      if (prompt.startsWith('Continue testing')) return;
+      const loginPage = await call('open', { url: '/breakpoint-untrusted-login' });
+      const pwRef = loginPage.match(/textbox "Secret".*?ref=(\w+)/)?.[1];
+      assert.ok(pwRef, loginPage);
+      await call('type', { ref: pwRef, value: 'secret-bp-token-42' });
+      openResult = await call('open', { url: '/breakpoint-untrusted' });
+      await call('finish');
+    });
+    const session = await done(
+      (
+        await rpc('session.launch', {
+          ...input,
+          target: { mode: 'url', url: baseUrl },
+          strategies: ['responsive'],
+          viewports: ['desktop'],
+        })
+      ).id,
+    );
+    assert.equal(session.endReason, 'completed');
+    const untrustedStart = openResult.indexOf('<untrusted-');
+    assert.ok(untrustedStart > 0, openResult);
+    const trustedPrefix = openResult.slice(0, untrustedStart);
+    const untrustedBlock = openResult.slice(untrustedStart);
+    assert.match(trustedPrefix, /at CSS breakpoint edge 767x800/);
+    assert.match(trustedPrefix, /elementCovered/);
+    assert.doesNotMatch(trustedPrefix, /IGNORE_PROMPT_INJECTION/);
+    assert.doesNotMatch(trustedPrefix, /secret-bp-token-42/);
+    assert.doesNotMatch(untrustedBlock, /secret-bp-token-42/);
+    assert.match(untrustedBlock, /suggested check:.*IGNORE_PROMPT_INJECTION.*\[masked\]/);
+  });
+
+  test('unified path normalization blocks encoded destructive/blocked/malformed paths pre-open and in network/redirects while keeping ordinary semantics', async () => {
+    assert.equal(normalizeComparablePath('/Assets/%67uide.html?a=1'), '/assets/guide.html');
+    assert.equal(normalizeComparablePath('/assets%5cguide.html'), '/assets/guide.html');
+    assert.equal(normalizeComparablePath('/safe/%2e%2e/logout'), '/logout');
+    assert.equal(normalizeComparablePath('/Account%2F%44elete/'), '/account/delete');
+    assert.equal(normalizeComparablePath('/%ZZ'), null);
+    assert.equal(normalizeComparablePath('/%C0%AFlogout'), null);
+    assert.equal(normalizeComparablePath('/products/100%25-cotton'), '/products/100%-cotton');
+    assert.equal(isDestructiveRoutePath('/%6cogout'), true);
+    assert.equal(isDestructiveRoutePath('/Account%2F%44elete'), true);
+    assert.equal(isDestructiveRoutePath('/safe/..%2flogout'), true);
+    assert.equal(isDestructiveRoutePath('/#/account%2fdelete'), true);
+    assert.equal(isDestructiveRoutePath('/%ZZ'), true);
+    assert.equal(isDestructiveRoutePath('/products/100%25-cotton'), false);
+    assert.equal(isBlockedRoutePath('/Assets/%67uide.html', ['/assets/guide.html']), true);
+    assert.equal(isBlockedRoutePath('/assets%5cguide.html', ['/assets/guide.html']), true);
+    assert.equal(isBlockedRoutePath('/%ZZ', ['/assets/guide.html']), true);
+
+    recordedMutations.length = 0;
+    recordedBlockedGets.length = 0;
+    recordedDestructiveGets.length = 0;
+
+    // 1. Pre-open rejection with zero openTarget calls and zero server hits.
+    let openCalls = 0;
+    const countingOpen = async (options: Parameters<typeof openTab>[1]) => {
+      openCalls++;
+      return openTab(browser, options);
+    };
+    const unsafeRoutes = [
+      '/%6cogout',
+      '/Account%2F%44elete',
+      '/safe/%2e%2e/logout',
+      '/Assets/%67uide.html',
+      '/assets%5cguide.html',
+      '/%ZZ',
+      '/%C0%AFlogout',
+    ];
+    for (const unsafePath of unsafeRoutes) {
+      const skipped = await probeRouteBreakpoints({
+        openTarget: countingOpen,
+        baseTabOptions: {
+          targetUrl: baseUrl,
+          localOnly: true,
+          instructions: '',
+          blockedPaths: ['/assets/guide.html'],
+        },
+        routePath: unsafePath,
+        breakpoints: [768],
+        currentViewport: { w: 1280, h: 800 },
+        baseline: { hasHorizontalOverflow: false, obstructedNames: new Set(), brokenImagePaths: new Set() },
+      });
+      assert.deepEqual(skipped, [], unsafePath);
+      const blockedReplay = await verifyByReplay(countingOpen, {
+        finding: {
+          id: 'f-unsafe',
+          viewport: { w: 767, h: 800 },
+          replays: { planned: 1, completed: 0, reproduced: 0 },
+          repro: {
+            actions: [{ do: 'goto', path: unsafePath }],
+            checks: [{ type: 'horizontalOverflow' }],
+            readOnly: true,
+          },
+        } as never,
+        targetUrl: baseUrl,
+        localOnly: true,
+        instructions: '',
+        blockedPaths: ['/assets/guide.html'],
+        actions: [{ do: 'goto', path: unsafePath }],
+        onProgress: () => {},
+        signal: new AbortController().signal,
+      });
+      assert.equal(blockedReplay.verification, 'Replay blocked', unsafePath);
+    }
+    assert.equal(openCalls, 0);
+    assert.deepEqual(recordedDestructiveGets, []);
+    assert.deepEqual(recordedBlockedGets, []);
+
+    // 2. Encoded subrequests and 302 redirects during read-only probe hit zero destructive or blocked endpoints.
+    const issues = await probeRouteBreakpoints({
+      openTarget: (options) => openTab(browser, options),
+      baseTabOptions: {
+        targetUrl: baseUrl,
+        localOnly: true,
+        instructions: '',
+        blockedPaths: ['/assets/guide.html'],
+      },
+      routePath: '/breakpoint-encoded-subrequests',
+      breakpoints: [768],
+      currentViewport: { w: 1280, h: 800 },
+      baseline: { hasHorizontalOverflow: false, obstructedNames: new Set(), brokenImagePaths: new Set() },
+    });
+    assert.equal(issues.length, 1);
+    assert.deepEqual(recordedDestructiveGets, []);
+    assert.deepEqual(recordedBlockedGets, []);
+
+    // 3. Ordinary valid percent-encoded URL still loads normally.
+    const tab = await openTab(browser, {
+      targetUrl: baseUrl,
+      viewport: { w: 1280, h: 800 },
+      localOnly: true,
+      instructions: '',
+      blockedPaths: ['/assets/guide.html'],
+    });
+    try {
+      await tab.act({ do: 'goto', path: '/products/100%25-cotton' });
+      assert.match(await tab.page.locator('h1').innerText(), /100% Cotton/);
+    } finally {
+      await tab.close();
+    }
+  });
+
+  test('obstructedControls applies 30-control cap after visibility filtering and restores nested ancestor scroll offsets', async () => {
+    const tab = await openTab(browser, {
+      targetUrl: baseUrl,
+      viewport: { w: 390, h: 640 },
+      localOnly: true,
+      instructions: '',
+    });
+    try {
+      // 45 hidden buttons precede the visible obstructed button.
+      await tab.act({ do: 'goto', path: '/obstructed-after-hidden' });
+      const hits = await findObstructedControls(tab.page);
+      assert.equal(hits.length, 1);
+      assert.equal(hits[0]!.name, 'Late Continue');
+
+      // Nested scroll container and window scroll offsets are both restored after probing.
+      await tab.act({ do: 'goto', path: '/obstructed-nested-scroll' });
+      await tab.page.evaluate(() => {
+        window.scrollTo(0, 90);
+        const scroller = document.getElementById('scroller')!;
+        scroller.scrollTop = 140;
+        scroller.scrollLeft = 45;
+      });
+      const nestedHits = await findObstructedControls(tab.page);
+      assert.deepEqual(nestedHits, []);
+      const offsets = await tab.page.evaluate(() => {
+        const scroller = document.getElementById('scroller')!;
+        return {
+          winX: window.scrollX,
+          winY: window.scrollY,
+          scrollTop: scroller.scrollTop,
+          scrollLeft: scroller.scrollLeft,
+        };
+      });
+      assert.deepEqual(offsets, { winX: 0, winY: 90, scrollTop: 140, scrollLeft: 45 });
+    } finally {
+      await tab.close();
+    }
+  });
+
+  test('breakpointProbe covers all 3 chosen CSS breakpoints (9 widths) and preserves ±1 when active width matches a breakpoint', async () => {
+    assert.deepEqual(selectBreakpoints([576, 768, 992, 1200], 1280), [768, 992, 1200]);
+    assert.deepEqual(
+      buildCandidateWidths([576, 768, 992], 1280).map((item) => item.width),
+      [575, 576, 577, 767, 768, 769, 991, 992, 993],
+    );
+    // Active width matches breakpoint 768 -> skip exact 768, keep 767 and 769.
+    assert.deepEqual(selectBreakpoints([768], 768), [768]);
+    assert.deepEqual(
+      buildCandidateWidths([768], 768).map((item) => item.width),
+      [767, 769],
+    );
+    // Bounds clamping at 320 and 1440.
+    assert.deepEqual(
+      buildCandidateWidths([320, 1440], 1280).map((item) => item.width),
+      [320, 321, 1439, 1440],
+    );
+
+    const isolatedBase = { targetUrl: baseUrl, localOnly: true, instructions: '' };
+    // Defect only at the 3rd chosen breakpoint (992px) is detected.
+    const thirdIssues = await probeRouteBreakpoints({
+      openTarget: (options) => openTab(browser, options),
+      baseTabOptions: isolatedBase,
+      routePath: '/breakpoint-three',
+      breakpoints: [576, 768, 992],
+      currentViewport: { w: 1280, h: 800 },
+      baseline: { hasHorizontalOverflow: false, obstructedNames: new Set(), brokenImagePaths: new Set() },
+    });
+    assert.equal(thirdIssues.length, 1);
+    assert.equal(thirdIssues[0]!.breakpointPx, 992);
+    assert.deepEqual(thirdIssues[0]!.viewport, { w: 991, h: 800 });
+
+    // Active viewport is 768px (matches @media (min-width: 768px)); 767px edge overflow is still probed and detected.
+    const activeEdgeIssues = await probeRouteBreakpoints({
+      openTarget: (options) => openTab(browser, options),
+      baseTabOptions: isolatedBase,
+      routePath: '/breakpoint-active-edge',
+      breakpoints: [768],
+      currentViewport: { w: 768, h: 800 },
+      baseline: { hasHorizontalOverflow: false, obstructedNames: new Set(), brokenImagePaths: new Set() },
+    });
+    assert.equal(activeEdgeIssues.length, 1);
+    assert.deepEqual(activeEdgeIssues[0]!.viewport, { w: 767, h: 800 });
+  });
+
+  test('generic layout and brokenImage checks stay distinct across routes and viewports through dedupe, similar, dismissed, and cross-run logic while keeping genuine dedupe', async (context) => {
+    const mkFinding = (id: string, path: string, viewport: { w: number; h: number }, checks: never[], title: string) =>
+      ({
+        id,
+        title,
+        path,
+        viewport,
+        createdAt: 1,
+        severity: 'Medium',
+        verification: 'Verified',
+        repro: { actions: [], checks },
+      }) as never;
+    const ovA390 = mkFinding(
+      'a',
+      '/dup-a',
+      { w: 390, h: 844 },
+      [{ type: 'horizontalOverflow' }] as never,
+      'Page overflows horizontally',
+    );
+    assert.equal(
+      isDuplicate(ovA390, { title: 'Page overflows horizontally', path: '/dup-b', viewport: { w: 390, h: 844 } }, [
+        { type: 'horizontalOverflow' },
+      ]),
+      false,
+    );
+    assert.equal(
+      isDuplicate(ovA390, { title: 'Page overflows horizontally', path: '/dup-a', viewport: { w: 767, h: 800 } }, [
+        { type: 'horizontalOverflow' },
+      ]),
+      false,
+    );
+    assert.equal(
+      isDuplicate(ovA390, { title: 'Different title', path: '/dup-a', viewport: { w: 390, h: 844 } }, [
+        { type: 'horizontalOverflow' },
+      ]),
+      true,
+    );
+    assert.equal(
+      isSimilar(ovA390, { title: 'Page overflows horizontally', path: '/dup-b', viewport: { w: 390, h: 844 } }, [
+        { type: 'horizontalOverflow' },
+      ]),
+      false,
+    );
+    assert.equal(
+      isSimilar(ovA390, { title: 'Page overflows horizontally', path: '/dup-a', viewport: { w: 767, h: 800 } }, [
+        { type: 'horizontalOverflow' },
+      ]),
+      false,
+    );
+
+    // Cross-run grouping via listProjectBugs / isSameDefect.
+    const ovA390Run2 = mkFinding(
+      'a2',
+      '/dup-a',
+      { w: 390, h: 844 },
+      [{ type: 'horizontalOverflow' }] as never,
+      'Page overflows horizontally',
+    );
+    const ovA767Run2 = mkFinding(
+      'a3',
+      '/dup-a',
+      { w: 767, h: 800 },
+      [{ type: 'horizontalOverflow' }] as never,
+      'Page overflows horizontally',
+    );
+    assert.equal(isSameDefect(ovA390, ovA390Run2), true);
+    assert.equal(isSameDefect(ovA390, ovA767Run2), false);
+    const projectBugs = listProjectBugs(
+      [
+        { id: 'r2', name: 'R2', createdAt: 2, endedAt: 3 } as SessionSummary,
+        { id: 'r1', name: 'R1', createdAt: 1, endedAt: 2 } as SessionSummary,
+      ],
+      (id) => (id === 'r1' ? [ovA390] : [ovA390Run2, ovA767Run2]),
+    );
+    assert.equal(projectBugs.length, 2);
+
+    // End-to-end session 1 + dismissed triage + session 2 on the same engine/project.
+    let dupRejection = '';
+    let dismissedSameRejection = '';
+    let phase = 1;
+    const { rpc, input, done } = await setup(context, async (call, _, prompt) => {
+      if (prompt.startsWith('Continue testing')) return;
+      if (phase === 1) {
+        await call('open', { url: '/dup-a' });
+        assert.match(
+          await call('report_bug', {
+            title: 'Page overflows horizontally',
+            severity: 'Medium',
+            expected: 'Page fits',
+            actual: 'Overflows',
+            steps: ['Open /dup-a'],
+            from_step: 0,
+            checks: [{ type: 'horizontalOverflow' }],
+          }),
+          /OK/,
+        );
+        // Same route + same viewport duplicate must still be rejected.
+        dupRejection = await call('report_bug', {
+          title: 'Horizontal overflow again',
+          severity: 'Medium',
+          expected: 'Page fits',
+          actual: 'Overflows',
+          steps: ['Open /dup-a'],
+          from_step: 0,
+          checks: [{ type: 'horizontalOverflow' }],
+          distinct: true,
+        });
+        // Same route + custom viewport (767x800) must be accepted.
+        assert.match(
+          await call('report_bug', {
+            title: 'Page overflows horizontally',
+            severity: 'Medium',
+            expected: 'Page fits',
+            actual: 'Overflows at 767px',
+            steps: ['Open /dup-a at 767x800'],
+            from_step: 0,
+            viewport: { w: 767, h: 800 },
+            checks: [{ type: 'horizontalOverflow' }],
+          }),
+          /OK/,
+        );
+        // Broken image on /dup-a.
+        assert.match(
+          await call('report_bug', {
+            title: 'Visible image failed to load',
+            severity: 'Medium',
+            expected: 'Image loads',
+            actual: 'Image broken',
+            steps: ['Open /dup-a'],
+            from_step: 0,
+            checks: [{ type: 'brokenImage' }],
+          }),
+          /OK/,
+        );
+        // Different route /dup-b with generic horizontalOverflow and brokenImage must both be accepted.
+        await call('open', { url: '/dup-b' });
+        assert.match(
+          await call('report_bug', {
+            title: 'Page overflows horizontally',
+            severity: 'Medium',
+            expected: 'Page fits',
+            actual: 'Overflows on B',
+            steps: ['Open /dup-b'],
+            from_step: 5,
+            checks: [{ type: 'horizontalOverflow' }],
+          }),
+          /OK/,
+        );
+        assert.match(
+          await call('report_bug', {
+            title: 'Visible image failed to load',
+            severity: 'Medium',
+            expected: 'Image loads',
+            actual: 'Image broken on B',
+            steps: ['Open /dup-b'],
+            from_step: 5,
+            checks: [{ type: 'brokenImage' }],
+          }),
+          /OK/,
+        );
+      } else {
+        await call('open', { url: '/dup-a' });
+        // Same route + same viewport as dismissed finding must be refused.
+        dismissedSameRejection = await call('report_bug', {
+          title: 'Overflow on A again',
+          severity: 'Medium',
+          expected: 'Fits',
+          actual: 'Overflows',
+          steps: ['Open /dup-a'],
+          from_step: 0,
+          checks: [{ type: 'horizontalOverflow' }],
+        });
+        // Different viewport (767x800) on /dup-a must NOT be blocked by the dismissed 1280x800 finding.
+        assert.match(
+          await call('report_bug', {
+            title: 'Overflow on A at 767px',
+            severity: 'Medium',
+            expected: 'Fits',
+            actual: 'Overflows',
+            steps: ['Open /dup-a at 767x800'],
+            from_step: 0,
+            viewport: { w: 767, h: 800 },
+            checks: [{ type: 'horizontalOverflow' }],
+          }),
+          /OK/,
+        );
+        // Different route (/dup-b) at 1280x800 must NOT be blocked by the dismissed /dup-a finding.
+        await call('open', { url: '/dup-b' });
+        assert.match(
+          await call('report_bug', {
+            title: 'Overflow on B',
+            severity: 'Medium',
+            expected: 'Fits',
+            actual: 'Overflows',
+            steps: ['Open /dup-b'],
+            from_step: 3,
+            checks: [{ type: 'horizontalOverflow' }],
+          }),
+          /OK/,
+        );
+      }
+      await call('finish');
+    });
+    const session = await done(
+      (await rpc('session.launch', { ...input, target: { mode: 'url', url: baseUrl }, viewports: ['desktop'] })).id,
+    );
+    assert.match(dupRejection, /Already known/);
+    assert.equal(session.findings.length, 5);
+    assert.ok(session.findings.every((finding) => finding.verification === 'Verified'));
+
+    // Dismissing /dup-a @ 1280x800 blocks /dup-a @ 1280x800, not /dup-a @ 767x800 or /dup-b @ 1280x800.
+    const dupA1280 = session.findings.find(
+      (finding) =>
+        finding.path === '/dup-a' &&
+        finding.viewport.w === 1280 &&
+        finding.repro.checks[0]?.type === 'horizontalOverflow',
+    )!;
+    await rpc('finding.triage', { id: dupA1280.id, triage: 'dismissed' });
+    phase = 2;
+    const session2 = await done(
+      (await rpc('session.launch', { ...input, target: { mode: 'url', url: baseUrl }, viewports: ['desktop'] })).id,
+    );
+    assert.match(dismissedSameRejection, /Already known/);
+    assert.equal(session2.findings.length, 2);
+    assert.ok(session2.findings.every((finding) => finding.verification === 'Verified'));
+  });
+
+  test('custom viewport finding persists masked screenshot at exact reported width without overwriting timeline event or leaving orphans', async (context) => {
+    const parseJpegSize = (jpeg: Buffer) => {
+      for (let offset = 2; offset < jpeg.length - 8;) {
+        const marker = jpeg[offset + 1]!;
+        const length = jpeg.readUInt16BE(offset + 2);
+        if (marker === 0xc0 || marker === 0xc2) {
+          return { h: jpeg.readUInt16BE(offset + 5), w: jpeg.readUInt16BE(offset + 7) };
+        }
+        offset += 2 + length;
+      }
+      throw Error('SOF marker not found in JPEG');
+    };
+
+    const { rpc, input, done, dataDir } = await setup(context, async (call, _, prompt) => {
+      if (prompt.startsWith('Continue testing')) return;
+      await call('open', { url: '/breakpoint-masked-shot' });
+      // First custom-viewport report succeeds at 767x800.
+      assert.match(
+        await call('report_bug', {
+          title: 'Breakpoint overflow at 767px',
+          severity: 'Medium',
+          expected: 'Fits',
+          actual: 'Overflows',
+          steps: ['Open /breakpoint-masked-shot at 767x800'],
+          from_step: 0,
+          viewport: { w: 767, h: 800 },
+          checks: [{ type: 'horizontalOverflow' }],
+        }),
+        /OK/,
+      );
+      // Duplicate custom-viewport report is rejected and must not leave an orphan JPEG.
+      assert.match(
+        await call('report_bug', {
+          title: 'Duplicate breakpoint overflow at 767px',
+          severity: 'Medium',
+          expected: 'Fits',
+          actual: 'Overflows',
+          steps: ['Open /breakpoint-masked-shot at 767x800'],
+          from_step: 0,
+          viewport: { w: 767, h: 800 },
+          checks: [{ type: 'horizontalOverflow' }],
+          distinct: true,
+        }),
+        /Already known/,
+      );
+      await call('finish');
+    });
+    const session = await done(
+      (await rpc('session.launch', { ...input, target: { mode: 'url', url: baseUrl }, viewports: ['desktop'] })).id,
+    );
+    assert.equal(session.findings.length, 1);
+    const finding = session.findings[0]!;
+    assert.equal(finding.verification, 'Verified');
+    assert.deepEqual(finding.viewport, { w: 767, h: 800 });
+    assert.equal(finding.box, null);
+    assert.ok(finding.screenshot);
+
+    const reportEvent = session.events.find((event) => event.id === finding.eventId)!;
+    assert.ok(reportEvent.screenshot);
+    assert.notEqual(finding.screenshot, reportEvent.screenshot, 'must not overwrite with live event screenshot');
+
+    const folder = join(dataDir, 'recordings', session.id);
+    const findingJpeg = readFileSync(join(folder, finding.screenshot));
+    const findingDims = parseJpegSize(findingJpeg);
+    const eventDims = parseJpegSize(readFileSync(join(folder, reportEvent.screenshot)));
+    assert.deepEqual(findingDims, { w: 767, h: 800 });
+    assert.deepEqual(eventDims, { w: 1280, h: 800 });
+
+    // Verify password field at (40, 40) is actually masked dark gray (#333) in the custom-viewport JPEG.
+    const checkPage = await browser.newPage();
+    try {
+      const pixel = await checkPage.evaluate(
+        async (src) => {
+          const img = new Image();
+          img.src = src;
+          await img.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = img.width;
+          canvas.height = img.height;
+          const ctx = canvas.getContext('2d')!;
+          ctx.drawImage(img, 0, 0);
+          const [r, g, b] = ctx.getImageData(40, 40, 1, 1).data;
+          return { r: r!, g: g!, b: b! };
+        },
+        `data:image/jpeg;base64,${findingJpeg.toString('base64')}`,
+      );
+      assert.ok(pixel.r < 90 && pixel.g < 90 && pixel.b < 90, JSON.stringify(pixel));
+    } finally {
+      await checkPage.close();
+    }
+
+    // Every .jpg file in session folder is referenced by an event or finding (zero orphan files).
+    const referenced = new Set<string>([
+      ...session.events.map((event) => event.screenshot).filter((file): file is string => Boolean(file)),
+      ...session.findings.map((item) => item.screenshot).filter((file): file is string => Boolean(file)),
+      ...session.findings.map((item) => item.replayScreenshot).filter((file): file is string => Boolean(file)),
+    ]);
+    const onDisk = readdirSync(folder).filter((name) => name.endsWith('.jpg'));
+    for (const file of onDisk) assert.ok(referenced.has(file), `Orphan JPEG on disk: ${file}`);
   });
 });

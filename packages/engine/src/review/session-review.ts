@@ -1,5 +1,5 @@
 import type { ExplorationMap, ProbeEvent, ReviewNote, SessionSummary, Tester } from '@probe/contract';
-import { routeKey } from '../exploration/page-identity.ts';
+import { routeKey } from '../shared/page-identity.ts';
 
 const MAX_NOTES_PER_KIND = 4;
 /** Shorter waits do not change what a session finds. */
